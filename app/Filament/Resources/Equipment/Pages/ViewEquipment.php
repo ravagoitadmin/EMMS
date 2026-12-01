@@ -192,7 +192,7 @@ class ViewEquipment extends ViewRecord
                     ->color('danger')
                     ->visible(fn () => Auth::user()->can('dispose', $record))
                     ->modalHeading("Mark as {$disposeActionModel->a_past_tense}")
-                    ->modalDescription('Use this when the asset is sold, scrapped or written off. This cannot be undone: a disposed asset keeps its history but gets no more actions.')
+                    ->modalDescription('Use this when the asset is sold, scrapped or written off. Its location is cleared (the log keeps where it was). This cannot be undone: a disposed asset keeps its history but gets no more actions.')
                     ->modalIcon($disposeActionModel->a_icon)
                     ->modalIconColor('danger')
                     ->modalWidth('md')
@@ -256,14 +256,17 @@ class ViewEquipment extends ViewRecord
                     ->findOrFail($this->record->getKey());
 
                 $formerParentId = $record->parent_id;
+                $formerLocationId = $record->effectiveLocation()?->getKey();
 
                 $record->update([
                     'lifecycle_status_id' => $newStatusId,
                     'location_id' => match ($action->a_id) {
                         'alc' => null,
                         'dep', 'sidle', 'smt' => $data['location_id'] ?? $record->location_id,
-                        // Retired and disposed assets stay where they are; an allocated accessory keeps its equipment's location.
-                        'retire', 'dispose' => $record->effectiveLocation()?->getKey(),
+                        // A retired asset stays where it is (an allocated accessory keeps its equipment's location).
+                        'retire' => $formerLocationId,
+                        // A disposed asset is no longer the company's: it is in no yard or site any more.
+                        'dispose' => null,
                         default => $record->location_id,
                     },
                     'parent_id' => match ($action->a_id) {
@@ -284,7 +287,8 @@ class ViewEquipment extends ViewRecord
                     'asset_id' => $record->eqm_id,
                     'action_id' => $action->a_id,
                     'status_id' => $newStatusId,
-                    'deploy_to_loc_id' => $data['location_id'] ?? null,
+                    // For a disposal, the location it was at when it left (kept by name too).
+                    'deploy_to_loc_id' => $data['location_id'] ?? ($action->a_id === 'dispose' ? $formerLocationId : null),
                     'allocate_to_equipment_id' => $data['allocate_to_equipment_id'] ?? null,
                     'remarks' => $data['remarks'] ?? null,
                     'performed_by' => auth()->id(),

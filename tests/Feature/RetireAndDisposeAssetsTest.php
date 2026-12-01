@@ -261,7 +261,24 @@ class RetireAndDisposeAssetsTest extends TestCase
         $hook->refresh();
         $this->assertSame('dsp', $hook->lifecycle_status_id);
         $this->assertNull($hook->parent_id);
-        $this->assertSame($site->id, $hook->location_id);
+        // A disposed asset is in no yard or site any more; the log keeps where it was when it left.
+        $this->assertNull($hook->location_id);
+
+        $log = LifecycleLog::query()->where('asset_id', $hook->eqm_id)->sole();
+        $this->assertSame(['dispose', 'dsp', $site->id, 'Site 22'], [$log->action_id, $log->status_id, $log->deploy_to_loc_id, $log->deploy_to_loc_name]);
+    }
+
+    public function test_disposing_equipment_clears_its_location_but_retiring_keeps_it(): void
+    {
+        $yard = Location::create(['name' => 'Main Yard']);
+        $sold = Equipment::factory()->equipment()->create(['lifecycle_status_id' => 'idle', 'location_id' => $yard->id]);
+        $stored = Equipment::factory()->equipment()->create(['lifecycle_status_id' => 'idle', 'location_id' => $yard->id]);
+
+        $this->transition($sold, 'saveOutOfServiceTransition', 'dispose', LifecycleStatus::Disposed, ['remarks' => 'Sold']);
+        $this->transition($stored, 'saveOutOfServiceTransition', 'retire', LifecycleStatus::Retired, ['remarks' => 'Stored']);
+
+        $this->assertNull($sold->refresh()->location_id);
+        $this->assertSame($yard->id, $stored->refresh()->location_id);
     }
 
     public function test_equipment_with_allocated_accessories_is_not_retired(): void
