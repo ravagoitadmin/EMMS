@@ -174,11 +174,21 @@ class ViewEquipment extends ViewRecord
                     ->color('gray')
                     ->visible(fn () => Auth::user()->can('retire', $record))
                     ->modalHeading("Mark as {$retireActionModel->a_past_tense}")
-                    ->modalDescription('A retired asset gets no new work orders, trips or maintenance reminders. It can be put back in service later.')
+                    ->modalDescription('A retired asset gets no new work orders, trips or maintenance reminders. It can be put back in service later, so say where it is stored.')
                     ->modalIcon($retireActionModel->a_icon)
                     ->modalWidth('md')
                     ->modalSubmitActionLabel('Retire')
                     ->schema([
+                        SelectTree::make('location_id')
+                            ->label('Stored at')
+                            ->withCount()
+                            ->searchable()
+                            ->enableBranchNode()
+                            // Where it is now (an allocated accessory: its equipment's location); change it if it moves.
+                            ->default(fn () => $this->record->effectiveLocation()?->getKey())
+                            ->required()
+                            ->relationship('location', 'name', 'parent_id'),
+
                         Textarea::make('remarks')
                             ->label('Remarks')
                             ->rows(3)
@@ -263,8 +273,8 @@ class ViewEquipment extends ViewRecord
                     'location_id' => match ($action->a_id) {
                         'alc' => null,
                         'dep', 'sidle', 'smt' => $data['location_id'] ?? $record->location_id,
-                        // A retired asset stays where it is (an allocated accessory keeps its equipment's location).
-                        'retire' => $formerLocationId,
+                        // Where the retired asset is stored (the form defaults to where it is now).
+                        'retire' => $data['location_id'] ?? $formerLocationId,
                         // A disposed asset is no longer the company's: it is in no yard or site any more.
                         'dispose' => null,
                         default => $record->location_id,

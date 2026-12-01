@@ -268,6 +268,31 @@ class RetireAndDisposeAssetsTest extends TestCase
         $this->assertSame(['dispose', 'dsp', $site->id, 'Site 22'], [$log->action_id, $log->status_id, $log->deploy_to_loc_id, $log->deploy_to_loc_name]);
     }
 
+    public function test_retiring_stores_the_asset_where_the_form_says_and_logs_it(): void
+    {
+        $site = Location::create(['name' => 'Site 22']);
+        $storage = Location::create(['name' => 'Scrap Yard']);
+        $asset = Equipment::factory()->equipment()->create(['lifecycle_status_id' => 'dep', 'location_id' => $site->id]);
+
+        $this->transition($asset, 'saveOutOfServiceTransition', 'retire', LifecycleStatus::Retired, ['location_id' => $storage->id, 'remarks' => 'Moved to storage']);
+
+        $this->assertSame([$storage->id, 'ret'], [$asset->refresh()->location_id, $asset->lifecycle_status_id]);
+        $log = LifecycleLog::query()->where('asset_id', $asset->eqm_id)->sole();
+        $this->assertSame([$storage->id, 'Scrap Yard'], [$log->deploy_to_loc_id, $log->deploy_to_loc_name]);
+    }
+
+    public function test_retiring_an_allocated_accessory_stores_it_where_its_equipment_is_by_default(): void
+    {
+        $site = Location::create(['name' => 'Site 31']);
+        $crane = Equipment::factory()->equipment()->create(['location_id' => $site->id]);
+        $hook = Equipment::factory()->accessory($crane)->create(['lifecycle_status_id' => 'alc']);
+
+        // The form is prefilled with the equipment's location.
+        $this->transition($hook, 'saveOutOfServiceTransition', 'retire', LifecycleStatus::Retired, ['location_id' => $site->id]);
+
+        $this->assertSame([$site->id, null], [$hook->refresh()->location_id, $hook->parent_id]);
+    }
+
     public function test_disposing_equipment_clears_its_location_but_retiring_keeps_it(): void
     {
         $yard = Location::create(['name' => 'Main Yard']);
