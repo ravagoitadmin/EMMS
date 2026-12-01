@@ -13,6 +13,7 @@ use App\Models\LifecycleLog;
 use App\Models\Location;
 use App\Models\Status;
 use App\Policies\EquipmentPolicy;
+use Filament\Actions\ActionGroup;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -266,6 +267,55 @@ class RetireAndDisposeAssetsTest extends TestCase
 
         $log = LifecycleLog::query()->where('asset_id', $hook->eqm_id)->sole();
         $this->assertSame(['dispose', 'dsp', $site->id, 'Site 22'], [$log->action_id, $log->status_id, $log->deploy_to_loc_id, $log->deploy_to_loc_name]);
+    }
+
+    /**
+     * The location field of each lifecycle action of the asset page, as [required, prefilled value].
+     *
+     * @return array<string, array{0: bool, 1: mixed}>
+     */
+    private function locationFields(Equipment $asset): array
+    {
+        DB::table('actions')->insertOrIgnore([
+            ['a_id' => 'alc', 'a_present_tense' => 'Allocate', 'a_past_tense' => 'Allocated', 'a_icon' => 'heroicon-o-link'],
+            ['a_id' => 'sidle', 'a_present_tense' => 'Set to Available', 'a_past_tense' => 'Set to Available', 'a_icon' => 'heroicon-o-pause-circle'],
+            ['a_id' => 'smt', 'a_present_tense' => 'Send to Maintenance', 'a_past_tense' => 'Sent to Maintenance', 'a_icon' => 'heroicon-o-wrench-screwdriver'],
+        ]);
+
+        $page = new ViewEquipment;
+        $page->record = $asset;
+        $group = collect((new ReflectionMethod($page, 'getHeaderActions'))->invoke($page))
+            ->first(fn ($action): bool => $action instanceof ActionGroup);
+
+        $fields = [];
+
+        foreach ($group->getActions() as $action) {
+            $location = collect($action->getSchema(\Filament\Schemas\Schema::make($page))?->getComponents() ?? [])
+                ->first(fn ($component): bool => method_exists($component, 'getName') && $component->getName() === 'location_id');
+
+            if ($location !== null) {
+                $fields[$action->getName()] = [$location->isRequired(), $location->getDefaultState()];
+            }
+        }
+
+        return $fields;
+    }
+
+    public function test_every_lifecycle_action_that_moves_an_asset_requires_a_location_and_deploy_is_not_prefilled(): void
+    {
+        $yard = Location::create(['name' => 'Main Yard']);
+        $asset = Equipment::factory()->equipment()->create(['lifecycle_status_id' => 'udmt', 'location_id' => $yard->id]);
+
+        $fields = $this->locationFields($asset);
+
+        $this->assertSame([
+            // Deploying moves it to a site the user picks, so nothing is prefilled.
+            'deploy' => [true, null],
+            // The others start from where the asset is now.
+            'setToIdle' => [true, $yard->id],
+            'setToMaintenance' => [true, $yard->id],
+            'retire' => [true, $yard->id],
+        ], $fields);
     }
 
     public function test_retiring_stores_the_asset_where_the_form_says_and_logs_it(): void

@@ -102,11 +102,13 @@ class ViewEquipment extends ViewRecord
                     ->modalSubmitActionLabel('Submit')
                     ->schema([
                         SelectTree::make('location_id')
-                            ->label('Location')
+                            ->label('Deployed to')
                             ->withCount()
                             ->searchable()
                             ->enableBranchNode()
-                            ->default(fn () => $this->record->location_id)
+                            // Not prefilled: deploying moves the asset to a site, so the user picks where it goes
+                            // (a prefilled yard would be submitted as the site with one click).
+                            ->required()
                             ->relationship('location', 'name', 'parent_id'),
 
                         Textarea::make('remarks')
@@ -131,8 +133,9 @@ class ViewEquipment extends ViewRecord
                             ->withCount()
                             ->searchable()
                             ->enableBranchNode()
+                            // Prefilled with where it is now; required so every available asset can be found.
                             ->default(fn () => $this->record->effectiveLocation()?->getKey())
-                            ->required(fn (): bool => $this->record->isAccessory())
+                            ->required()
                             ->relationship('location', 'name', 'parent_id'),
 
                         Textarea::make('remarks')
@@ -157,8 +160,9 @@ class ViewEquipment extends ViewRecord
                             ->withCount()
                             ->searchable()
                             ->enableBranchNode()
+                            // Prefilled with where it is now; required so the technicians know where it is.
                             ->default(fn () => $this->record->effectiveLocation()?->getKey())
-                            ->required(fn (): bool => $this->record->isAccessory())
+                            ->required()
                             ->relationship('location', 'name', 'parent_id'),
 
                         Textarea::make('remarks')
