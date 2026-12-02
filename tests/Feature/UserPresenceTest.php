@@ -302,6 +302,43 @@ class UserPresenceTest extends TestCase
             ->assertSee('Never');
     }
 
+    public function test_a_super_admin_sees_the_most_recently_active_user_first_and_those_never_active_last(): void
+    {
+        $this->worker->forceFill(['last_active_at' => now()->subMinutes(3)])->save();
+        $this->manager->forceFill(['last_active_at' => now()->subHours(2)])->save();
+        $this->superAdmin->forceFill(['last_active_at' => now()->subDays(1)])->save();
+        $neverActive = $this->user('Ann', 'Never', 'worker');
+        $this->actingAs($this->superAdmin);
+
+        Livewire::test(ListAppUsers::class)
+            ->loadTable()
+            ->assertCanSeeTableRecords([$this->worker, $this->manager, $this->superAdmin, $neverActive], inOrder: true);
+    }
+
+    public function test_clicking_a_column_still_changes_the_order(): void
+    {
+        $this->worker->forceFill(['last_active_at' => now()->subMinutes(3)])->save();
+        $this->manager->forceFill(['last_active_at' => now()->subHours(2)])->save();
+        $this->actingAs($this->superAdmin);
+
+        Livewire::test(ListAppUsers::class)
+            ->loadTable()
+            ->sortTable('last_active_at', 'asc')
+            ->assertCanSeeTableRecords([$this->manager, $this->worker], inOrder: true);
+    }
+
+    public function test_others_get_the_names_in_order_not_the_activity_order(): void
+    {
+        $this->worker->forceFill(['last_active_at' => now()->subMinutes(3)])->save();
+        $this->manager->forceFill(['last_active_at' => now()->subDays(5)])->save();
+        $this->actingAs($this->manager);
+
+        // Mia, Sam, Walt by first name, whatever the activity.
+        Livewire::test(ListAppUsers::class)
+            ->loadTable()
+            ->assertCanSeeTableRecords([$this->manager, $this->superAdmin, $this->worker], inOrder: true);
+    }
+
     public function test_the_users_table_refreshes_every_minute(): void
     {
         $this->actingAs($this->superAdmin);

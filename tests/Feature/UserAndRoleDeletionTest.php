@@ -63,6 +63,8 @@ class UserAndRoleDeletionTest extends TestCase
             $table->string('user_fb_profile_link')->nullable();
             $table->unsignedBigInteger('user_dep_id')->nullable();
             $table->boolean('is_active')->default(true);
+            $table->timestamp('last_seen_at')->nullable();
+            $table->timestamp('last_active_at')->nullable();
         });
 
         // Same delete rules as the real schema: RESTRICT, CASCADE and SET NULL children.

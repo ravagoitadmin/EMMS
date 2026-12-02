@@ -77,6 +77,11 @@ class AppUsersTable
                     ->sortable()
                     ->visible(fn (): bool => self::isSuperAdmin()),
             ])
+            // Super admins see the most recently active people first (people never active last). Others do not see
+            // when anyone was active, so the order must not reveal it: they get the names in order.
+            ->defaultSort(fn (Builder $query): Builder => self::isSuperAdmin()
+                ? $query->orderByRaw('last_active_at IS NULL')->orderByDesc('last_active_at')->orderBy('user_fname')->orderBy('user_lname')
+                : $query->orderBy('user_fname')->orderBy('user_lname'))
             // The status of everyone is checked again every minute.
             ->poll('60s')
             ->recordUrl(
