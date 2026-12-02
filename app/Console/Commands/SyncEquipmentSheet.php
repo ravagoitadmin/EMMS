@@ -4,6 +4,7 @@ namespace App\Console\Commands;
 
 use App\Services\Google\EquipmentSheetSync;
 use Illuminate\Console\Command;
+use Illuminate\Support\Facades\Cache;
 use Throwable;
 
 /**
@@ -15,12 +16,25 @@ class SyncEquipmentSheet extends Command
     protected $signature = 'equipments:sync-sheet
         {--execute : Really update the sheet; without it the command only shows what would change}
         {--max-cells=10000 : Stop without writing when more cells than this would change (a safety limit)}
-        {--max-remove=1000 : Stop without writing when more rows than this would be removed (a safety limit)}';
+        {--max-remove=1000 : Stop without writing when more rows than this would be removed (a safety limit)}
+        {--if-changed : With --execute: do nothing while EMS is unchanged since the last full sync (the scheduler uses this); a full sync still runs every services.google.equipment_sheet.repair_minutes}';
 
     protected $description = 'Make the "equipments" sheet match the equipment in EMS: update its rows, add the units it does not have yet and remove the rows EMS does not have';
 
+    /** Cache key of [hash of the EMS data, time of the last full sync] saved after a successful sync. */
+    public const STATE_CACHE_KEY = 'equipments.sheet_sync_state';
+
     public function handle(EquipmentSheetSync $sync): int
     {
+        // Taken before the sheet is read: a unit that changes during the run makes the next run see a new hash.
+        $fingerprint = $this->option('execute') && $this->option('if-changed') ? $sync->fingerprint() : null;
+
+        if ($fingerprint !== null && $this->unchangedSinceLastFullSync($fingerprint)) {
+            $this->line('EMS has not changed since the last full sync. Nothing to do.');
+
+            return self::SUCCESS;
+        }
+
         try {
             $plan = $sync->plan();
         } catch (Throwable $exception) {
@@ -102,6 +116,24 @@ class SyncEquipmentSheet extends Command
 
         $this->info($message.'.');
 
+        // Remembered only after a successful write: a failure or a safety stop is retried at the next run.
+        if ($fingerprint !== null) {
+            Cache::forever(self::STATE_CACHE_KEY, ['hash' => $fingerprint, 'at' => now()->getTimestamp()]);
+        }
+
         return self::SUCCESS;
+    }
+
+    /**
+     * Whether EMS is the same as at the last full sync, which was less than repair_minutes ago.
+     */
+    private function unchangedSinceLastFullSync(string $fingerprint): bool
+    {
+        $state = Cache::get(self::STATE_CACHE_KEY);
+        $repairSeconds = (int) config('services.google.equipment_sheet.repair_minutes') * 60;
+
+        return is_array($state)
+            && ($state['hash'] ?? null) === $fingerprint
+            && now()->getTimestamp() - (int) ($state['at'] ?? 0) < $repairSeconds;
     }
 }

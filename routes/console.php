@@ -46,9 +46,11 @@ Schedule::command(SyncInspections::class, ['--only' => InspectionSyncRunner::AIM
     ->dailyAt(InspectionSyncSettings::time(InspectionSyncRunner::AIMS))
     ->withoutOverlapping();
 
-// Keep the values of the "equipments" tab of the AppSheet spreadsheet up to date from EMS (existing rows only).
-// Off until EQUIPMENT_SHEET_SYNC_ENABLED=true; EQUIPMENT_SHEET_SYNC_MINUTES sets how often (5 to 60, default 15).
-Schedule::command('equipments:sync-sheet', ['--execute'])
+// Keep the "equipments" tab of the AppSheet spreadsheet the same as the equipment in EMS.
+// Off until EQUIPMENT_SHEET_SYNC_ENABLED=true; EQUIPMENT_SHEET_SYNC_MINUTES sets how often it checks (1 to 60, default 1).
+// --if-changed: nothing is sent to Google while EMS is unchanged, except one full comparison every
+// EQUIPMENT_SHEET_REPAIR_MINUTES (default 60), which puts right anything edited by hand in the sheet.
+Schedule::command('equipments:sync-sheet', ['--execute', '--if-changed'])
     ->cron('*/'.config('services.google.equipment_sheet.every_minutes').' * * * *')
     ->when(fn (): bool => (bool) config('services.google.equipment_sheet.enabled'))
     ->withoutOverlapping()

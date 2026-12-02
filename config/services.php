@@ -26,7 +26,11 @@ return [
             'enabled' => (bool) env('EQUIPMENT_SHEET_SYNC_ENABLED', false),
             'tab' => env('EQUIPMENT_SHEET_TAB', 'equipments'),
             'types_tab' => env('EQUIPMENT_SHEET_TYPES_TAB', 'asset_types'),
-            'every_minutes' => max(5, min(60, (int) env('EQUIPMENT_SHEET_SYNC_MINUTES', 15))),
+            // How often the scheduler checks (1 to 60 minutes). A check costs one database query when EMS has not changed.
+            'every_minutes' => max(1, min(60, (int) env('EQUIPMENT_SHEET_SYNC_MINUTES', 1))),
+            // Even when EMS has not changed, the sheet is compared in full this often (5 to 1440 minutes), which puts
+            // right anything edited by hand in the sheet.
+            'repair_minutes' => max(5, min(1440, (int) env('EQUIPMENT_SHEET_REPAIR_MINUTES', 60))),
         ],
     ],
 

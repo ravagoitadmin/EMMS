@@ -2,9 +2,14 @@
 
 namespace Tests\Feature;
 
+use App\Console\Commands\SyncEquipmentSheet;
 use App\Models\Equipment;
+use App\Services\Google\EquipmentSheetSync;
 use App\Services\Google\GoogleSheetWriter;
 use Illuminate\Console\Scheduling\Schedule;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Mockery;
 use Mockery\MockInterface;
 
@@ -265,6 +270,136 @@ class SyncEquipmentSheetTest extends AssetMovementTestCase
         $this->artisan('equipments:sync-sheet', ['--execute' => true])->assertSuccessful();
     }
 
+    /** Runs the scheduled form of the command (what the scheduler runs every minute). */
+    private function scheduledRun(): void
+    {
+        $this->artisan('equipments:sync-sheet', ['--execute' => true, '--if-changed' => true])->assertSuccessful();
+    }
+
+    public function test_the_scheduled_run_does_nothing_while_ems_is_unchanged_and_never_asks_google(): void
+    {
+        Cache::forget(SyncEquipmentSheet::STATE_CACHE_KEY);
+        Carbon::setTestNow('2026-12-02 08:00:00');
+        $unit = $this->unit(['eqm_name' => 'Crane 1', 'eqm_prc_code' => 'CR1', 'lifecycle_status_id' => 'dep']);
+        $this->sheetHas([[(string) $unit->eqm_id, (string) $unit->asset_type_id, 'Crane 1', 'CR1', 'dep']]);
+
+        // The first run compares the sheet (two reads: the equipments tab and the asset_types tab) and remembers EMS.
+        $this->scheduledRun();
+
+        // The next ones read nothing.
+        $this->sheet->shouldNotReceive('values');
+        Carbon::setTestNow('2026-12-02 08:01:00');
+        $this->scheduledRun();
+        Carbon::setTestNow('2026-12-02 08:30:00');
+        $this->scheduledRun();
+    }
+
+    public function test_the_scheduled_run_syncs_again_when_a_unit_changes(): void
+    {
+        Cache::forget(SyncEquipmentSheet::STATE_CACHE_KEY);
+        Carbon::setTestNow('2026-12-02 08:00:00');
+        $unit = $this->unit(['eqm_name' => 'Crane 1', 'eqm_prc_code' => 'CR1', 'lifecycle_status_id' => 'dep']);
+        $this->sheet->shouldReceive('values')->with('equipments')->twice()->andReturn(
+            [self::HEADER, [(string) $unit->eqm_id, (string) $unit->asset_type_id, 'Crane 1', 'CR1', 'dep']],
+            [self::HEADER, [(string) $unit->eqm_id, (string) $unit->asset_type_id, 'Crane 1', 'CR1', 'dep']],
+        );
+        $this->sheet->shouldReceive('values')->with('asset_types')->andReturn([['id', 'name'], ['1', 'Equipment'], ['2', 'Accessory'], ['3', 'Service Vehicle']]);
+        $this->sheet->shouldReceive('writeCells')->once()->with('equipments', [['cell' => 'E2', 'value' => 'ret']]);
+
+        $this->scheduledRun();
+
+        DB::table('equipment_units')->where('eqm_id', $unit->eqm_id)->update(['lifecycle_status_id' => 'ret']);
+        Carbon::setTestNow('2026-12-02 08:01:00');
+        $this->scheduledRun();
+    }
+
+    public function test_a_full_comparison_still_runs_after_the_repair_time_so_edits_made_in_the_sheet_are_put_right(): void
+    {
+        Cache::forget(SyncEquipmentSheet::STATE_CACHE_KEY);
+        config(['services.google.equipment_sheet.repair_minutes' => 60]);
+        Carbon::setTestNow('2026-12-02 08:00:00');
+        $unit = $this->unit(['eqm_name' => 'Crane 1', 'eqm_prc_code' => 'CR1', 'lifecycle_status_id' => 'dep']);
+        $this->sheet->shouldReceive('values')->with('equipments')->twice()->andReturn(
+            [self::HEADER, [(string) $unit->eqm_id, (string) $unit->asset_type_id, 'Crane 1', 'CR1', 'dep']],
+            // Someone typed over the status in the sheet.
+            [self::HEADER, [(string) $unit->eqm_id, (string) $unit->asset_type_id, 'Crane 1', 'CR1', 'idle']],
+        );
+        $this->sheet->shouldReceive('values')->with('asset_types')->andReturn([['id', 'name'], ['1', 'Equipment'], ['2', 'Accessory'], ['3', 'Service Vehicle']]);
+        $this->sheet->shouldReceive('writeCells')->once()->with('equipments', [['cell' => 'E2', 'value' => 'dep']]);
+
+        $this->scheduledRun();
+
+        Carbon::setTestNow('2026-12-02 08:59:00');
+        $this->scheduledRun(); // 59 minutes later: still skipped
+
+        Carbon::setTestNow('2026-12-02 09:00:00');
+        $this->scheduledRun(); // 60 minutes later: compared in full, and the edit is corrected
+    }
+
+    public function test_clearing_the_cache_just_means_one_more_full_comparison(): void
+    {
+        Carbon::setTestNow('2026-12-02 08:00:00');
+        $unit = $this->unit(['eqm_name' => 'Crane 1', 'eqm_prc_code' => 'CR1', 'lifecycle_status_id' => 'dep']);
+        $this->sheet->shouldReceive('values')->with('equipments')->twice()->andReturn([self::HEADER, [(string) $unit->eqm_id, (string) $unit->asset_type_id, 'Crane 1', 'CR1', 'dep']]);
+        $this->sheet->shouldReceive('values')->with('asset_types')->andReturn([['id', 'name'], ['1', 'Equipment'], ['2', 'Accessory'], ['3', 'Service Vehicle']]);
+
+        Cache::forget(SyncEquipmentSheet::STATE_CACHE_KEY);
+        $this->scheduledRun();
+        Cache::flush();
+        $this->scheduledRun();
+    }
+
+    public function test_a_stop_at_a_safety_limit_is_not_remembered_so_it_is_retried(): void
+    {
+        Cache::forget(SyncEquipmentSheet::STATE_CACHE_KEY);
+        $unit = $this->unit(['eqm_name' => 'Crane 1', 'eqm_prc_code' => 'CR1', 'lifecycle_status_id' => 'dep']);
+        $this->sheet->shouldReceive('values')->with('equipments')->twice()->andReturn([self::HEADER, [(string) $unit->eqm_id, '', 'OLD', 'OLD', 'idle']]);
+        $this->sheet->shouldReceive('values')->with('asset_types')->andReturn([['id', 'name'], ['1', 'Equipment'], ['2', 'Accessory'], ['3', 'Service Vehicle']]);
+        $this->sheet->shouldNotReceive('writeCells');
+
+        foreach ([1, 2] as $attempt) {
+            $this->artisan('equipments:sync-sheet', ['--execute' => true, '--if-changed' => true, '--max-cells' => 1])->assertFailed();
+        }
+
+        $this->assertNull(Cache::get(SyncEquipmentSheet::STATE_CACHE_KEY));
+    }
+
+    public function test_a_manual_run_always_compares_in_full_and_the_preview_never_uses_the_shortcut(): void
+    {
+        Cache::forget(SyncEquipmentSheet::STATE_CACHE_KEY);
+        $unit = $this->unit(['eqm_name' => 'Crane 1', 'eqm_prc_code' => 'CR1', 'lifecycle_status_id' => 'dep']);
+        $this->sheet->shouldReceive('values')->with('equipments')->times(3)->andReturn([self::HEADER, [(string) $unit->eqm_id, (string) $unit->asset_type_id, 'Crane 1', 'CR1', 'dep']]);
+        $this->sheet->shouldReceive('values')->with('asset_types')->andReturn([['id', 'name'], ['1', 'Equipment'], ['2', 'Accessory'], ['3', 'Service Vehicle']]);
+
+        $this->scheduledRun(); // remembers EMS
+        $this->artisan('equipments:sync-sheet', ['--execute' => true])->assertSuccessful();
+        $this->artisan('equipments:sync-sheet', ['--if-changed' => true])->expectsOutputToContain('Preview only')->assertSuccessful();
+    }
+
+    public function test_the_fingerprint_changes_when_a_unit_is_added_removed_or_edited_in_a_synced_column(): void
+    {
+        $sync = app(EquipmentSheetSync::class);
+        $unit = $this->unit(['eqm_name' => 'Crane 1', 'eqm_prc_code' => 'CR1', 'lifecycle_status_id' => 'dep']);
+        $first = $sync->fingerprint();
+
+        $this->assertSame($first, $sync->fingerprint());
+
+        DB::table('equipment_units')->where('eqm_id', $unit->eqm_id)->update(['lifecycle_status_id' => 'ret']);
+        $second = $sync->fingerprint();
+        $this->assertNotSame($first, $second);
+
+        DB::table('equipment_units')->where('eqm_id', $unit->eqm_id)->update(['eqm_name' => 'Crane One']);
+        $third = $sync->fingerprint();
+        $this->assertNotSame($second, $third);
+
+        $other = $this->unit(['eqm_name' => 'Crane 2', 'eqm_prc_code' => 'CR2', 'lifecycle_status_id' => 'dep']);
+        $fourth = $sync->fingerprint();
+        $this->assertNotSame($third, $fourth);
+
+        DB::table('equipment_units')->where('eqm_id', $other->eqm_id)->delete();
+        $this->assertSame($third, $sync->fingerprint());
+    }
+
     public function test_the_schedule_runs_only_when_it_is_switched_on(): void
     {
         $event = collect(app(Schedule::class)->events())
@@ -272,6 +407,8 @@ class SyncEquipmentSheetTest extends AssetMovementTestCase
 
         $this->assertNotNull($event);
         $this->assertStringContainsString('--execute', $event->command);
+        $this->assertStringContainsString('--if-changed', $event->command);
+        $this->assertSame('*/'.config('services.google.equipment_sheet.every_minutes').' * * * *', $event->expression);
 
         config(['services.google.equipment_sheet.enabled' => false]);
         $this->assertFalse($event->filtersPass($this->app));

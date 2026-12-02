@@ -24,6 +24,22 @@ class EquipmentSheetSync
     public function __construct(private readonly GoogleSheetWriter $sheet) {}
 
     /**
+     * A short hash of everything the sheet shows from EMS (the id and the value columns of every unit, in id order).
+     * It changes whenever a unit is added, removed or edited in one of those columns, so an unchanged hash means the
+     * sheet has nothing new to receive. One query, read row by row.
+     */
+    public function fingerprint(): string
+    {
+        $hash = hash_init('md5');
+
+        foreach (DB::table('equipment_units')->orderBy('eqm_id')->select(['eqm_id', ...self::VALUE_COLUMNS])->cursor() as $unit) {
+            hash_update($hash, implode("\x1f", array_map(fn (mixed $value): string => (string) $value, (array) $unit))."\n");
+        }
+
+        return hash_final($hash);
+    }
+
+    /**
      * What a run would change.
      *
      * @return array{
