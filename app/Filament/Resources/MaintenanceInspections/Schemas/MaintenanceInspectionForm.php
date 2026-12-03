@@ -127,7 +127,7 @@ class MaintenanceInspectionForm
                             ->required()
                             ->native(false)
                             ->searchable()
-                            ->helperText('Templates are kept under Inspection Checklists.')
+                            ->helperText('Templates are kept under Inspection Templates.')
                             ->columnSpanFull(),
                         Select::make('technician_emails')
                             ->label('Technicians')
@@ -140,10 +140,9 @@ class MaintenanceInspectionForm
                             ->label('Verifiers')
                             ->options(fn (Get $get): array => static::people('verifier', static::departmentCode($get)))
                             ->multiple()
-                            ->required()
                             ->native(false)
                             ->searchable()
-                            ->helperText('Users with the Verifier role in this department.'),
+                            ->helperText('Optional. Users with the Verifier role in this department.'),
                         Textarea::make('note')
                             ->label('Note for the technicians')
                             ->rows(3)

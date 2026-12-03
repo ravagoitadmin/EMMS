@@ -258,7 +258,8 @@ class InspectionCreateAndCancelTest extends TestCase
             'inactive technician' => [['technician_emails' => ['gone@example.com']], 'technician_emails'],
             'one valid and one unknown technician' => [['technician_emails' => ['tech@example.com', 'nobody@example.com']], 'technician_emails'],
             'a technician as verifier' => [['verifier_emails' => ['tech@example.com']], 'verifier_emails'],
-            'no verifier' => [['verifier_emails' => []], 'verifier_emails'],
+            'one valid and one unknown verifier' => [['verifier_emails' => ['verifier@example.com', 'nobody@example.com']], 'verifier_emails'],
+            'no technician' => [['technician_emails' => []], 'technician_emails'],
         ];
 
         foreach ($cases as $label => [$overrides, $field]) {
@@ -418,6 +419,57 @@ class InspectionCreateAndCancelTest extends TestCase
         $this->assertSame(['FL-1 – Forklift 1'], array_values(MaintenanceInspectionForm::equipmentOptions('forklift')));
     }
 
+    public function test_verifiers_are_optional(): void
+    {
+        Queue::fake();
+
+        $withoutKey = $this->data();
+        unset($withoutKey['verifier_emails']);
+
+        foreach (['empty list' => $this->data(['verifier_emails' => []]), 'not given' => $withoutKey, 'null' => $this->data(['verifier_emails' => null])] as $label => $data) {
+            $inspection = app(InspectionManager::class)->create($data, $this->manager);
+
+            $this->assertNull($inspection->verifiers, $label);
+            $this->assertSame([], $inspection->verifierEmails(), $label);
+        }
+
+        $this->assertSame(3, MaintenanceInspection::query()->count());
+    }
+
+    public function test_the_create_page_saves_without_verifiers(): void
+    {
+        Queue::fake();
+        $this->actingAs($this->manager);
+
+        Livewire::test(CreateMaintenanceInspection::class)
+            ->fillForm([
+                'equipment_id' => 5,
+                'inspection_checklist_id' => $this->checklist->id,
+                'technician_emails' => ['tech@example.com'],
+                'verifier_emails' => [],
+            ])
+            ->call('create')
+            ->assertHasNoFormErrors();
+
+        $this->assertSame([], MaintenanceInspection::query()->sole()->verifierEmails());
+    }
+
+    public function test_an_inspection_without_verifiers_is_sent_without_verifier_rows(): void
+    {
+        config(['services.appsheet.enabled' => false]);
+        $inspection = app(InspectionManager::class)->create($this->data(['verifier_emails' => []]), $this->manager);
+        config(['services.appsheet.enabled' => true]);
+        $this->fakeEmptyAppSheet();
+
+        $this->runPush($inspection->refresh());
+
+        $this->assertNotContains('Add insp_verifiers', $this->calls());
+        $this->assertNotContains('Find insp_verifiers', $this->calls());
+        $add = Http::recorded()->first(fn (array $pair): bool => $pair[0]['Action'] === 'Add')[0];
+        $this->assertSame('', $add['Rows'][0]['insp_manager_verifiers']);
+        $this->assertSame(MaintenanceInspection::PUSH_SENT, $inspection->fresh()->push_state);
+    }
+
     public function test_a_technician_cannot_open_the_create_page(): void
     {
         $this->actingAs($this->technician);
@@ -488,6 +540,35 @@ class InspectionCreateAndCancelTest extends TestCase
             ->assertActionHidden('cancelInspection');
     }
 
+    public function test_the_view_page_keeps_checking_until_the_inspection_is_sent(): void
+    {
+        $inspection = $this->createInspection();
+        $inspection->forceFill(['push_state' => MaintenanceInspection::PUSH_PENDING])->save();
+        $this->actingAs($this->manager);
+
+        $page = Livewire::test(ViewMaintenanceInspection::class, ['record' => $inspection->id])
+            ->assertSee('Waiting to send')
+            ->assertSeeHtml('wire:poll.5s="refreshAppSheetState"');
+
+        // The queued job sends it while the page is open.
+        $inspection->forceFill(['push_state' => MaintenanceInspection::PUSH_SENT])->save();
+
+        $page->call('refreshAppSheetState')
+            ->assertSee('Sent')
+            ->assertDontSee('Waiting to send')
+            ->assertDontSeeHtml('wire:poll.5s="refreshAppSheetState"');
+    }
+
+    public function test_the_view_page_does_not_check_again_once_sent(): void
+    {
+        $inspection = $this->createInspection();
+        $inspection->forceFill(['push_state' => MaintenanceInspection::PUSH_SENT])->save();
+        $this->actingAs($this->manager);
+
+        Livewire::test(ViewMaintenanceInspection::class, ['record' => $inspection->id])
+            ->assertDontSeeHtml('wire:poll.5s="refreshAppSheetState"');
+    }
+
     public function test_the_cancel_action_requires_a_reason_and_is_hidden_from_technicians(): void
     {
         $inspection = $this->createInspection();
@@ -547,7 +628,7 @@ class InspectionCreateAndCancelTest extends TestCase
         $this->assertSame('MECH', $row['insp_dep_id']);
         $this->assertSame('5', $row['insp_eqm_id']);
         $this->assertSame('chk00001', $row['insp_checklist_temp_id']);
-        $this->assertSame('item0001 , item0002', $row['insp_checklist_temp_items']);
+        $this->assertArrayNotHasKey('insp_checklist_temp_items', $row, 'AppSheet computes it with an app formula and refuses a sent value');
         $this->assertSame('tech@example.com', $row['insp_manager_technicians']);
         $this->assertSame('verifier@example.com', $row['insp_manager_verifiers']);
         $this->assertSame('12/1/2026 9:05:00', $row['insp_req_at']);

@@ -22,7 +22,10 @@ use Illuminate\Validation\ValidationException;
 class InspectionManager
 {
     /**
-     * @param  array{department_code: string, equipment_id: int|string, inspection_checklist_id: int|string, technician_emails: list<string>, verifier_emails: list<string>, note?: string|null}  $data
+     * Technicians are required; verifiers are optional, but any that are chosen must be active verifiers of the
+     * department.
+     *
+     * @param  array{department_code: string, equipment_id: int|string, inspection_checklist_id: int|string, technician_emails: list<string>, verifier_emails?: list<string>|null, note?: string|null}  $data
      *
      * @throws AuthorizationException when the user may not create inspections for that department
      * @throws ValidationException when the equipment, checklist or people are not valid for the department
@@ -38,15 +41,18 @@ class InspectionManager
         $department = Department::query()->where('dep_code', $departmentCode)->where('is_maintenance', true)->first();
         $equipment = Equipment::query()->inspectable()->find($data['equipment_id']);
         $checklist = InspectionChecklist::query()->with('items')->where('department_code', $departmentCode)->find($data['inspection_checklist_id']);
-        $technicians = $this->members('technician', $departmentCode, $data['technician_emails']);
-        $verifiers = $this->members('verifier', $departmentCode, $data['verifier_emails']);
+        $technicianEmails = $this->distinctEmails($data['technician_emails'] ?? []);
+        $verifierEmails = $this->distinctEmails($data['verifier_emails'] ?? []);
+        $technicians = $this->members('technician', $departmentCode, $technicianEmails);
+        $verifiers = $this->members('verifier', $departmentCode, $verifierEmails);
 
         $errors = array_filter([
             'department_code' => $department === null ? 'Choose a maintenance department.' : null,
             'equipment_id' => $equipment === null ? 'Choose equipment or a service vehicle that is deployed, available or under maintenance.' : null,
             'inspection_checklist_id' => $checklist === null ? "Choose a checklist of the {$departmentCode} department." : ($checklist->items->isEmpty() ? 'This checklist has no items yet.' : null),
-            'technician_emails' => $technicians === [] || count($technicians) !== count(array_unique($data['technician_emails'])) ? 'Choose active technicians of the department.' : null,
-            'verifier_emails' => $verifiers === [] || count($verifiers) !== count(array_unique($data['verifier_emails'])) ? 'Choose active verifiers of the department.' : null,
+            'technician_emails' => $technicians === [] || count($technicians) !== count($technicianEmails) ? 'Choose active technicians of the department.' : null,
+            // Optional, but every one chosen must be an active verifier of the department.
+            'verifier_emails' => count($verifiers) !== count($verifierEmails) ? 'Choose active verifiers of the department, or leave it empty.' : null,
         ]);
 
         if ($errors !== []) {
@@ -73,7 +79,7 @@ class InspectionManager
                 'created_by' => $manager->user_id,
                 'asset_admin_manager_note' => filled($data['note'] ?? null) ? trim((string) $data['note']) : null,
                 'technicians' => implode(', ', $technicians),
-                'verifiers' => implode(', ', $verifiers),
+                'verifiers' => $verifiers === [] ? null : implode(', ', $verifiers),
                 'push_state' => MaintenanceInspection::PUSH_PENDING,
             ]);
 
@@ -183,6 +189,20 @@ class InspectionManager
             ->max() ?? 0;
 
         return sprintf('IN-%s-%s%03d', strtoupper(substr($departmentCode, 0, 2)), $day, $last + 1);
+    }
+
+    /**
+     * The chosen emails trimmed, lowercased and without blanks or repeats.
+     *
+     * @param  array<int, mixed>|null  $emails
+     * @return list<string>
+     */
+    private function distinctEmails(?array $emails): array
+    {
+        return array_values(array_unique(array_filter(
+            array_map(fn (mixed $email): string => strtolower(trim((string) $email)), $emails ?? []),
+            fn (string $email): bool => $email !== '',
+        )));
     }
 
     /**

@@ -15,6 +15,8 @@ class MaintenanceInspectionsTable
     {
         return $table
             ->defaultSort('requested_at', 'desc')
+            // Refreshes the AppSheet column while an inspection is still waiting to be sent.
+            ->poll(fn (): ?string => MaintenanceInspection::query()->where('push_state', MaintenanceInspection::PUSH_PENDING)->exists() ? '10s' : null)
             ->columns([
                 TextColumn::make('inspection_no')
                     ->label('Inspection #')

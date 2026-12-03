@@ -3,7 +3,6 @@
 namespace App\Services\Inspections;
 
 use App\Models\Equipment;
-use App\Models\InspectionChecklist;
 use App\Models\MaintenanceInspection;
 use App\Models\MaintenanceInspectionLog;
 use App\Services\AppSheet\AppSheetClient;
@@ -85,7 +84,7 @@ class AppSheetInspectionPusher
 
     /**
      * The inspection row as AppSheet's "Create" left it: status Pending - Tech Submission, the technician and
-     * verifier steps pending, the template's item ids listed. There is no work order.
+     * verifier steps pending. There is no work order.
      *
      * @return array<string, string>
      */
@@ -99,8 +98,9 @@ class AppSheetInspectionPusher
             'insp_status_id' => MaintenanceInspection::CODE_PENDING_TECH,
             'insp_dep_id' => (string) $inspection->department_code,
             'insp_eqm_id' => (string) ($inspection->equipment_id ?? Equipment::query()->where('eqm_prc_code', $inspection->equipment_prc_code)->value('eqm_id')),
+            // insp_checklist_temp_items is left out: AppSheet fills it from the template with an app formula and
+            // refuses a value sent through the API.
             'insp_checklist_temp_id' => (string) $checklist?->appsheet_id,
-            'insp_checklist_temp_items' => $checklist instanceof InspectionChecklist ? $checklist->items()->pluck('appsheet_id')->implode(' , ') : '',
             'insp_asset_admin_manager_note' => (string) $inspection->asset_admin_manager_note,
             'insp_req_by' => (string) $inspection->requested_by,
             'insp_req_at' => self::sheetDate($inspection->requested_at),

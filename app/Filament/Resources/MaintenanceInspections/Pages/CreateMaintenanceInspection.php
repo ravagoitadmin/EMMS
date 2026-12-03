@@ -28,7 +28,7 @@ class CreateMaintenanceInspection extends CreateRecord
                 'equipment_id' => $data['equipment_id'],
                 'inspection_checklist_id' => $data['inspection_checklist_id'],
                 'technician_emails' => array_values((array) $data['technician_emails']),
-                'verifier_emails' => array_values((array) $data['verifier_emails']),
+                'verifier_emails' => array_values((array) ($data['verifier_emails'] ?? [])),
                 'note' => $data['note'] ?? null,
             ], $user);
         } catch (AuthorizationException $exception) {

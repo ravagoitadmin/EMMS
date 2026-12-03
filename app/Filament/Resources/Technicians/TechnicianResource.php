@@ -42,11 +42,14 @@ class TechnicianResource extends Resource
         $query = parent::getEloquentQuery()
             ->with(['department', 'roles']);
 
-        if ($user) {
+        if ($user === null) {
+            $query->whereRaw('1 = 0');
+        } elseif ($user->hasRole('super_admin')) {
+            // A super admin keeps the members of every maintenance department.
+            $query->whereHas('department', fn (Builder $department): Builder => $department->where('is_maintenance', true));
+        } else {
             $query->where('user_dep_id', $user->user_dep_id)
                 ->where('user_id', '!=', $user->user_id);
-        } else {
-            $query->whereRaw('1 = 0');
         }
 
         return $query;

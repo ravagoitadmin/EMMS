@@ -29,11 +29,11 @@ class InspectionChecklistResource extends Resource
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedListBullet;
 
-    protected static ?string $navigationLabel = 'Inspection Checklists';
+    protected static ?string $navigationLabel = 'Inspection Templates';
 
-    protected static ?string $modelLabel = 'Inspection Checklist';
+    protected static ?string $modelLabel = 'Inspection Template';
 
-    protected static ?string $pluralModelLabel = 'Inspection Checklists';
+    protected static ?string $pluralModelLabel = 'Inspection Templates';
 
     protected static ?string $recordTitleAttribute = 'name';
 

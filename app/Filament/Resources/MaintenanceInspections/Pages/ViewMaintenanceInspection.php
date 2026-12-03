@@ -12,6 +12,7 @@ use Filament\Actions\Action;
 use Filament\Forms\Components\Textarea;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\ViewRecord;
+use Illuminate\Contracts\View\View;
 use Illuminate\Validation\ValidationException;
 
 class ViewMaintenanceInspection extends ViewRecord
@@ -27,6 +28,27 @@ class ViewMaintenanceInspection extends ViewRecord
     protected function getRecordNavigationOrder(): array
     {
         return ['requested_at', 'desc'];
+    }
+
+    /**
+     * Sending runs in the background after the page has loaded, so while it is waiting or retrying the page checks
+     * the record again every few seconds until it is sent.
+     */
+    public function getFooter(): ?View
+    {
+        return view('filament.pages.inspection-appsheet-poll', [
+            'isWaitingForAppSheet' => $this->isWaitingForAppSheet(),
+        ]);
+    }
+
+    public function refreshAppSheetState(): void
+    {
+        $this->record->refresh();
+    }
+
+    public function isWaitingForAppSheet(): bool
+    {
+        return in_array($this->record->push_state, [MaintenanceInspection::PUSH_PENDING, MaintenanceInspection::PUSH_FAILED], true);
     }
 
     protected function getHeaderActions(): array
