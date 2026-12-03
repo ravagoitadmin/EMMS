@@ -386,6 +386,16 @@ class AppSheetChecklistsAndMembersTest extends TestCase
         $this->assertContains(['Delete user_role', [['ur_id' => 'r1']]], $this->changes());
     }
 
+    public function test_the_checklist_migration_can_run_again_after_stopping_halfway(): void
+    {
+        Schema::table('inspection_checklist_items', fn (Blueprint $table) => $table->dropIndex('checklist_items_order_index'));
+
+        (require base_path('database/migrations/2026_12_03_085650_create_inspection_checklists_tables.php'))->up();
+
+        $this->assertTrue(Schema::hasIndex('inspection_checklist_items', 'checklist_items_order_index'));
+        $this->assertTrue(Schema::hasTable('inspection_checklists'));
+    }
+
     public function test_push_members_does_nothing_while_sending_is_switched_off(): void
     {
         config(['services.appsheet.enabled' => false]);
