@@ -50,7 +50,8 @@ class MaintenanceInspectionForm
     }
 
     /**
-     * In-service equipment matching the search (asset code or name), sorted by asset code: id => "code – name".
+     * Inspectable equipment and service vehicles matching the search (asset code or name), sorted by asset code:
+     * id => "code – name".
      *
      * @return array<int, string>
      */
@@ -59,8 +60,7 @@ class MaintenanceInspectionForm
         $search = trim((string) $search);
 
         return Equipment::query()
-            ->equipmentAssets()
-            ->inService()
+            ->inspectable()
             ->when($search !== '', fn ($query) => $query->where(fn ($match) => $match
                 ->where('eqm_prc_code', 'like', "%{$search}%")
                 ->orWhere('eqm_name', 'like', "%{$search}%")))
@@ -110,11 +110,11 @@ class MaintenanceInspectionForm
                             ->options(fn (): array => static::equipmentOptions(limit: 15))
                             ->getSearchResultsUsing(fn (string $search): array => static::equipmentOptions($search))
                             ->getOptionLabelUsing(function (mixed $value): ?string {
-                                $equipment = Equipment::query()->find($value, ['eqm_id', 'eqm_name', 'eqm_prc_code']);
+                                $equipment = Equipment::query()->inspectable()->find($value, ['eqm_id', 'eqm_name', 'eqm_prc_code']);
 
                                 return $equipment === null ? null : static::equipmentLabel($equipment);
                             })
-                            ->helperText('Equipment in service. Type the name or asset code.')
+                            ->helperText('Equipment and service vehicles that are deployed, available or under maintenance. Type the asset code or name.')
                             ->columnSpanFull(),
                         Select::make('inspection_checklist_id')
                             ->label('Checklist')

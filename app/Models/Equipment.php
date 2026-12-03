@@ -344,6 +344,20 @@ class Equipment extends Model
     }
 
     /**
+     * Assets a maintenance inspection can be created for: equipment and service vehicles (never accessories) that
+     * are Deployed, Available or Under Maintenance.
+     *
+     * @param  Builder<Equipment>  $query
+     * @return Builder<Equipment>
+     */
+    public function scopeInspectable(Builder $query): Builder
+    {
+        return $query
+            ->whereHas('assetType', fn (Builder $assetTypeQuery) => $assetTypeQuery->whereIn('code', [AssetType::EQUIPMENT, AssetType::SERVICE_VEHICLE]))
+            ->whereIn($query->qualifyColumn('lifecycle_status_id'), LifecycleStatus::inspectable());
+    }
+
+    /**
      * @param  Builder<Equipment>  $query
      * @return Builder<Equipment>
      */

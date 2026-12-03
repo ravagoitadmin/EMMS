@@ -36,14 +36,14 @@ class InspectionManager
         }
 
         $department = Department::query()->where('dep_code', $departmentCode)->where('is_maintenance', true)->first();
-        $equipment = Equipment::query()->equipmentAssets()->inService()->find($data['equipment_id']);
+        $equipment = Equipment::query()->inspectable()->find($data['equipment_id']);
         $checklist = InspectionChecklist::query()->with('items')->where('department_code', $departmentCode)->find($data['inspection_checklist_id']);
         $technicians = $this->members('technician', $departmentCode, $data['technician_emails']);
         $verifiers = $this->members('verifier', $departmentCode, $data['verifier_emails']);
 
         $errors = array_filter([
             'department_code' => $department === null ? 'Choose a maintenance department.' : null,
-            'equipment_id' => $equipment === null ? 'Choose equipment that is in service.' : null,
+            'equipment_id' => $equipment === null ? 'Choose equipment or a service vehicle that is deployed, available or under maintenance.' : null,
             'inspection_checklist_id' => $checklist === null ? "Choose a checklist of the {$departmentCode} department." : ($checklist->items->isEmpty() ? 'This checklist has no items yet.' : null),
             'technician_emails' => $technicians === [] || count($technicians) !== count(array_unique($data['technician_emails'])) ? 'Choose active technicians of the department.' : null,
             'verifier_emails' => $verifiers === [] || count($verifiers) !== count(array_unique($data['verifier_emails'])) ? 'Choose active verifiers of the department.' : null,

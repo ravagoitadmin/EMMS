@@ -64,6 +64,17 @@ enum LifecycleStatus: string
     }
 
     /**
+     * Status ids of assets a maintenance inspection can be created for: in use, available or being maintained.
+     * Retired and Disposed assets are not inspected; Allocated is for accessories, which are never inspected.
+     *
+     * @return list<string>
+     */
+    public static function inspectable(): array
+    {
+        return [self::Deployed->value, self::Idle->value, self::UnderMaintenance->value];
+    }
+
+    /**
      * @return list<string>
      */
     public static function values(): array
