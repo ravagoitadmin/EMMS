@@ -42,13 +42,6 @@ class WorkOrderForm
                             // ->preload()
                             // ->native(false)
                             // ->live(),
-                            Select::make('wo_type_id')
-                                ->label('Type')
-                                ->relationship('type', 'type')
-                                ->searchable()
-                                ->required()
-                                ->preload()
-                                ->native(false),
                             Select::make('wo_dep_id')
                                 ->label('Department')
                                 ->relationship(

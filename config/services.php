@@ -34,6 +34,21 @@ return [
         ],
     ],
 
+    // The AppSheet app technicians and verifiers use. EMS sends it inspections created or cancelled in EMS, checklist
+    // templates and the technician / verifier lists through the AppSheet API (outbound HTTPS only). The API must be
+    // enabled in AppSheet: Settings > Integrations > In. Sending is off until APPSHEET_PUSH_ENABLED=true.
+    'appsheet' => [
+        'enabled' => (bool) env('APPSHEET_PUSH_ENABLED', false),
+        'app_id' => env('APPSHEET_APP_ID'),
+        'access_key' => env('APPSHEET_ACCESS_KEY'),
+        'base_url' => env('APPSHEET_API_URL', 'https://api.appsheet.com/api/v2'),
+        'timeout' => max(5, (int) env('APPSHEET_TIMEOUT_SECONDS', 30)),
+        // Whether EMS adds the checklist item rows and the "Created" log row of a new inspection. Turn off only if an
+        // AppSheet bot already adds them when an inspection row is added, or they would be doubled.
+        'ems_adds_items' => (bool) env('APPSHEET_EMS_ADDS_ITEMS', true),
+        'ems_adds_logs' => (bool) env('APPSHEET_EMS_ADDS_LOGS', true),
+    ],
+
     // The AIMS database the assets:import-aims-* and movements:import-aims commands read from.
     'aims' => [
         'connection' => env('DB_AIMS_CONNECTION', 'sqlsrv_aims'),

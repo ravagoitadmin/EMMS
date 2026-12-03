@@ -44,8 +44,6 @@ class WorkOrder extends Model
         'wo_eqm_id',
         'wo_dep_id',
         'wo_mt_id',
-        'wo_insi_id',
-        'wo_type_id',
         'wo_title',
         'wo_req_desc',
         'wo_desc',
@@ -77,11 +75,6 @@ class WorkOrder extends Model
     public function maintenanceTask(): BelongsTo
     {
         return $this->belongsTo(MaintenanceTask::class, 'wo_mt_id', 'mt_id');
-    }
-
-    public function type(): BelongsTo
-    {
-        return $this->belongsTo(WorkOrderType::class, 'wo_type_id');
     }
 
     public function priority(): BelongsTo

@@ -16,6 +16,8 @@ class MaintenanceInspectionItem extends Model
 
     protected $fillable = [
         'maintenance_inspection_id',
+        'appsheet_id',
+        'sort_order',
         'task',
         'result',
         'remarks',

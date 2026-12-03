@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\Equipment\RelationManagers;
 
 use App\Filament\Resources\MaintenanceInspections\MaintenanceInspectionResource;
+use App\Filament\Resources\MaintenanceInspections\Schemas\MaintenanceInspectionInfolist;
 use App\Models\MaintenanceInspection;
 use Filament\Actions\ViewAction;
 use Filament\Resources\RelationManagers\RelationManager;
@@ -41,7 +42,7 @@ class MaintenanceInspectionsRelationManager extends RelationManager
         return $table
             ->recordTitleAttribute('inspection_no')
             ->modifyQueryUsing(fn (Builder $query) => $query->visibleTo(auth()->user()))
-            ->defaultSort('closed_at', 'desc')
+            ->defaultSort('requested_at', 'desc')
             ->columns([
                 TextColumn::make('inspection_no')
                     ->label('Inspection #')
@@ -54,11 +55,7 @@ class MaintenanceInspectionsRelationManager extends RelationManager
                     ->placeholder('—'),
                 TextColumn::make('status')
                     ->badge()
-                    ->color(fn (string $state): string => match ($state) {
-                        MaintenanceInspection::STATUS_COMPLETED => 'success',
-                        MaintenanceInspection::STATUS_CANCELLED => 'gray',
-                        default => 'warning',
-                    }),
+                    ->color(fn (?string $state): string => MaintenanceInspectionInfolist::statusColor($state)),
                 TextColumn::make('requested_at')
                     ->label('Requested On')
                     ->dateTime('M d, Y h:i A')

@@ -45,4 +45,10 @@ class InspectionSyncManager extends Page implements HasTable
     {
         return 'maintenance inspections';
     }
+
+    /** Maintenance inspections are refreshed every minute, so there is no daily time to set. */
+    public function hasDailySchedule(): bool
+    {
+        return false;
+    }
 }

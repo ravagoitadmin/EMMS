@@ -13,6 +13,7 @@ use Filament\Schemas\Schema;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Schema as DatabaseSchema;
+use Illuminate\Validation\Rules\Unique;
 use Livewire\Component;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
@@ -155,6 +156,33 @@ class AssetCreationTest extends TestCase
             $this->assertFalse($field->isDisabled(), "{$name} must be editable by a super admin");
             $this->assertTrue($field->isDehydrated(), "{$name} must be saved when a super admin edits");
         }
+    }
+
+    public function test_the_serial_number_is_an_optional_field_limited_to_255_characters_and_unique(): void
+    {
+        $livewire = new class extends Component implements HasSchemas
+        {
+            use InteractsWithSchemas;
+
+            public function render(): string
+            {
+                return '';
+            }
+        };
+
+        $schema = EquipmentForm::configure(Schema::make($livewire)->model(Equipment::class)->operation('create'));
+
+        $serial = collect($schema->getFlatComponents(withHidden: true))
+            ->first(fn ($component): bool => $component instanceof TextInput && $component->getName() === 'eqm_serial_num');
+
+        $this->assertNotNull($serial);
+        $this->assertSame('Serial #', (string) $serial->getLabel());
+        $this->assertFalse($serial->isRequired());
+        $this->assertSame(255, $serial->getMaxLength());
+        $this->assertNotEmpty(
+            array_filter($serial->getValidationRules(), fn ($rule): bool => $rule instanceof Unique),
+            'The serial number must be unique across assets.'
+        );
     }
 
     public function test_the_fields_stay_editable_on_create_for_a_user_who_may_create_assets(): void

@@ -70,6 +70,10 @@ class EquipmentInfolist
                             TextEntry::make('eqm_plate_num')
                                 ->label('Plate Number')
                                 ->placeholder('—'),
+                            TextEntry::make('eqm_serial_num')
+                                ->label('Serial #')
+                                ->copyable()
+                                ->placeholder('—'),
                             TextEntry::make('eqm_chassis_no')
                                 ->label('Chassis #')
                                 ->placeholder('—'),

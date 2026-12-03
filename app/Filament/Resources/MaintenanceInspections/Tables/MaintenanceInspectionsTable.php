@@ -2,10 +2,9 @@
 
 namespace App\Filament\Resources\MaintenanceInspections\Tables;
 
-use App\Filament\Resources\MaintenanceInspections\MaintenanceInspectionResource;
+use App\Filament\Resources\MaintenanceInspections\Schemas\MaintenanceInspectionInfolist;
 use App\Models\MaintenanceInspection;
 use Filament\Actions\ViewAction;
-use Filament\Support\Enums\IconPosition;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
@@ -15,7 +14,7 @@ class MaintenanceInspectionsTable
     public static function configure(Table $table): Table
     {
         return $table
-            ->defaultSort('closed_at', 'desc')
+            ->defaultSort('requested_at', 'desc')
             ->columns([
                 TextColumn::make('inspection_no')
                     ->label('Inspection #')
@@ -35,21 +34,17 @@ class MaintenanceInspectionsTable
                     ->label('Checklist')
                     ->placeholder('—')
                     ->searchable(),
-                TextColumn::make('work_order_no')
-                    ->label('Work Order')
-                    ->placeholder('—')
-                    ->url(fn (MaintenanceInspection $record): ?string => MaintenanceInspectionResource::workOrderUrl($record))
-                    ->icon(fn (MaintenanceInspection $record): ?string => MaintenanceInspectionResource::workOrderUrl($record) ? 'heroicon-o-arrow-top-right-on-square' : null)
-                    ->iconPosition(IconPosition::After)
-                    ->searchable(),
                 TextColumn::make('status')
                     ->badge()
-                    ->color(fn (string $state): string => match ($state) {
-                        MaintenanceInspection::STATUS_COMPLETED => 'success',
-                        MaintenanceInspection::STATUS_CANCELLED => 'gray',
-                        default => 'warning',
-                    })
+                    ->color(fn (?string $state): string => MaintenanceInspectionInfolist::statusColor($state))
                     ->sortable(),
+                TextColumn::make('push_state')
+                    ->label('AppSheet')
+                    ->badge()
+                    ->formatStateUsing(fn (?string $state): string => MaintenanceInspectionInfolist::pushLabel($state))
+                    ->color(fn (?string $state): string => MaintenanceInspectionInfolist::pushColor($state))
+                    ->placeholder('—')
+                    ->toggleable(),
                 TextColumn::make('requested_by')
                     ->label('Requested By')
                     ->placeholder('—')
@@ -66,9 +61,19 @@ class MaintenanceInspectionsTable
             ])
             ->filters([
                 SelectFilter::make('status')
+                    ->options(fn (): array => MaintenanceInspection::query()
+                        ->visibleTo(auth()->user())
+                        ->whereNotNull('status')
+                        ->distinct()
+                        ->orderBy('status')
+                        ->pluck('status', 'status')
+                        ->all()),
+                SelectFilter::make('push_state')
+                    ->label('AppSheet')
                     ->options([
-                        MaintenanceInspection::STATUS_COMPLETED => MaintenanceInspection::STATUS_COMPLETED,
-                        MaintenanceInspection::STATUS_CANCELLED => MaintenanceInspection::STATUS_CANCELLED,
+                        MaintenanceInspection::PUSH_SENT => 'Sent',
+                        MaintenanceInspection::PUSH_PENDING => 'Waiting to send',
+                        MaintenanceInspection::PUSH_FAILED => 'Send failed',
                     ]),
                 SelectFilter::make('department_code')
                     ->label('Department')

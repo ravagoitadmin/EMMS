@@ -85,14 +85,8 @@ class ClosedInspectionScreensTest extends TestCase
         });
 
         (require base_path('database/migrations/2026_10_19_162850_create_maintenance_and_aims_inspection_tables.php'))->up();
-        (require base_path('database/migrations/2026_10_20_084131_add_work_order_no_to_maintenance_inspections_table.php'))->up();
-
-        Schema::create('work_orders', function (Blueprint $table): void {
-            $table->id('wo_id');
-            $table->string('wo_no')->nullable()->unique();
-            $table->unsignedBigInteger('wo_dep_id')->nullable();
-            $table->unsignedBigInteger('wo_created_by')->nullable();
-        });
+        (require base_path('database/migrations/2026_12_03_085650_create_inspection_checklists_tables.php'))->up();
+        (require base_path('database/migrations/2026_12_03_085653_make_maintenance_inspections_live.php'))->up();
 
         $this->mechId = DB::table('departments')->insertGetId(['dep_code' => 'MECH', 'dep_name' => 'Mechanical', 'is_maintenance' => true]);
         $this->elecId = DB::table('departments')->insertGetId(['dep_code' => 'ELEC', 'dep_name' => 'Electrical', 'is_maintenance' => true]);
@@ -213,68 +207,18 @@ class ClosedInspectionScreensTest extends TestCase
             ->assertCanSeeTableRecords([$log]);
     }
 
-    public function test_the_work_order_number_links_to_the_work_order_when_it_exists_and_the_user_may_view_it(): void
+    public function test_inspections_have_no_work_order_link(): void
     {
-        $workOrderId = DB::table('work_orders')->insertGetId(['wo_no' => 'WO-MECH-261016001', 'wo_dep_id' => $this->mechId]);
-        $inspection = MaintenanceInspection::factory()->create(['work_order_no' => 'WO-MECH-261016001']);
+        $inspection = MaintenanceInspection::factory()->create();
 
-        $this->actingAs($this->makeUser($this->mechId, [...self::MAINTENANCE_VIEW, 'View:WorkOrderResource']));
-
-        $this->assertSame($workOrderId, $inspection->workOrder->wo_id);
-        $this->assertSame(
-            route('filament.admin.resources.work-orders.view', ['record' => $workOrderId]),
-            MaintenanceInspectionResource::workOrderUrl($inspection),
-        );
-
-        Livewire::test(ListMaintenanceInspections::class)
-            ->assertSee('WO-MECH-261016001')
-            ->assertTableColumnFormattedStateSet('work_order_no', 'WO-MECH-261016001', $inspection);
-        Livewire::test(ViewMaintenanceInspection::class, ['record' => $inspection->id])
-            ->assertSee('WO-MECH-261016001');
-    }
-
-    public function test_the_work_order_number_is_plain_text_when_the_work_order_is_missing_or_not_viewable(): void
-    {
-        DB::table('work_orders')->insert(['wo_no' => 'WO-ELEC-1', 'wo_dep_id' => $this->elecId]);
-        $missing = MaintenanceInspection::factory()->create(['work_order_no' => 'WO-NOT-IN-THIS-DB']);
-        $otherDepartment = MaintenanceInspection::factory()->create(['work_order_no' => 'WO-ELEC-1']);
-        $none = MaintenanceInspection::factory()->create(['work_order_no' => null]);
-
-        $this->actingAs($this->makeUser($this->mechId, [...self::MAINTENANCE_VIEW, 'View:WorkOrderResource']));
-
-        $this->assertNull($missing->workOrder);
-        $this->assertNull(MaintenanceInspectionResource::workOrderUrl($missing), 'work order is not in the database');
-        $this->assertNull(MaintenanceInspectionResource::workOrderUrl($otherDepartment), 'user may not view another department\'s work order');
-        $this->assertNull(MaintenanceInspectionResource::workOrderUrl($none));
-        $this->assertSame('WO-NOT-IN-THIS-DB', $missing->work_order_no);
-    }
-
-    public function test_a_super_admin_can_open_any_work_order_from_an_inspection(): void
-    {
-        $workOrderId = DB::table('work_orders')->insertGetId(['wo_no' => 'WO-ELEC-1', 'wo_dep_id' => $this->elecId]);
-        $inspection = MaintenanceInspection::factory()->create(['work_order_no' => 'WO-ELEC-1']);
-
-        $this->actingAs($this->makeUser($this->mechId, self::MAINTENANCE_VIEW, superAdmin: true));
-
-        $this->assertStringEndsWith("/work-orders/{$workOrderId}", MaintenanceInspectionResource::workOrderUrl($inspection));
-    }
-
-    public function test_deleting_the_work_order_keeps_the_number_on_the_inspection(): void
-    {
-        DB::table('work_orders')->insert(['wo_no' => 'WO-MECH-1', 'wo_dep_id' => $this->mechId]);
-        $inspection = MaintenanceInspection::factory()->create(['work_order_no' => 'WO-MECH-1']);
-
-        DB::table('work_orders')->where('wo_no', 'WO-MECH-1')->delete();
-
-        $this->assertNull($inspection->fresh()->workOrder);
-        $this->assertSame('WO-MECH-1', $inspection->fresh()->work_order_no);
-    }
-
-    public function test_the_work_order_column_migration_can_be_rolled_back(): void
-    {
-        (require base_path('database/migrations/2026_10_20_084131_add_work_order_no_to_maintenance_inspections_table.php'))->down();
+        $this->actingAs($this->makeUser($this->mechId, self::MAINTENANCE_VIEW));
 
         $this->assertFalse(Schema::hasColumn('maintenance_inspections', 'work_order_no'));
+        $this->assertFalse(method_exists(MaintenanceInspection::class, 'workOrder'));
+
+        Livewire::test(ViewMaintenanceInspection::class, ['record' => $inspection->id])
+            ->assertSuccessful()
+            ->assertDontSee('Work Order');
     }
 
     public function test_another_departments_inspection_cannot_be_opened(): void
@@ -389,7 +333,7 @@ class ClosedInspectionScreensTest extends TestCase
             ->assertCanSeeTableRecords([$item]);
     }
 
-    public function test_inspections_are_read_only_whatever_permissions_a_user_has(): void
+    public function test_inspections_are_never_edited_or_deleted_whatever_permissions_a_user_has(): void
     {
         $maintenance = MaintenanceInspection::factory()->create();
         $aims = AimsInspection::factory()->create();
@@ -401,13 +345,38 @@ class ClosedInspectionScreensTest extends TestCase
         ], roles: ['manager', 'asset_admin']);
 
         foreach ([$maintenance, $aims] as $inspection) {
-            foreach (['create' => $inspection::class, 'update' => $inspection, 'delete' => $inspection, 'deleteAny' => $inspection::class] as $ability => $argument) {
+            foreach (['update' => $inspection, 'delete' => $inspection, 'deleteAny' => $inspection::class] as $ability => $argument) {
                 $this->assertFalse(Gate::forUser($user)->allows($ability, $argument), "{$ability} should be denied");
             }
         }
 
+        $this->assertFalse(Gate::forUser($user)->allows('create', AimsInspection::class), 'AIMS inspections are only made in AppSheet');
         $this->assertTrue(Gate::forUser($user)->allows('view', $maintenance));
-        $this->assertFalse(MaintenanceInspectionResource::canCreate());
+    }
+
+    public function test_only_managers_of_a_maintenance_department_and_super_admins_can_create_maintenance_inspections(): void
+    {
+        $allowed = [
+            'manager in MECH' => $this->makeUser($this->mechId, roles: ['manager']),
+            'super admin' => $this->makeUser(null, superAdmin: true),
+        ];
+
+        $denied = [
+            'technician with the create permission' => $this->makeUser($this->mechId, ['Create:MaintenanceInspectionResource'], roles: ['technician']),
+            'manager in IT' => $this->makeUser($this->itId, roles: ['manager']),
+            'manager without a department' => $this->makeUser(null, roles: ['manager']),
+            'asset admin' => $this->makeUser($this->aimsId, roles: ['asset_admin']),
+        ];
+
+        foreach ($allowed as $label => $user) {
+            $this->actingAs($user);
+            $this->assertTrue(MaintenanceInspectionResource::canCreate(), $label);
+        }
+
+        foreach ($denied as $label => $user) {
+            $this->actingAs($user);
+            $this->assertFalse(MaintenanceInspectionResource::canCreate(), $label);
+        }
     }
 
     public function test_equipment_finds_its_inspections_by_prc_code(): void
@@ -452,15 +421,18 @@ class ClosedInspectionScreensTest extends TestCase
         $this->assertSame('2', MaintenanceInspectionsRelationManager::getBadge($crane, 'view'));
     }
 
-    public function test_each_inspection_sync_is_scheduled_daily_at_its_default_time(): void
+    public function test_the_maintenance_sync_and_push_run_every_minute_and_the_aims_sync_daily(): void
     {
         $events = collect(app(Schedule::class)->events());
-        $find = fn (string $kind) => $events->first(fn ($event): bool => str_contains((string) $event->command, 'inspections:sync') && str_contains((string) $event->command, $kind));
+        $find = fn (string $command, string $argument = '') => $events->first(fn ($event): bool => str_contains((string) $event->command, $command) && str_contains((string) $event->command, $argument));
 
-        $this->assertSame('0 1 * * *', $find('maintenance')?->expression);
-        $this->assertSame('15 1 * * *', $find('aims')?->expression);
-        $this->assertTrue($find('maintenance')->withoutOverlapping);
-        $this->assertTrue($find('aims')->withoutOverlapping);
+        $this->assertSame('* * * * *', $find('inspections:sync', 'maintenance')?->expression);
+        $this->assertSame('15 1 * * *', $find('inspections:sync', 'aims')?->expression);
+        $this->assertSame('* * * * *', $find('inspections:push-pending')?->expression);
+        $this->assertSame('0 * * * *', $find('appsheet:push-members')?->expression);
+        $this->assertTrue($find('inspections:sync', 'maintenance')->withoutOverlapping);
+        $this->assertTrue($find('inspections:sync', 'aims')->withoutOverlapping);
+        $this->assertTrue($find('inspections:push-pending')->withoutOverlapping);
     }
 
     private function createLegacyTables(): void

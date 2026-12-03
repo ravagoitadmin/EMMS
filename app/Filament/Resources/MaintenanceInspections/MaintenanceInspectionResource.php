@@ -2,13 +2,14 @@
 
 namespace App\Filament\Resources\MaintenanceInspections;
 
+use App\Filament\Resources\MaintenanceInspections\Pages\CreateMaintenanceInspection;
 use App\Filament\Resources\MaintenanceInspections\Pages\ListMaintenanceInspections;
 use App\Filament\Resources\MaintenanceInspections\Pages\ViewMaintenanceInspection;
 use App\Filament\Resources\MaintenanceInspections\RelationManagers\ItemsRelationManager;
 use App\Filament\Resources\MaintenanceInspections\RelationManagers\LogsRelationManager;
+use App\Filament\Resources\MaintenanceInspections\Schemas\MaintenanceInspectionForm;
 use App\Filament\Resources\MaintenanceInspections\Schemas\MaintenanceInspectionInfolist;
 use App\Filament\Resources\MaintenanceInspections\Tables\MaintenanceInspectionsTable;
-use App\Filament\Resources\WorkOrders\WorkOrderResource;
 use App\Models\MaintenanceInspection;
 use BackedEnum;
 use Filament\Resources\Resource;
@@ -18,7 +19,8 @@ use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 
 /**
- * Closed maintenance inspections copied from AppSheet. Read-only: AppSheet is where they are created.
+ * Maintenance inspections. Managers create and cancel them here (sent to AppSheet); technicians and verifiers work in
+ * AppSheet, and their progress comes back every minute. Never edited or deleted in EMS.
  */
 class MaintenanceInspectionResource extends Resource
 {
@@ -41,27 +43,12 @@ class MaintenanceInspectionResource extends Resource
      */
     public static function getEloquentQuery(): Builder
     {
-        return parent::getEloquentQuery()->with(['equipment', 'workOrder'])->visibleTo(auth()->user());
+        return parent::getEloquentQuery()->with(['equipment'])->visibleTo(auth()->user());
     }
 
-    /**
-     * The page of the work order raised from this inspection, or null when the number cannot be opened:
-     * no work order, the work order no longer exists, or the user is not allowed to view it.
-     */
-    public static function workOrderUrl(MaintenanceInspection $inspection): ?string
+    public static function form(Schema $schema): Schema
     {
-        $workOrder = $inspection->workOrder;
-
-        if ($workOrder === null || ! (auth()->user()?->can('view', $workOrder) ?? false)) {
-            return null;
-        }
-
-        return WorkOrderResource::getUrl('view', ['record' => $workOrder]);
-    }
-
-    public static function canCreate(): bool
-    {
-        return false;
+        return MaintenanceInspectionForm::configure($schema);
     }
 
     public static function infolist(Schema $schema): Schema
@@ -86,6 +73,7 @@ class MaintenanceInspectionResource extends Resource
     {
         return [
             'index' => ListMaintenanceInspections::route('/'),
+            'create' => CreateMaintenanceInspection::route('/create'),
             'view' => ViewMaintenanceInspection::route('/{record}'),
         ];
     }

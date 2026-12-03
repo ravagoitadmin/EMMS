@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\AppUsers\Pages;
 
 use App\Filament\Resources\AppUsers\AppUserResource;
+use App\Jobs\PushMemberToAppSheet;
 use App\Mail\EmmsAccessGrantedMail;
 use App\Models\Usr;
 use Filament\Notifications\Notification;
@@ -16,6 +17,9 @@ class CreateAppUser extends CreateRecord
 
     protected function afterCreate(): void
     {
+        // Technicians and verifiers use AppSheet: send their roles, department and name there.
+        PushMemberToAppSheet::dispatch([$this->record->user_email])->afterCommit();
+
         try {
             if (! Usr::where('email', $this->record->user_email)->exists()) {
                 Notification::make()

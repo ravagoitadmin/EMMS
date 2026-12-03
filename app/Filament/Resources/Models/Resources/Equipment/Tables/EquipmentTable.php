@@ -43,6 +43,11 @@ class EquipmentTable
                     ->toggleable()
                     ->sortable()
                     ->searchable(),
+                TextColumn::make('eqm_serial_num')
+                    ->label('Serial #')
+                    ->toggleable()
+                    ->sortable()
+                    ->searchable(),
                 TextColumn::make('lifecycleStatus.status_title')
                     ->label('Status')
                     ->badge()

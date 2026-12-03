@@ -340,12 +340,12 @@ class EquipmentForm
                                     ->placeholder('e.g. ABC 1234')
                                     ->columnSpanFull(),
 
-                                // TextInput::make('eqm_serial_num')
-                                //     ->label('Serial #')
-                                //     ->placeholder('e.g. SN-000123')
-                                //     ->unique()
-                                //     ->maxLength(255)
-                                //     ->columnSpanFull(),
+                                TextInput::make('eqm_serial_num')
+                                    ->label('Serial #')
+                                    ->placeholder('e.g. SN-000123')
+                                    ->unique(ignoreRecord: true)
+                                    ->maxLength(255)
+                                    ->columnSpanFull(),
 
                                 TextInput::make('eqm_chassis_no')
                                     ->label('Chassis #')

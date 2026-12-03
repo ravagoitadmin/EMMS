@@ -3,7 +3,6 @@
 namespace App\Filament\Resources\MaintenanceInspections\Schemas;
 
 use App\Filament\Resources\Equipment\EquipmentResource;
-use App\Filament\Resources\MaintenanceInspections\MaintenanceInspectionResource;
 use App\Models\MaintenanceInspection;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Schemas\Components\Section;
@@ -12,6 +11,36 @@ use Filament\Support\Enums\IconPosition;
 
 class MaintenanceInspectionInfolist
 {
+    public static function statusColor(?string $status): string
+    {
+        return match ($status) {
+            MaintenanceInspection::STATUS_COMPLETED => 'success',
+            MaintenanceInspection::STATUS_CANCELLED => 'gray',
+            MaintenanceInspection::STATUS_PENDING_TECH => 'info',
+            default => 'warning',
+        };
+    }
+
+    public static function pushLabel(?string $state): string
+    {
+        return match ($state) {
+            MaintenanceInspection::PUSH_SENT => 'Sent',
+            MaintenanceInspection::PUSH_PENDING => 'Waiting to send',
+            MaintenanceInspection::PUSH_FAILED => 'Send failed (retrying)',
+            default => '—',
+        };
+    }
+
+    public static function pushColor(?string $state): string
+    {
+        return match ($state) {
+            MaintenanceInspection::PUSH_SENT => 'success',
+            MaintenanceInspection::PUSH_PENDING => 'warning',
+            MaintenanceInspection::PUSH_FAILED => 'danger',
+            default => 'gray',
+        };
+    }
+
     public static function configure(Schema $schema): Schema
     {
         return $schema
@@ -24,11 +53,15 @@ class MaintenanceInspectionInfolist
                             ->label('Inspection #'),
                         TextEntry::make('status')
                             ->badge()
-                            ->color(fn (string $state): string => match ($state) {
-                                MaintenanceInspection::STATUS_COMPLETED => 'success',
-                                MaintenanceInspection::STATUS_CANCELLED => 'gray',
-                                default => 'warning',
-                            }),
+                            ->color(fn (string $state): string => self::statusColor($state)),
+                        TextEntry::make('push_state')
+                            ->label('AppSheet')
+                            ->badge()
+                            ->formatStateUsing(fn (?string $state): string => self::pushLabel($state))
+                            ->color(fn (?string $state): string => self::pushColor($state))
+                            ->helperText(fn (MaintenanceInspection $record): ?string => $record->push_error)
+                            // Only inspections created or cancelled in EMS are sent to AppSheet.
+                            ->visible(fn (MaintenanceInspection $record): bool => $record->isFromEms()),
                         TextEntry::make('department_name')
                             ->label('Department')
                             ->placeholder('—'),
@@ -41,12 +74,6 @@ class MaintenanceInspectionInfolist
                             ->placeholder('—'),
                         TextEntry::make('checklist_name')
                             ->label('Checklist')
-                            ->placeholder('—'),
-                        TextEntry::make('work_order_no')
-                            ->label('Work Order')
-                            ->url(fn (MaintenanceInspection $record): ?string => MaintenanceInspectionResource::workOrderUrl($record))
-                            ->icon(fn (MaintenanceInspection $record): ?string => MaintenanceInspectionResource::workOrderUrl($record) ? 'heroicon-o-arrow-top-right-on-square' : null)
-                            ->iconPosition(IconPosition::After)
                             ->placeholder('—'),
                         TextEntry::make('requested_by')
                             ->label('Requested By')

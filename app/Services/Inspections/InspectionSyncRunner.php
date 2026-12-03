@@ -11,8 +11,8 @@ use InvalidArgumentException;
 use Throwable;
 
 /**
- * Runs one inspection sync (maintenance or AIMS) end to end: read the AppSheet tabs, keep the closed inspections
- * and import the new ones. Used by the scheduled command and by the sync manager pages.
+ * Runs one inspection sync end to end. Maintenance: every inspection, open or closed, is added or updated (every
+ * minute). AIMS: closed inspections are imported once (daily). Used by the scheduled command and the sync manager pages.
  */
 class InspectionSyncRunner
 {
@@ -25,7 +25,19 @@ class InspectionSyncRunner
     public function __construct(
         private readonly GoogleSheetReader $reader,
         private readonly Sync $sync,
+        private readonly MaintenanceInspectionSync $maintenanceSync,
     ) {}
+
+    /**
+     * Whether a run did anything worth recording. The maintenance sync runs every minute, so its quiet runs are not
+     * written to the audit or activity log.
+     *
+     * @param  array{imported: int, failed: int, updated?: int}  $result
+     */
+    public static function changedSomething(array $result): bool
+    {
+        return $result['imported'] > 0 || ($result['updated'] ?? 0) > 0 || $result['failed'] > 0;
+    }
 
     /**
      * @param  'maintenance'|'aims'  $kind
@@ -49,9 +61,13 @@ class InspectionSyncRunner
             throw $exception;
         }
 
+        if ($kind === self::MAINTENANCE && ! self::changedSomething($result)) {
+            return ['sheet' => $sheet] + $result;
+        }
+
         $this->audit(
             $sheet,
-            $result['imported'],
+            $result['imported'] + ($result['updated'] ?? 0),
             $result['rows'],
             $result['failed'] > 0 ? 'failed' : 'success',
             $result['failed'] > 0 ? "{$result['failed']} inspection(s) could not be saved; see the log." : null,
@@ -62,25 +78,42 @@ class InspectionSyncRunner
     }
 
     /**
-     * @return array{rows: int, open: int, closed: int, skipped: int, imported: int, unresolved_equipment: int, failed: int}
+     * Every maintenance inspection, open or closed: new ones are added, changed ones updated (all tabs are read in
+     * one Google request).
+     *
+     * @return array{rows: int, open: int, closed: int, skipped: int, imported: int, updated: int, unresolved_equipment: int, failed: int}
      */
     private function maintenance(bool $dryRun): array
     {
-        $inspections = $this->reader->rows('insps', Sync::MAINTENANCE_COLUMNS);
-        $items = $this->reader->rows('insp_items', Sync::MAINTENANCE_ITEM_COLUMNS);
-        $logs = $this->reader->rows('insp_logs', Sync::MAINTENANCE_LOG_COLUMNS);
+        $tabs = $this->reader->rowsOfSheets([
+            'insps' => MaintenanceInspectionSync::INSPECTION_COLUMNS,
+            'insp_items' => MaintenanceInspectionSync::ITEM_COLUMNS,
+            'insp_logs' => MaintenanceInspectionSync::LOG_COLUMNS,
+            'statuses' => Sync::STATUS_COLUMNS,
+            'actions' => Sync::ACTION_COLUMNS,
+            'checklists' => Sync::CHECKLIST_COLUMNS,
+        ]);
 
         $lookups = $this->sync->buildLookups(
-            $this->reader->rows('statuses', Sync::STATUS_COLUMNS),
-            $this->reader->rows('actions', Sync::ACTION_COLUMNS),
-            $this->reader->rows('checklists', Sync::CHECKLIST_COLUMNS),
+            $tabs['statuses'],
+            $tabs['actions'],
+            $tabs['checklists'],
             $this->sync->departmentLookup(),
-            $this->sync->equipmentLookup(array_column($inspections, 'insp_eqm_id')),
+            $this->sync->equipmentLookup(array_column($tabs['insps'], 'insp_eqm_id')),
         );
 
-        $planned = $this->sync->planMaintenance($inspections, $items, $logs, $lookups);
+        $result = $this->maintenanceSync->sync($tabs['insps'], $tabs['insp_items'], $tabs['insp_logs'], $lookups, $dryRun);
 
-        return $this->finish(MaintenanceInspection::class, $planned, count($inspections), $dryRun, fn (array $plans): array => $this->sync->persistMaintenance($plans));
+        return [
+            'rows' => $result['rows'],
+            'open' => $result['open'],
+            'closed' => $result['closed'],
+            'skipped' => $result['unchanged'],
+            'imported' => $result['created'],
+            'updated' => $result['updated'],
+            'unresolved_equipment' => $result['unresolved_equipment'],
+            'failed' => $result['failed'],
+        ];
     }
 
     /**

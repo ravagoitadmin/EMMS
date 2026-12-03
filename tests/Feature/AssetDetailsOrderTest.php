@@ -31,7 +31,7 @@ class AssetDetailsOrderTest extends TestCase
         $this->assertSame([
             ['Asset Code', 'Asset Name', 'Status', 'Asset Type', 'Equipment Type', 'Brand', 'Model'],
             // "Allocated to" shows for accessories only: the equipment it belongs to, where its location comes from.
-            ['Year Model', 'Date Purchased', 'Plate Number', 'Chassis #', 'Location', 'Allocated to', 'Tags'],
+            ['Year Model', 'Date Purchased', 'Plate Number', 'Serial #', 'Chassis #', 'Location', 'Allocated to', 'Tags'],
         ], $columns);
     }
 }

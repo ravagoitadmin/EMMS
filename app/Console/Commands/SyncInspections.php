@@ -15,7 +15,7 @@ class SyncInspections extends Command
         {--manual : Record the run as a manual one instead of a scheduled one}
         {--dry-run : Show what would be imported without writing anything}';
 
-    protected $description = 'Copy closed (Completed / Cancelled) maintenance and AIMS inspections from the AppSheet Google Sheet into plain-text tables';
+    protected $description = 'Bring AppSheet inspections into EMS: every maintenance inspection (added or updated, any status) and closed AIMS inspections';
 
     public function handle(InspectionSyncRunner $runner): int
     {
@@ -52,17 +52,20 @@ class SyncInspections extends Command
                 continue;
             }
 
-            if (! $dryRun) {
+            // The maintenance sync runs every minute: a scheduled run that changed nothing is not logged.
+            $worthLogging = $trigger === 'Manual' || $kind !== InspectionSyncRunner::MAINTENANCE || InspectionSyncRunner::changedSomething($result);
+
+            if (! $dryRun && $worthLogging) {
                 ActivityLogging::inspectionSync($kind, $trigger, $result['failed'] > 0 ? 'failed' : 'success', $result, $result['failed'] > 0 ? "{$result['failed']} inspection(s) could not be saved" : null, $startedAt);
             }
 
             $failed = $failed || $result['failed'] > 0;
 
-            $rows[] = [$result['sheet'], $result['rows'], $result['open'], $result['closed'], $result['skipped'], $result['imported'], $result['unresolved_equipment'], $result['failed']];
+            $rows[] = [$result['sheet'], $result['rows'], $result['open'], $result['closed'], $result['skipped'], $result['imported'], $result['updated'] ?? 0, $result['unresolved_equipment'], $result['failed']];
         }
 
         if ($rows !== []) {
-            $this->table(['Sheet', 'Rows read', 'Still open', 'Closed', 'Already imported', $dryRun ? 'Would import' : 'Imported', 'Equipment not found', 'Failed'], $rows);
+            $this->table(['Sheet', 'Rows read', 'Open', 'Closed', 'Unchanged', $dryRun ? 'Would add' : 'Added', $dryRun ? 'Would update' : 'Updated', 'Equipment not found', 'Failed'], $rows);
             $this->info($dryRun ? 'Dry run - nothing was written.' : 'Sync complete.');
         }
 

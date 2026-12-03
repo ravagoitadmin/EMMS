@@ -1,0 +1,69 @@
+- generic [ref=e2]:
+  - text:  
+  - banner [ref=e3]:
+    - generic [ref=e4]:
+      - link [ref=e6] [cursor=pointer]:
+        - /url: /
+        - img "AppSheet logo" [ref=e7]
+      - navigation "Accounts navigation" [ref=e8]:
+        - generic [ref=e9] [cursor=pointer]: arrow_drop_down
+  - main [ref=e10]:
+    - generic [ref=e12]:
+      - generic [ref=e13]:
+        - generic [ref=e14]: "Sign in with:"
+        - list [ref=e15]:
+          - listitem [ref=e16]:
+            - button "Google Google" [ref=e17]:
+              - img "Google" [ref=e19]
+              - generic [ref=e20]: Google
+          - listitem [ref=e21]:
+            - button "Microsoft Microsoft" [ref=e22]:
+              - img "Microsoft" [ref=e24]
+              - generic [ref=e25]: Microsoft
+          - listitem [ref=e26]:
+            - button "Apple Apple" [ref=e27]:
+              - img "Apple" [ref=e29]
+              - generic [ref=e30]: Apple
+          - listitem [ref=e31]:
+            - button "Dropbox Dropbox" [ref=e32]:
+              - img "Dropbox" [ref=e34]
+              - generic [ref=e35]: Dropbox
+          - listitem [ref=e36]:
+            - button "Smartsheet Smartsheet" [ref=e37]:
+              - img "Smartsheet" [ref=e39]
+              - generic [ref=e40]: Smartsheet
+          - listitem [ref=e41]:
+            - button "Box Box" [ref=e42]:
+              - img "Box" [ref=e44]
+              - generic [ref=e45]: Box
+          - listitem [ref=e46]:
+            - button "Salesforce Salesforce" [ref=e47]:
+              - img "Salesforce" [ref=e49]
+              - generic [ref=e50]: Salesforce
+      - paragraph [ref=e51]:
+        - text: By signing in, you agree to the
+        - link "terms of service" [ref=e52] [cursor=pointer]:
+          - /url: https://www.appsheet.com/home/terms
+        - text: and
+        - link "privacy policy" [ref=e53] [cursor=pointer]:
+          - /url: https://policies.google.com/privacy
+        - text: .
+  - contentinfo [ref=e54]:
+    - navigation [ref=e55]:
+      - list [ref=e56]:
+        - listitem [ref=e57]:
+          - link "Google" [ref=e59] [cursor=pointer]:
+            - /url: https://www.google.com
+        - listitem [ref=e60]:
+          - link "About Google" [ref=e62] [cursor=pointer]:
+            - /url: "https://about.google/intl/en/?utm_source=about.appsheet.com&utm_medium=referral&utm_campaign=appsheet-footer-en "
+        - listitem [ref=e63]:
+          - link "Google products" [ref=e65] [cursor=pointer]:
+            - /url: https://about.google/products/
+        - listitem [ref=e66]:
+          - link "Privacy" [ref=e68] [cursor=pointer]:
+            - /url: https://policies.google.com/privacy
+        - listitem [ref=e69]:
+          - link "Terms" [ref=e71] [cursor=pointer]:
+            - /url: /Home/Terms
+        - listitem [ref=e72]

@@ -36,12 +36,28 @@ Schedule::command(SyncGoogleWorkOrderReplies::class)
     ->everyMinute()
     ->withoutOverlapping();
 
-// Copy closed (Completed / Cancelled) AppSheet inspections into the maintenance_inspections / aims_inspections
-// tables. Each has its own daily time, changed from its sync manager page (defaults: 01:00 and 01:15).
+// Maintenance inspections: every inspection in the AppSheet sheet, open or closed, is added or updated every minute
+// (technician results, submit, verifier decision). EMS reads the sheet; nothing calls into EMS (no inbound ports).
 Schedule::command(SyncInspections::class, ['--only' => InspectionSyncRunner::MAINTENANCE])
-    ->dailyAt(InspectionSyncSettings::time(InspectionSyncRunner::MAINTENANCE))
-    ->withoutOverlapping();
+    ->everyMinute()
+    ->withoutOverlapping(10)
+    ->onOneServer();
 
+// Inspections created or cancelled in EMS are sent to AppSheet at once by a queued job; this retries the ones that
+// failed (AppSheet or network down) or whose job was lost. Does nothing until APPSHEET_PUSH_ENABLED=true.
+Schedule::command('inspections:push-pending')
+    ->everyMinute()
+    ->withoutOverlapping(10)
+    ->onOneServer();
+
+// Technicians and verifiers in EMS are sent to the AppSheet users / user_role tabs when they change; once an hour
+// the whole list is compared, which also removes people deleted from EMS. Does nothing until APPSHEET_PUSH_ENABLED=true.
+Schedule::command('appsheet:push-members')
+    ->hourly()
+    ->withoutOverlapping()
+    ->onOneServer();
+
+// Closed AIMS inspections are copied once a day, at the time set on its sync manager page (default 01:15).
 Schedule::command(SyncInspections::class, ['--only' => InspectionSyncRunner::AIMS])
     ->dailyAt(InspectionSyncSettings::time(InspectionSyncRunner::AIMS))
     ->withoutOverlapping();

@@ -8,17 +8,16 @@ use App\Models\AimsInspectionLog;
 use App\Models\Department;
 use App\Models\Equipment;
 use App\Models\MaintenanceInspection;
-use App\Models\MaintenanceInspectionItem;
-use App\Models\MaintenanceInspectionLog;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 use Throwable;
 
 /**
- * Turns closed AppSheet inspections into plain-text rows: only Completed and Cancelled inspections are kept,
- * every code is replaced by its text, and nothing refers to another table. The planning methods are pure
- * (sheet rows in, rows to insert out); persist*() writes them and never touches an inspection twice.
+ * Turns closed AIMS inspections from AppSheet into plain-text rows: only Completed and Cancelled inspections are
+ * kept, every code is replaced by its text, and nothing refers to another table. The planning methods are pure
+ * (sheet rows in, rows to insert out); persist*() writes them and never touches an inspection twice. Also holds the
+ * lookups and date parsing shared with the maintenance sync ({@see MaintenanceInspectionSync}).
  *
  * @phpstan-type Lookups array{
  *     statuses: array<string, string>,
@@ -40,18 +39,6 @@ class AppSheetInspectionSync
     public const CLOSED_STATUS_IDS = ['clrd', 'cncld'];
 
     private const FALLBACK_STATUS_TEXT = ['clrd' => 'Completed', 'cncld' => 'Cancelled'];
-
-    public const MAINTENANCE_COLUMNS = [
-        'insp_id', 'insp_no', 'insp_status_id', 'insp_dep_id', 'insp_eqm_id', 'insp_checklist_temp_id', 'insp_wo_id',
-        'insp_asset_admin_manager_note', 'insp_req_by', 'insp_req_at', 'insp_manager_action_id',
-        'insp_manager_action_by', 'insp_manager_technicians', 'insp_manager_verifiers', 'insp_manager_remarks',
-        'insp_tech_action_id', 'insp_tech_action_by', 'insp_tech_remarks', 'insp_verifier_action_id',
-        'insp_verifier_action_by', 'insp_verifier_remarks', 'insp_cancel_remarks',
-    ];
-
-    public const MAINTENANCE_ITEM_COLUMNS = ['inspi_insp_id', 'inspi_task', 'inspi_result', 'inspi_remarks'];
-
-    public const MAINTENANCE_LOG_COLUMNS = ['inspl_insp_id', 'inspl_last_action', 'inspl_status', 'inspl_remarks', 'inspl_by', 'inspl_ts'];
 
     public const AIMS_COLUMNS = [
         'ainsp_id', 'ainsp_no', 'ainsp_status_id', 'ainsp_eqm_id', 'ainsp_checklist_temp_name', 'ainsp_lessee_name',
@@ -133,53 +120,6 @@ class AppSheetInspectionSync
      * @param  Lookups  $lookups
      * @return array{plans: list<Plan>, open: int, invalid: int, unresolved_equipment: int}
      */
-    public function planMaintenance(array $inspections, array $items, array $logs, array $lookups): array
-    {
-        $itemsByInspection = $this->groupBy($items, 'inspi_insp_id');
-        $logsByInspection = $this->groupBy($logs, 'inspl_insp_id');
-
-        return $this->plan($inspections, 'insp_id', 'insp_no', 'insp_status_id', 'insp_eqm_id', $lookups, function (array $row, array $equipment, array $planLogs) use ($lookups): array {
-            $departmentCode = $row['insp_dep_id'];
-
-            return [
-                'department_code' => $departmentCode,
-                'department_name' => $departmentCode === null ? null : ($lookups['departments'][strtoupper($departmentCode)] ?? null),
-                'equipment_prc_code' => $equipment['prc'],
-                'equipment_name' => $equipment['name'],
-                'checklist_name' => $this->lookup($lookups['checklists'], $row['insp_checklist_temp_id']),
-                'work_order_no' => $row['insp_wo_id'],
-                'requested_by' => $row['insp_req_by'],
-                'requested_at' => $this->formatDate($row['insp_req_at']),
-                'asset_admin_manager_note' => $row['insp_asset_admin_manager_note'],
-                'manager_action' => $this->lookup($lookups['actions'], $row['insp_manager_action_id']),
-                'manager_action_by' => $row['insp_manager_action_by'],
-                'manager_remarks' => $row['insp_manager_remarks'],
-                'technicians' => $this->normalizeList($row['insp_manager_technicians']),
-                'verifiers' => $this->normalizeList($row['insp_manager_verifiers']),
-                'tech_action' => $this->lookup($lookups['actions'], $row['insp_tech_action_id']),
-                'tech_action_by' => $row['insp_tech_action_by'],
-                'tech_remarks' => $row['insp_tech_remarks'],
-                'verifier_action' => $this->lookup($lookups['actions'], $row['insp_verifier_action_id']),
-                'verifier_action_by' => $row['insp_verifier_action_by'],
-                'verifier_remarks' => $row['insp_verifier_remarks'],
-                'cancel_remarks' => $row['insp_cancel_remarks'],
-                'closed_at' => $this->lastLogTime($planLogs),
-            ];
-        }, $itemsByInspection, $logsByInspection, [
-            'task' => 'inspi_task', 'result' => 'inspi_result', 'remarks' => 'inspi_remarks',
-        ], [
-            'action' => 'inspl_last_action', 'status' => 'inspl_status', 'remarks' => 'inspl_remarks',
-            'performed_by' => 'inspl_by', 'logged_at' => 'inspl_ts',
-        ]);
-    }
-
-    /**
-     * @param  list<array<string, string|null>>  $inspections
-     * @param  list<array<string, string|null>>  $items
-     * @param  list<array<string, string|null>>  $logs
-     * @param  Lookups  $lookups
-     * @return array{plans: list<Plan>, open: int, invalid: int, unresolved_equipment: int}
-     */
     public function planAims(array $inspections, array $items, array $logs, array $lookups): array
     {
         $itemsByInspection = $this->groupBy($items, 'ainspi_insp_id');
@@ -229,15 +169,6 @@ class AppSheetInspectionSync
         }
 
         return array_values(array_filter($plans, fn (array $plan): bool => ! isset($existing[$plan['inspection_no']])));
-    }
-
-    /**
-     * @param  list<Plan>  $plans
-     * @return array{inserted: int, skipped: int, failed: int}
-     */
-    public function persistMaintenance(array $plans): array
-    {
-        return $this->persist(MaintenanceInspection::class, MaintenanceInspectionItem::class, MaintenanceInspectionLog::class, 'maintenance_inspection_id', $plans);
     }
 
     /**
@@ -414,14 +345,6 @@ class AppSheetInspectionSync
         return $groups;
     }
 
-    /**
-     * @param  array<string, string>  $map
-     */
-    private function lookup(array $map, ?string $key): ?string
-    {
-        return $key === null ? null : ($map[$key] ?? null);
-    }
-
     private function formatDate(?string $value): ?string
     {
         return self::parseSheetDate($value)?->format('Y-m-d H:i:s');
@@ -435,20 +358,6 @@ class AppSheetInspectionSync
         $times = array_values(array_filter(array_column($logs, 'logged_at')));
 
         return $times === [] ? null : max($times);
-    }
-
-    /**
-     * "a@x.com , b@x.com" becomes "a@x.com, b@x.com".
-     */
-    private function normalizeList(?string $value): ?string
-    {
-        if ($value === null) {
-            return null;
-        }
-
-        $parts = array_values(array_filter(array_map('trim', explode(',', $value)), fn (string $part): bool => $part !== ''));
-
-        return $parts === [] ? null : implode(', ', $parts);
     }
 
     private function normalizeResult(?string $value): ?string

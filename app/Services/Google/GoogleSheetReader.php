@@ -30,6 +30,30 @@ class GoogleSheetReader
     }
 
     /**
+     * Several tabs in one request (values.batchGet), so a sync that runs every minute costs one Google call.
+     *
+     * @param  array<string, list<string>>  $sheets  tab name => columns
+     * @return array<string, list<array<string, string|null>>> tab name => rows, as rows() returns them
+     */
+    public function rowsOfSheets(array $sheets): array
+    {
+        $names = array_keys($sheets);
+        $ranges = array_map(fn (string $name): string => sprintf("'%s'!A1:ZZ", str_replace("'", "\\'", $name)), $names);
+
+        $valueRanges = $this->service()->spreadsheets_values
+            ->batchGet($this->spreadsheetId(), ['ranges' => $ranges])
+            ->getValueRanges();
+
+        $result = [];
+
+        foreach ($names as $index => $name) {
+            $result[$name] = self::mapRows($name, $valueRanges[$index]?->getValues() ?? [], $sheets[$name]);
+        }
+
+        return $result;
+    }
+
+    /**
      * @param  list<list<mixed>>  $values  the raw sheet values, header row first
      * @param  list<string>  $columns
      * @return list<array<string, string|null>>

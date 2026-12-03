@@ -31,6 +31,7 @@ class MaintenanceInspectionLog extends Model
 
     protected $fillable = [
         'maintenance_inspection_id',
+        'appsheet_id',
         'action',
         'status',
         'remarks',

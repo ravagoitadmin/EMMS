@@ -68,6 +68,12 @@ class EquipmentTable
                     ->toggleable()
                     ->sortable()
                     ->searchable(),
+                TextColumn::make('eqm_serial_num')
+                    ->label('Serial #')
+                    ->placeholder('—')
+                    ->toggleable()
+                    ->sortable()
+                    ->searchable(),
                 TextColumn::make('assetType.name')
                     ->label('Asset Type')
                     ->badge()

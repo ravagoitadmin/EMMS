@@ -119,7 +119,7 @@ class ActivityLogging
      * @param  'maintenance'|'aims'  $kind
      * @param  'Manual'|'Scheduled'  $trigger
      * @param  'success'|'failed'  $status
-     * @param  array{rows?: int, open?: int, closed?: int, skipped?: int, imported?: int, unresolved_equipment?: int, failed?: int}  $counts
+     * @param  array{rows?: int, open?: int, closed?: int, skipped?: int, imported?: int, updated?: int, unresolved_equipment?: int, failed?: int}  $counts
      */
     public static function inspectionSync(string $kind, string $trigger, string $status, array $counts = [], ?string $error = null, ?float $startedAt = null): void
     {
@@ -128,7 +128,7 @@ class ActivityLogging
         $took = $duration !== null ? " in {$duration}s" : '';
 
         $result = $status === 'success'
-            ? ($counts['imported'] ?? 0).' imported, '.($counts['skipped'] ?? 0).' already imported, '.($counts['open'] ?? 0).' still open'
+            ? ($counts['imported'] ?? 0).' imported, '.(isset($counts['updated']) ? $counts['updated'].' updated, '.($counts['skipped'] ?? 0).' unchanged, ' : ($counts['skipped'] ?? 0).' already imported, ').($counts['open'] ?? 0).' still open'
                 .(($counts['failed'] ?? 0) > 0 ? ', '.$counts['failed'].' failed' : '')
                 .(($counts['unresolved_equipment'] ?? 0) > 0 ? ', '.$counts['unresolved_equipment'].' with equipment not found' : '')
                 .$took
@@ -139,7 +139,7 @@ class ActivityLogging
         $properties = [
             'trigger' => $trigger,
             'status' => $status,
-            ...array_intersect_key($counts, array_flip(['rows', 'open', 'closed', 'skipped', 'imported', 'unresolved_equipment', 'failed'])),
+            ...array_intersect_key($counts, array_flip(['rows', 'open', 'closed', 'skipped', 'imported', 'updated', 'unresolved_equipment', 'failed'])),
             ...($duration !== null ? ['duration_seconds' => $duration] : []),
             ...($error ? ['error' => Str::limit($error, 500)] : []),
         ];

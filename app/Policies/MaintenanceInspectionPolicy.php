@@ -4,12 +4,14 @@ declare(strict_types=1);
 
 namespace App\Policies;
 
+use App\Models\AppUser;
 use App\Models\MaintenanceInspection;
 use Illuminate\Auth\Access\HandlesAuthorization;
 use Illuminate\Foundation\Auth\User as AuthUser;
 
 /**
- * Maintenance inspections are copied from AppSheet and are read-only in EMS.
+ * Maintenance inspections are created and cancelled in EMS (sent to AppSheet); the rest happens in AppSheet and
+ * comes back every minute, so they are never edited or deleted in EMS.
  *
  * Super admins see everything. A manager of a maintenance department (Mechanical, Electrical or Preventive) sees
  * that department's inspections. Any other role needs the Shield permission and is also limited to its own department.
@@ -36,9 +38,29 @@ class MaintenanceInspectionPolicy
         return $allowed && $authUser->department?->dep_code === $maintenanceInspection->department_code;
     }
 
+    /**
+     * Super admins, and managers of a maintenance department (for their own department). Technicians and
+     * verifiers do their part in AppSheet.
+     */
     public function create(AuthUser $authUser): bool
     {
-        return false;
+        return $authUser instanceof AppUser && MaintenanceInspection::canManage($authUser);
+    }
+
+    /** Only while it is still open; AppSheet keeps the row, marked Cancelled. */
+    public function cancel(AuthUser $authUser, MaintenanceInspection $maintenanceInspection): bool
+    {
+        return $authUser instanceof AppUser
+            && ! $maintenanceInspection->isClosed()
+            && MaintenanceInspection::canManage($authUser, $maintenanceInspection->department_code);
+    }
+
+    /** Sending a created or cancelled inspection to AppSheet again after it failed. */
+    public function resend(AuthUser $authUser, MaintenanceInspection $maintenanceInspection): bool
+    {
+        return $authUser instanceof AppUser
+            && $maintenanceInspection->isFromEms()
+            && MaintenanceInspection::canManage($authUser, $maintenanceInspection->department_code);
     }
 
     public function update(AuthUser $authUser, MaintenanceInspection $maintenanceInspection): bool

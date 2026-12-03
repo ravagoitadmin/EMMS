@@ -197,11 +197,6 @@ class RequestorWorkOrdersRelationManager extends RelationManager
                     ->label('Priority')
                     ->badge()
                     ->sortable(),
-                TextColumn::make('type.type')
-                    ->label('Type')
-                    ->badge()
-                    ->placeholder('-')
-                    ->sortable(),
                 TextColumn::make('status.status_title')
                     ->label('Status')
                     ->badge()

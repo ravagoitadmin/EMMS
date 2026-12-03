@@ -59,9 +59,9 @@ class EquipmentInfolist
                                 TextEntry::make('eqm_plate_num')
                                     ->label('Plate #')
                                     ->placeholder('—'),
-                                // TextEntry::make('eqm_serial_num')
-                                //     ->label('Serial #')
-                                //     ->placeholder('—'),
+                                TextEntry::make('eqm_serial_num')
+                                    ->label('Serial #')
+                                    ->placeholder('—'),
                                 // TextEntry::make('eqm_engine')
                                 //     ->label('Engine')
                                 //     ->placeholder('—'),

@@ -45,11 +45,6 @@ class RequestorWorkOrdersTable
                     ->label('Priority')
                     ->badge()
                     ->sortable(),
-                TextColumn::make('type.type')
-                    ->label('Type')
-                    ->badge()
-                    ->placeholder('-')
-                    ->sortable(),
                 TextColumn::make('status.status_title')
                     ->label('Status')
                     ->badge()
@@ -102,11 +97,6 @@ class RequestorWorkOrdersTable
                         'prio_name',
                         fn ($query) => $query->orderByRaw('FIELD(prio_id, 1, 2, 3, 4)')
                     )
-                    ->searchable()
-                    ->preload(),
-                SelectFilter::make('wo_type_id')
-                    ->label('Type')
-                    ->relationship('type', 'type')
                     ->searchable()
                     ->preload(),
                 SelectFilter::make('wo_status_id')

@@ -33,6 +33,14 @@ trait ManagesInspectionSync
     /** What is being synced, for sentences: "maintenance inspections". */
     abstract protected static function syncSubject(): string;
 
+    /**
+     * Whether the sync runs once a day at a time set on the page. The maintenance sync instead runs every minute.
+     */
+    public function hasDailySchedule(): bool
+    {
+        return true;
+    }
+
     public function mount(): void
     {
         $this->form->fill(['value' => InspectionSyncSettings::time(static::syncKind())]);
@@ -53,6 +61,7 @@ trait ManagesInspectionSync
     public function saveSchedule(): void
     {
         abort_unless(static::canAccess(), 403);
+        abort_unless($this->hasDailySchedule(), 404);
 
         $data = $this->form->getState();
         $key = InspectionSyncSettings::key(static::syncKind());
@@ -161,7 +170,9 @@ trait ManagesInspectionSync
                 ->authorize(fn (): bool => static::canAccess())
                 ->requiresConfirmation()
                 ->modalHeading('Sync '.ucfirst(static::syncSubject()))
-                ->modalDescription('This reads the AppSheet Google Sheet and copies closed (Completed or Cancelled) '.static::syncSubject().' that are not in EMS yet. Inspections already copied are never changed.')
+                ->modalDescription(fn (): string => $this->hasDailySchedule()
+                    ? 'This reads the AppSheet Google Sheet and copies closed (Completed or Cancelled) '.static::syncSubject().' that are not in EMS yet. Inspections already copied are never changed.'
+                    : 'This reads the AppSheet Google Sheet now and adds or updates every '.static::syncSubject().' (open or closed). It also runs by itself every minute.')
                 ->modalSubmitActionLabel('Yes, Sync Now')
                 ->closeModalByClickingAway(false)
                 ->closeModalByEscaping(false)
@@ -190,7 +201,10 @@ trait ManagesInspectionSync
 
                     Notification::make()
                         ->title($failed ? 'Sync Finished With Errors' : 'Sync Complete')
-                        ->body("Imported: {$result['imported']}. Already imported: {$result['skipped']}. Still open in AppSheet: {$result['open']}.".($failed ? " Failed: {$result['failed']}." : ''))
+                        ->body(($this->hasDailySchedule()
+                            ? "Imported: {$result['imported']}. Already imported: {$result['skipped']}. Still open in AppSheet: {$result['open']}."
+                            : "Added: {$result['imported']}. Updated: ".($result['updated'] ?? 0).". Unchanged: {$result['skipped']}.")
+                            .($failed ? " Failed: {$result['failed']}." : ''))
                         ->color($failed ? 'warning' : 'success')
                         ->icon($failed ? 'heroicon-o-exclamation-triangle' : 'heroicon-o-check-circle')
                         ->send();
