@@ -529,7 +529,6 @@ class ViewWorkOrder extends ViewRecord
                             ->autosize(),
                         Textarea::make('wol_note')
                             ->label('Note')
-                            ->required()
                             ->rows(4)
                             ->autosize(),
                     ])
@@ -554,7 +553,7 @@ class ViewWorkOrder extends ViewRecord
                                     'wol_status_id' => $status->status_id,
                                     'wol_a_log' => $action->a_past_tense,
                                     'wol_status_log' => $status->status_title,
-                                    'wol_note' => $data['wol_note'],
+                                    'wol_note' => filled($data['wol_note'] ?? null) ? $data['wol_note'] : null,
                                     'wol_by' => auth()->id(),
                                     'wol_dt' => $now,
                                 ]);
@@ -580,7 +579,7 @@ class ViewWorkOrder extends ViewRecord
 
                             $record->load(['workers', 'createdBy', 'priority']);
                             $completer = auth()->user();
-                            $note = $data['wol_note'];
+                            $note = filled($data['wol_note'] ?? null) ? $data['wol_note'] : null;
 
                             // 1. Notify manager (completer) — Confirmation
                             if ($completer->user_email) {
