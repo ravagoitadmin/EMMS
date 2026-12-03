@@ -49,6 +49,36 @@ class MaintenanceInspectionForm
             ->all();
     }
 
+    /**
+     * In-service equipment matching the search (asset code or name), sorted by asset code: id => "code – name".
+     *
+     * @return array<int, string>
+     */
+    public static function equipmentOptions(?string $search = null, int $limit = 50): array
+    {
+        $search = trim((string) $search);
+
+        return Equipment::query()
+            ->equipmentAssets()
+            ->inService()
+            ->when($search !== '', fn ($query) => $query->where(fn ($match) => $match
+                ->where('eqm_prc_code', 'like', "%{$search}%")
+                ->orWhere('eqm_name', 'like', "%{$search}%")))
+            ->orderBy('eqm_prc_code')
+            ->orderBy('eqm_name')
+            ->limit($limit)
+            ->get(['eqm_id', 'eqm_name', 'eqm_prc_code'])
+            ->mapWithKeys(fn (Equipment $equipment): array => [$equipment->eqm_id => static::equipmentLabel($equipment)])
+            ->all();
+    }
+
+    public static function equipmentLabel(Equipment $equipment): string
+    {
+        return filled($equipment->eqm_prc_code)
+            ? "{$equipment->eqm_prc_code} – {$equipment->eqm_name}"
+            : (string) $equipment->eqm_name;
+    }
+
     public static function configure(Schema $schema): Schema
     {
         return $schema
@@ -76,19 +106,13 @@ class MaintenanceInspectionForm
                             ->required()
                             ->native(false)
                             ->searchable()
-                            ->getSearchResultsUsing(fn (string $search): array => Equipment::query()
-                                ->equipmentAssets()
-                                ->inService()
-                                ->where(fn ($query) => $query->where('eqm_name', 'like', "%{$search}%")->orWhere('eqm_prc_code', 'like', "%{$search}%"))
-                                ->orderBy('eqm_name')
-                                ->limit(50)
-                                ->get(['eqm_id', 'eqm_name', 'eqm_prc_code'])
-                                ->mapWithKeys(fn (Equipment $equipment): array => [$equipment->eqm_id => "({$equipment->eqm_prc_code}) {$equipment->eqm_name}"])
-                                ->all())
+                            // The first 15 are listed as soon as the field opens; typing searches all of them.
+                            ->options(fn (): array => static::equipmentOptions(limit: 15))
+                            ->getSearchResultsUsing(fn (string $search): array => static::equipmentOptions($search))
                             ->getOptionLabelUsing(function (mixed $value): ?string {
                                 $equipment = Equipment::query()->find($value, ['eqm_id', 'eqm_name', 'eqm_prc_code']);
 
-                                return $equipment === null ? null : "({$equipment->eqm_prc_code}) {$equipment->eqm_name}";
+                                return $equipment === null ? null : static::equipmentLabel($equipment);
                             })
                             ->helperText('Equipment in service. Type the name or asset code.')
                             ->columnSpanFull(),

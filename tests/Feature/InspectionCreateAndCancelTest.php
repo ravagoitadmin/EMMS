@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Enums\LifecycleStatus;
 use App\Filament\Resources\MaintenanceInspections\Pages\CreateMaintenanceInspection;
 use App\Filament\Resources\MaintenanceInspections\Pages\ViewMaintenanceInspection;
+use App\Filament\Resources\MaintenanceInspections\Schemas\MaintenanceInspectionForm;
 use App\Jobs\PushInspectionToAppSheet;
 use App\Models\AppUser;
 use App\Models\InspectionChecklist;
@@ -16,6 +17,7 @@ use App\Services\Inspections\AppSheetInspectionPusher;
 use App\Services\Inspections\InspectionManager;
 use Carbon\CarbonImmutable;
 use Filament\Facades\Filament;
+use Filament\Forms\Components\Select;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Http\Client\Request;
@@ -319,6 +321,39 @@ class InspectionCreateAndCancelTest extends TestCase
         $this->assertSame('MECH', $inspection->department_code);
         $this->assertSame($this->manager->user_id, $inspection->created_by);
         Queue::assertPushed(PushInspectionToAppSheet::class);
+    }
+
+    public function test_the_equipment_field_lists_the_first_15_in_service_equipment_with_asset_code_and_name(): void
+    {
+        foreach (range(1, 20) as $number) {
+            DB::table('equipment_units')->insert([
+                'asset_type_id' => 1,
+                'eqm_name' => "Truck {$number}",
+                'eqm_prc_code' => sprintf('TR-%02d', $number),
+            ]);
+        }
+        DB::table('equipment_units')->insert(['asset_type_id' => 1, 'eqm_name' => 'Old Truck', 'eqm_prc_code' => 'AA-00', 'lifecycle_status_id' => LifecycleStatus::Retired->value]);
+
+        $options = MaintenanceInspectionForm::equipmentOptions(limit: 15);
+
+        $this->assertCount(15, $options);
+        $this->assertSame('FL-1 – Forklift 1', $options[5], 'sorted by asset code, shown as "code – name"');
+        $this->assertNotContains('AA-00 – Old Truck', $options, 'retired equipment is not offered');
+        $this->assertNotContains('BT-1 – Battery', $options, 'accessories are not offered');
+
+        $this->actingAs($this->manager);
+        Livewire::test(CreateMaintenanceInspection::class)
+            ->assertFormFieldExists('equipment_id', fn (Select $field): bool => $field->getOptions() === $options);
+    }
+
+    public function test_the_equipment_search_finds_by_asset_code_or_name_beyond_the_first_15(): void
+    {
+        foreach (range(1, 20) as $number) {
+            DB::table('equipment_units')->insert(['asset_type_id' => 1, 'eqm_name' => "Truck {$number}", 'eqm_prc_code' => sprintf('TR-%02d', $number)]);
+        }
+
+        $this->assertSame(['TR-20 – Truck 20'], array_values(MaintenanceInspectionForm::equipmentOptions('TR-20')));
+        $this->assertSame(['FL-1 – Forklift 1'], array_values(MaintenanceInspectionForm::equipmentOptions('forklift')));
     }
 
     public function test_a_technician_cannot_open_the_create_page(): void
