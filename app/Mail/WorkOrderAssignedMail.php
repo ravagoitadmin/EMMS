@@ -5,17 +5,19 @@ namespace App\Mail;
 use App\Mail\Concerns\HasWorkOrderReplyTo;
 use App\Models\AppUser;
 use App\Models\WorkOrder;
+use App\Services\WorkOrders\WorkOrderThread;
 use Illuminate\Bus\Queueable;
 use Illuminate\Mail\Mailable;
 use Illuminate\Mail\Mailables\Address;
 use Illuminate\Mail\Mailables\Attachment;
 use Illuminate\Mail\Mailables\Content;
 use Illuminate\Mail\Mailables\Envelope;
+use Illuminate\Mail\Mailables\Headers;
 use Illuminate\Queue\SerializesModels;
 
 class WorkOrderAssignedMail extends Mailable
 {
-    use Queueable, SerializesModels, HasWorkOrderReplyTo;
+    use HasWorkOrderReplyTo, Queueable, SerializesModels;
 
     /**
      * Create a new message instance.
@@ -38,6 +40,14 @@ class WorkOrderAssignedMail extends Mailable
             subject: "[WO:{$this->workOrder->wo_no}] Action Required",
             replyTo: $replyToAddress ? [new Address($replyToAddress, config('app.name'))] : [],
         );
+    }
+
+    /**
+     * Starts the work order's email thread: update emails refer to this Message-ID (see WorkOrderThread).
+     */
+    public function headers(): Headers
+    {
+        return new Headers(messageId: WorkOrderThread::rootMessageId($this->workOrder));
     }
 
     /**

@@ -4,6 +4,7 @@ namespace App\Providers;
 
 use App\Filament\Support\FileUploadDefaults;
 use App\Filament\Support\ModalRecordNavigation;
+use App\Filament\Support\TextLengthDefaults;
 use App\Models\AppUser;
 use App\Models\Equipment;
 use App\Models\Export;
@@ -14,6 +15,8 @@ use Filament\Actions\Exports\Models\Export as FilamentExport;
 use Filament\Actions\ViewAction;
 use Filament\Forms\Components\DateTimePicker;
 use Filament\Forms\Components\FileUpload;
+use Filament\Forms\Components\Textarea;
+use Filament\Forms\Components\TextInput;
 use Filament\Schemas\Schema;
 use Filament\Tables\Columns\Column;
 use Filament\Tables\Columns\TextColumn;
@@ -134,6 +137,10 @@ class AppServiceProvider extends ServiceProvider
 
         // Every form upload refuses videos and optimizes images before the path reaches the database.
         FileUpload::configureUsing(fn (FileUpload $upload) => FileUploadDefaults::configure($upload));
+
+        // Every text box and textarea is limited to what its database column holds (255 / 5,000 by default).
+        TextInput::configureUsing(fn (TextInput $input) => TextLengthDefaults::configure($input));
+        Textarea::configureUsing(fn (Textarea $textarea) => TextLengthDefaults::configure($textarea));
 
         // Log (not throw) lazy-loaded relations so N+1 spots show up in storage/logs.
         Model::preventLazyLoading(! app()->isProduction());

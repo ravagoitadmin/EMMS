@@ -126,6 +126,7 @@ class ViewMaintenanceTask extends ViewRecord
                                                 ->required()
                                                 ->columnSpanFull(),
                                             FileUpload::make('wo_attachments')
+                                                ->preventFilePathTampering()
                                                 ->label('Attachments')
                                                 ->multiple()
                                                 ->nullable()

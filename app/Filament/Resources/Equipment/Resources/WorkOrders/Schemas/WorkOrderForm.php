@@ -70,6 +70,7 @@ class WorkOrderForm
                                 ->placeholder('Provide detailed request here')
                                 ->columnSpanFull(),
                             FileUpload::make('wo_attachments')
+                                ->preventFilePathTampering()
                                 ->label('Attachments')
                                 ->multiple()
                                 ->nullable()

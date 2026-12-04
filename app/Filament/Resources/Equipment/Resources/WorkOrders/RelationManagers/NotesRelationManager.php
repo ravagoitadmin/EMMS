@@ -12,9 +12,7 @@ use Filament\Actions\DissociateAction;
 use Filament\Actions\DissociateBulkAction;
 use Filament\Actions\EditAction;
 use Filament\Actions\ViewAction;
-use Filament\Forms\Components\DateTimePicker;
 use Filament\Forms\Components\FileUpload;
-use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Textarea;
 use Filament\Infolists\Components\ImageEntry;
 use Filament\Infolists\Components\TextEntry;
@@ -46,11 +44,13 @@ class NotesRelationManager extends RelationManager
                         $max = 255;
                         $current = strlen($get('won_note') ?? '');
                         $remaining = $max - $current;
+
                         return "Remaining: {$remaining} characters";
                     })
                     ->hintColor('primary')
                     ->columnSpanFull(),
                 FileUpload::make('won_attachments')
+                    ->preventFilePathTampering()
                     ->label('Attachment')
                     ->image()
                     ->imageEditor()
@@ -59,7 +59,7 @@ class NotesRelationManager extends RelationManager
                     ->panelLayout('grid')
                     ->reorderable()
                     ->maxSize(2048)
-                    ->columnSpanFull()
+                    ->columnSpanFull(),
             ]);
     }
 
@@ -101,7 +101,7 @@ class NotesRelationManager extends RelationManager
                     ->label('Note')
                     ->wrap()
                     ->limit(220)
-                    ->tooltip(fn($record) => $record->won_note)
+                    ->tooltip(fn ($record) => $record->won_note)
                     ->sortable()
                     ->listWithLineBreaks(),
                 ImageColumn::make('won_attachments')
@@ -125,7 +125,7 @@ class NotesRelationManager extends RelationManager
             ->headerActions([
                 CreateAction::make()
                     ->label('Add Note')
-                    ->authorize(fn() => auth()->user()->can('create', WorkOrderNote::class))
+                    ->authorize(fn () => auth()->user()->can('create', WorkOrderNote::class))
                     ->modalWidth('2xl')
                     ->createAnother(false)
                     ->modalHeading('Add Note Form')
@@ -137,6 +137,7 @@ class NotesRelationManager extends RelationManager
                     ->mutateDataUsing(function (array $data): array {
                         $data['won_created_by'] = auth()->id();
                         $data['won_created_at'] = now();
+
                         return $data;
                     }),
                 // AssociateAction::make(),

@@ -8,6 +8,7 @@ use App\Filament\Resources\WorkOrders\RelationManagers\LogsRelationManager;
 use App\Filament\Resources\WorkOrders\RelationManagers\LogUpdatesRelationManager;
 use App\Filament\Resources\WorkOrders\RelationManagers\ReportSubmissionsRelationManager;
 use App\Filament\Resources\WorkOrders\WorkOrderResource;
+use App\Filament\Support\WorkOrderFields;
 use App\Mail\WorkOrderApprovalMail;
 use App\Mail\WorkOrderApprovedMail;
 use App\Mail\WorkOrderAssignedMail;
@@ -23,13 +24,13 @@ use App\Models\Status;
 use App\Models\WorkOrder;
 use App\Models\WorkOrderLog;
 use App\Models\WorkOrderLogUpdate;
+use App\Services\WorkOrders\WorkOrderThread;
 use App\Support\UserFacingError;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Closure;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
 use Filament\Actions\EditAction;
-use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Notifications\Notification;
@@ -113,27 +114,11 @@ class ViewWorkOrder extends ViewRecord
                     ->closeModalByClickingAway(false)
                     ->modalCloseButton(false)
                     ->schema([
-                        Textarea::make('wolu_update_note')
-                            ->label('Update Note')
-                            ->required()
-                            ->rows(4),
-                        FileUpload::make('wolu_attachments')
-                            ->label('Attachments')
-                            ->multiple()
-                            ->nullable()
-                            ->maxFiles(10)
-                            ->maxSize(10240)
-                            ->acceptedFileTypes([
-                                'image/*',
-                                'application/pdf',
-                                'application/vnd.ms-excel',
-                                'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-                                'text/csv',
-                            ])
-                            ->imageEditor(),
+                        WorkOrderFields::updateNote(),
+                        WorkOrderFields::updateAttachments(),
                     ])
                     ->action(function (array $data, WorkOrder $record) {
-                        WorkOrderLogUpdate::create([
+                        $update = WorkOrderLogUpdate::create([
                             'wolu_wo_id' => $record->wo_id,
                             'wolu_update_note' => $data['wolu_update_note'],
                             'wolu_attachments' => $data['wolu_attachments'] ?? null,
@@ -141,8 +126,11 @@ class ViewWorkOrder extends ViewRecord
                             'wolu_dt' => now(),
                         ]);
 
+                        $recipients = app(WorkOrderThread::class)->share($update);
+
                         Notification::make()
                             ->title('Update added successfully.')
+                            ->body($recipients->isEmpty() ? null : 'Emailed to '.WorkOrderThread::names($recipients).'.')
                             ->success()
                             ->send();
 

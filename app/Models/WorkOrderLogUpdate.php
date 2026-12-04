@@ -7,6 +7,9 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class WorkOrderLogUpdate extends Model
 {
+    /** Longest update note, in characters, whether typed in EMS or sent by email. */
+    public const MAX_NOTE_LENGTH = 5000;
+
     protected $table = 'work_order_log_updates';
 
     protected $primaryKey = 'wolu_id';

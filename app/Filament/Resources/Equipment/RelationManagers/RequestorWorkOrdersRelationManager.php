@@ -119,6 +119,7 @@ class RequestorWorkOrdersRelationManager extends RelationManager
                                                 ->native(false),
                                             WorkOrderFields::requestedAt(),
                                             FileUpload::make('wo_attachments')
+                                                ->preventFilePathTampering()
                                                 ->label('Attachments')
                                                 ->multiple()
                                                 ->nullable()

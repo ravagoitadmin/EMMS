@@ -232,6 +232,13 @@ class WorkOrderRequestedDateTest extends TestCase
         $this->assertSame('WOM261207002', WorkOrder::nextNumber(3, now()));
     }
 
+    public function test_a_file_path_sent_instead_of_an_upload_is_dropped(): void
+    {
+        $this->submit(['wo_attachments' => ['someone-elses/payslip.pdf']])->assertHasNoFormErrors();
+
+        $this->assertEmpty(WorkOrder::query()->sole()->wo_attachments);
+    }
+
     public function test_existing_work_orders_get_their_entry_time_as_the_requested_time(): void
     {
         (require base_path('database/migrations/2026_12_04_084149_add_requested_date_to_work_orders_table.php'))->down();

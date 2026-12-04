@@ -5,7 +5,9 @@ namespace App\Services\Google;
 use App\Models\AppUser;
 use App\Models\WorkOrder;
 use App\Models\WorkOrderLogUpdate;
+use App\Services\WorkOrders\WorkOrderThread;
 use App\Support\Media\ImageOptimizer;
+use App\Support\Media\UpdateAttachments;
 use finfo;
 use Google\Client as GoogleClient;
 use Google\Service\Gmail;
@@ -22,6 +24,7 @@ class GmailWorkOrderReplySyncService
     public function __construct(
         private readonly GmailReplyParser $parser,
         private readonly ImageOptimizer $optimizer,
+        private readonly WorkOrderThread $thread,
     ) {}
 
     public function syncMailbox(AppUser $mailboxUser): int
@@ -90,14 +93,15 @@ class GmailWorkOrderReplySyncService
             return false;
         }
 
-        DB::transaction(function () use ($gmail, $gmailMessageId, $gmailThreadId, $replyBody, $sender, $senderEmail, $subject, $workOrder, $attachments): void {
+        $update = DB::transaction(function () use ($gmail, $gmailMessageId, $gmailThreadId, $replyBody, $sender, $senderEmail, $subject, $workOrder, $attachments): WorkOrderLogUpdate {
             $storedAttachments = $this->storeAttachments($gmail, $gmailMessageId, $workOrder, $attachments);
 
-            WorkOrderLogUpdate::query()->firstOrCreate(
+            $update = WorkOrderLogUpdate::query()->firstOrCreate(
                 ['wolu_gmail_message_id' => $gmailMessageId],
                 [
                     'wolu_wo_id' => $workOrder->wo_id,
-                    'wolu_update_note' => $replyBody,
+                    // As long as a note typed in EMS may be; a longer email is cut, not refused.
+                    'wolu_update_note' => Str::limit($replyBody, WorkOrderLogUpdate::MAX_NOTE_LENGTH - 1, '…'),
                     'wolu_attachments' => $storedAttachments !== [] ? $storedAttachments : null,
                     'wolu_by' => $sender->user_id,
                     'wolu_dt' => now(),
@@ -112,7 +116,14 @@ class GmailWorkOrderReplySyncService
             $gmail->users_messages->modify('me', $gmailMessageId, new ModifyMessageRequest([
                 'removeLabelIds' => ['UNREAD'],
             ]));
+
+            return $update;
         });
+
+        // Shared with the others on the work order only the first time the reply is read.
+        if ($update->wasRecentlyCreated) {
+            $this->thread->share($update);
+        }
 
         return true;
     }
@@ -149,18 +160,15 @@ class GmailWorkOrderReplySyncService
         $seenHashes = $this->existingAttachmentHashes($directory);
 
         foreach (array_values($attachments) as $index => $attachment) {
+            if (count($storedAttachments) >= UpdateAttachments::MAX_FILES) {
+                Log::info('Skipped Gmail attachments past the '.UpdateAttachments::MAX_FILES.' files allowed per update.', ['message_id' => $messageId]);
+
+                break;
+            }
+
             $content = $this->resolveAttachmentContent($gmail, $messageId, $attachment);
 
             if ($content === null || $content === '') {
-                continue;
-            }
-
-            if (str_starts_with((string) (new finfo(FILEINFO_MIME_TYPE))->buffer($content), 'video/')) {
-                Log::info('Skipped a Gmail video attachment: videos are not accepted.', [
-                    'message_id' => $messageId,
-                    'file' => $attachment['filename'] ?? null,
-                ]);
-
                 continue;
             }
 
@@ -171,6 +179,20 @@ class GmailWorkOrderReplySyncService
             }
 
             $fileName = $this->buildAttachmentFileName($attachment, $index + 1, $hash);
+
+            // Only photos, checked on their content (a video renamed to .jpg is still a video), and
+            // no bigger than an upload in EMS may be: these files are emailed on to the others on the work order.
+            if (strlen($content) > UpdateAttachments::MAX_FILE_BYTES
+                || ! UpdateAttachments::isAccepted($fileName, (string) (new finfo(FILEINFO_MIME_TYPE))->buffer($content))) {
+                Log::info('Skipped a Gmail attachment: only photos of up to '.(UpdateAttachments::MAX_FILE_KB / 1024).' MB are accepted.', [
+                    'message_id' => $messageId,
+                    'file' => $attachment['filename'] ?? null,
+                    'bytes' => strlen($content),
+                ]);
+
+                continue;
+            }
+
             $path = sprintf(
                 '%s/%s/%s',
                 $directory,
