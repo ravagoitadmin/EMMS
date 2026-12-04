@@ -19,8 +19,40 @@ use Filament\Schemas\Schema;
  */
 class EquipmentInfolist
 {
+    /**
+     * The asset code, name and status: all that managers see (see EquipmentResource::showsOnlyBasicDetails()).
+     *
+     * @return list<TextEntry>
+     */
+    private static function basicEntries(): array
+    {
+        return [
+            TextEntry::make('eqm_prc_code')
+                ->label('Asset Code'),
+            TextEntry::make('eqm_name')
+                ->label('Asset Name'),
+            TextEntry::make('lifecycleStatus.status_title')
+                ->label('Status')
+                ->badge()
+                ->color(fn (Equipment $record) => $record->lifecycleStatus?->status_color)
+                ->icon(fn (Equipment $record) => $record->lifecycleStatus?->status_icon)
+                ->placeholder('—'),
+        ];
+    }
+
     public static function configure(Schema $schema): Schema
     {
+        if (EquipmentResource::showsOnlyBasicDetails()) {
+            return $schema
+                ->components([
+                    Section::make('Asset Details')
+                        ->icon('heroicon-o-cube')
+                        ->inlineLabel()
+                        ->schema(self::basicEntries()),
+                ])
+                ->columns(1);
+        }
+
         return $schema
             ->components([
                 Section::make('Asset Details')
@@ -32,16 +64,7 @@ class EquipmentInfolist
                     // On smaller screens the left column stacks above the right one, so the order stays the same.
                     ->schema([
                         Group::make([
-                            TextEntry::make('eqm_prc_code')
-                                ->label('Asset Code'),
-                            TextEntry::make('eqm_name')
-                                ->label('Asset Name'),
-                            TextEntry::make('lifecycleStatus.status_title')
-                                ->label('Status')
-                                ->badge()
-                                ->color(fn (Equipment $record) => $record->lifecycleStatus?->status_color)
-                                ->icon(fn (Equipment $record) => $record->lifecycleStatus?->status_icon)
-                                ->placeholder('—'),
+                            ...self::basicEntries(),
                             TextEntry::make('assetType.name')
                                 ->label('Asset Type')
                                 ->placeholder('—'),

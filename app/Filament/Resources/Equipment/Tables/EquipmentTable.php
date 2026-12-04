@@ -69,12 +69,14 @@ class EquipmentTable
                     ->sortable()
                     ->searchable(),
                 TextColumn::make('eqm_serial_num')
+                    ->hidden(fn (): bool => EquipmentResource::showsOnlyBasicDetails())
                     ->label('Serial #')
                     ->placeholder('—')
                     ->toggleable()
                     ->sortable()
                     ->searchable(),
                 TextColumn::make('assetType.name')
+                    ->hidden(fn (): bool => EquipmentResource::showsOnlyBasicDetails())
                     ->label('Asset Type')
                     ->badge()
                     ->color(fn ($record): string => $record->isEquipmentAsset() ? 'primary' : 'success')
@@ -104,6 +106,7 @@ class EquipmentTable
                 //     ->toggleable()
                 //     ->sortable(),
                 TextColumn::make('parent.eqm_name')
+                    ->hidden(fn (): bool => EquipmentResource::showsOnlyBasicDetails())
                     ->label('Allocated to')
                     ->placeholder('—')
                     ->toggleable()
@@ -122,6 +125,7 @@ class EquipmentTable
                     // A status tab (Deployed, Available, ...) already shows one status, so the column only shows on All.
                     ->visible(fn ($livewire): bool => self::showsEveryStatus($livewire)),
                 TextColumn::make('location.name')
+                    ->hidden(fn (): bool => EquipmentResource::showsOnlyBasicDetails())
                     ->label('Location')
                     // Allocated accessories show their parent equipment's location.
                     ->state(fn ($record): ?string => $record->effectiveLocation()?->full_path)
@@ -137,6 +141,7 @@ class EquipmentTable
                     ->options(fn (): array => Status::lifecycleOptions())
                     ->visible(fn ($livewire): bool => self::showsEveryStatus($livewire)),
                 SelectFilter::make('asset_type_id')
+                    ->hidden(fn (): bool => EquipmentResource::showsOnlyBasicDetails())
                     ->label('Asset Type')
                     ->relationship('assetType', 'name'),
                 // SelectFilter::make('eqm_eqmm_id')

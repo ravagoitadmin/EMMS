@@ -40,6 +40,11 @@ class ViewEquipment extends ViewRecord
 
     public function getSubheading(): ?string
     {
+        // Managers see only the code, name and status, which the Details tab already shows.
+        if (EquipmentResource::showsOnlyBasicDetails()) {
+            return null;
+        }
+
         $record = $this->getRecord();
         $location = $record->effectiveLocation()?->full_path ?? 'No location';
 
