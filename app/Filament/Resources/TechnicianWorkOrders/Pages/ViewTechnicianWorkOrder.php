@@ -47,9 +47,9 @@ class ViewTechnicianWorkOrder extends ViewRecord
     public function getRelationManagers(): array
     {
         return [
-            LogsRelationManager::class,
             LogUpdatesRelationManager::class,
             ReportSubmissionsRelationManager::class,
+            LogsRelationManager::class,
         ];
     }
 

@@ -54,9 +54,9 @@ class WorkOrderResource extends Resource
     public static function getRelations(): array
     {
         return [
-            LogsRelationManager::class,
             LogUpdatesRelationManager::class,
             NotesRelationManager::class,
+            LogsRelationManager::class,
         ];
     }
 
