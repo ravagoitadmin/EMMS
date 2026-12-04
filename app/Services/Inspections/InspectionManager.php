@@ -180,8 +180,8 @@ class InspectionManager
     private const NUMBER_CHARACTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
     /**
-     * A new inspection number: IN{first two letters of the department}{yymmdd}{4 random characters}, e.g.
-     * INME261204K7Q2. Should two inspections draw the same number, the unique index refuses the second, which then
+     * A new inspection number: IN{first letter of the department}{yymmdd}{4 random characters}, e.g. INM261201K7Q2
+     * for Mechanical. Should two inspections draw the same number, the unique index refuses the second, which then
      * draws again (see withUniqueNumber()).
      */
     public function nextNumber(string $departmentCode, CarbonInterface $date): string
@@ -192,7 +192,7 @@ class InspectionManager
             $ending .= self::NUMBER_CHARACTERS[random_int(0, strlen(self::NUMBER_CHARACTERS) - 1)];
         }
 
-        return 'IN'.strtoupper(substr($departmentCode, 0, 2)).$date->format('ymd').$ending;
+        return 'IN'.strtoupper(substr($departmentCode, 0, 1)).$date->format('ymd').$ending;
     }
 
     /**

@@ -33,9 +33,9 @@ class GmailReplyParserTest extends TestCase
     {
         $parser = new GmailReplyParser;
 
-        $this->assertSame('WOMECH261204001', $parser->extractWorkOrderNo('[WO:WOMECH261204001] Action Required'));
-        $this->assertSame('WOMECH261204001', $parser->extractWorkOrderNoFromHeaders([
-            ['name' => 'To', 'value' => 'emms-noreply+WOMECH261204001@ravago.com.ph'],
+        $this->assertSame('WOM261204001', $parser->extractWorkOrderNo('[WO:WOM261204001] Action Required'));
+        $this->assertSame('WOM261204001', $parser->extractWorkOrderNoFromHeaders([
+            ['name' => 'To', 'value' => 'emms-noreply+WOM261204001@ravago.com.ph'],
         ]));
         $this->assertSame('WO-MECH-261203001', $parser->extractWorkOrderNoFromHeaders([
             ['name' => 'To', 'value' => 'emms-noreply+WO-MECH-261203001@ravago.com.ph'],

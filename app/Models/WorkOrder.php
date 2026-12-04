@@ -37,19 +37,28 @@ class WorkOrder extends Model
     protected $primaryKey = 'wo_id';
 
     /**
-     * The next work order number of the department for the day it is entered: WO{department code}{yymmdd}{sequence
-     * of the day, 3 digits}, e.g. WOMECH261204001. Numbers given before the dashes were dropped keep counting.
+     * The next work order number of the department for the day it is entered: WO{first letter of the department
+     * code}{yymmdd}{sequence of the day, 3 digits}, e.g. WOM261201003 for Mechanical. The day's earlier work orders
+     * keep counting whatever their format, and a number already taken (two departments with the same first letter)
+     * is skipped.
      */
     public static function nextNumber(int|string $departmentId, CarbonInterface $enteredAt): string
     {
         $departmentCode = (string) DB::table('departments')->where('dep_id', $departmentId)->value('dep_code');
+        $prefix = 'WO'.strtoupper(substr($departmentCode, 0, 1)).$enteredAt->format('ymd');
 
-        $count = DB::table('work_orders')
+        $sequence = DB::table('work_orders')
             ->where('wo_dep_id', $departmentId)
             ->whereDate('wo_created_dt', $enteredAt->toDateString())
             ->count() + 1;
 
-        return 'WO'.$departmentCode.$enteredAt->format('ymd').str_pad((string) $count, 3, '0', STR_PAD_LEFT);
+        $taken = DB::table('work_orders')->where('wo_no', 'like', $prefix.'%')->pluck('wo_no')->all();
+
+        do {
+            $number = $prefix.str_pad((string) $sequence++, 3, '0', STR_PAD_LEFT);
+        } while (in_array($number, $taken, true));
+
+        return $number;
     }
 
     /**

@@ -217,8 +217,19 @@ class WorkOrderRequestedDateTest extends TestCase
         // Numbered by the day it is entered, even when requested days earlier.
         $this->submit(['wo_requested_dt' => '2026-12-05 23:40'])->assertHasNoFormErrors();
 
-        $this->assertSame('WOMECH261207002', WorkOrder::query()->latest('wo_id')->value('wo_no'));
-        $this->assertSame('WOMECH261208001', WorkOrder::nextNumber(1, CarbonImmutable::parse('2026-12-08 07:00')));
+        $this->assertSame('WOM261207002', WorkOrder::query()->latest('wo_id')->value('wo_no'));
+        $this->assertSame('WOM261208001', WorkOrder::nextNumber(1, CarbonImmutable::parse('2026-12-08 07:00')));
+    }
+
+    public function test_departments_with_the_same_first_letter_never_get_the_same_number(): void
+    {
+        $this->travelTo(CarbonImmutable::parse('2026-12-07 08:15:00'));
+        DB::table('departments')->insert(['dep_id' => 3, 'dep_code' => 'MAINT', 'dep_name' => 'Maintenance', 'is_maintenance' => true]);
+
+        WorkOrder::query()->forceCreate(['wo_no' => WorkOrder::nextNumber(1, now()), 'wo_eqm_id' => $this->equipment->eqm_id, 'wo_dep_id' => 1, 'wo_created_dt' => now()]);
+
+        $this->assertSame('WOM261207001', WorkOrder::query()->value('wo_no'));
+        $this->assertSame('WOM261207002', WorkOrder::nextNumber(3, now()));
     }
 
     public function test_existing_work_orders_get_their_entry_time_as_the_requested_time(): void

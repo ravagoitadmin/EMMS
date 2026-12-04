@@ -208,7 +208,7 @@ class InspectionCreateAndCancelTest extends TestCase
 
         $inspection = app(InspectionManager::class)->create($this->data(), $this->manager);
 
-        $this->assertMatchesRegularExpression('/^INME261201[A-HJ-NP-Z2-9]{4}$/', $inspection->inspection_no);
+        $this->assertMatchesRegularExpression('/^INM261201[A-HJ-NP-Z2-9]{4}$/', $inspection->inspection_no);
         $this->assertMatchesRegularExpression('/^[0-9a-f]{8}$/', $inspection->appsheet_id);
         $this->assertSame(MaintenanceInspection::STATUS_PENDING_TECH, $inspection->status);
         $this->assertSame(MaintenanceInspection::CODE_PENDING_TECH, $inspection->status_code);
@@ -233,8 +233,8 @@ class InspectionCreateAndCancelTest extends TestCase
     {
         $manager = app(InspectionManager::class);
 
-        $this->assertMatchesRegularExpression('/^INEL261201[A-HJ-NP-Z2-9]{4}$/', $manager->nextNumber('ELEC', CarbonImmutable::parse('2026-12-01')));
-        $this->assertMatchesRegularExpression('/^INME261202[A-HJ-NP-Z2-9]{4}$/', $manager->nextNumber('MECH', CarbonImmutable::parse('2026-12-02')));
+        $this->assertMatchesRegularExpression('/^INE261201[A-HJ-NP-Z2-9]{4}$/', $manager->nextNumber('ELEC', CarbonImmutable::parse('2026-12-01')));
+        $this->assertMatchesRegularExpression('/^INM261202[A-HJ-NP-Z2-9]{4}$/', $manager->nextNumber('MECH', CarbonImmutable::parse('2026-12-02')));
 
         $numbers = collect(range(1, 50))->map(fn (): string => $manager->nextNumber('MECH', CarbonImmutable::parse('2026-12-02')));
         $this->assertGreaterThan(1, $numbers->unique()->count(), 'the ending is random');
