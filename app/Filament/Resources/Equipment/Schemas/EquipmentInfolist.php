@@ -47,10 +47,12 @@ class EquipmentInfolist
                 ->components([
                     Section::make('Asset Details')
                         ->icon('heroicon-o-cube')
+                        ->columns(1)
                         ->inlineLabel()
                         ->schema(self::basicEntries()),
                 ])
-                ->columns(1);
+                // Two columns on wide screens, so the one section takes half the width; full width on phones.
+                ->columns(['default' => 1, 'lg' => 2]);
         }
 
         return $schema
