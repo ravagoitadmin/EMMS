@@ -12,6 +12,7 @@ use App\Filament\Pages\WorkOrderReport;
 use App\Filament\Resources\Equipment\EquipmentResource;
 use App\Filament\Resources\Equipment\Pages\ListEquipment;
 use App\Filament\Resources\Equipment\Pages\ViewEquipment;
+use App\Filament\Resources\Equipment\RelationManagers\WorkOrdersRelationManager;
 use App\Filament\Resources\MaintenanceTasks\MaintenanceTaskResource;
 use App\Filament\Resources\MaintenanceTasks\Pages\ListMaintenanceTasks;
 use App\Filament\Resources\WorkOrders\Pages\ListWorkOrders;
@@ -304,7 +305,7 @@ class ExportAndReportsTest extends TestCase
 
     public function test_managers_see_only_the_asset_code_name_and_status(): void
     {
-        $manager = $this->makeUser('manager', ['ViewAny:EquipmentResource', 'View:EquipmentResource', 'ViewEquipmentList:EquipmentResource']);
+        $manager = $this->makeUser('manager', ['ViewAny:EquipmentResource', 'View:EquipmentResource', 'ViewEquipmentList:EquipmentResource', 'ViewAny:WorkOrderResource']);
         $this->actingAs($manager);
         $asset = Equipment::factory()->equipment()->create(['eqm_name' => 'Forklift 7', 'eqm_prc_code' => 'PRC-777', 'eqm_serial_num' => 'SN-SECRET', 'lifecycle_status_id' => 'dep']);
         Filament::setCurrentResourceConfigurationKey('equipment');
@@ -322,7 +323,8 @@ class ExportAndReportsTest extends TestCase
             ->searchTable('SN-SECRET')
             ->assertCanNotSeeTableRecords([$asset]);
 
-        $this->assertSame([], EquipmentResource::getRelations());
+        // Of the tabs, managers keep only Work Orders.
+        $this->assertSame([WorkOrdersRelationManager::class], EquipmentResource::getRelations());
 
         // The view page's lifecycle buttons read their labels from actions.
         Schema::create('actions', function (Blueprint $table): void {
@@ -335,9 +337,12 @@ class ExportAndReportsTest extends TestCase
             DB::table('actions')->insertOrIgnore(['a_id' => $status->actionId(), 'a_name' => $status->label(), 'a_past_tense' => $status->label()]);
         }
 
-        Livewire::test(ViewEquipment::class, ['record' => $asset->getKey()])
+        $page = Livewire::test(ViewEquipment::class, ['record' => $asset->getKey()])
             ->assertSee(['Asset Code', 'PRC-777', 'Asset Name', 'Forklift 7', 'Status'])
             ->assertDontSee(['SN-SECRET', 'Serial #', 'Location', 'Brand', 'Specifications', 'Preventive Maintenance']);
+
+        $this->assertSame([WorkOrdersRelationManager::class], array_values($page->instance()->getRelationManagers()));
+        $this->assertTrue(WorkOrdersRelationManager::canViewForRecord($asset, ViewEquipment::class));
     }
 
     public function test_super_admins_and_asset_managers_still_see_every_asset_detail(): void

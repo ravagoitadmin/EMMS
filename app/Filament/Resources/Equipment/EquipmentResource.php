@@ -140,7 +140,7 @@ class EquipmentResource extends Resource
 
     /**
      * Managers who may open the asset pages see only the asset code, name and status: no other details, no
-     * location, and none of the tabs (tags, movements, logs, work orders, ...). Super admins and asset admins or
+     * location, and only the Work Orders tab (no tags, movements, logs, ...). Super admins and asset admins or
      * asset managers who are also managers keep the full pages.
      */
     public static function showsOnlyBasicDetails(): bool
@@ -248,8 +248,9 @@ class EquipmentResource extends Resource
 
     public static function getRelations(): array
     {
+        // Managers keep only the work orders of the asset (their own department's, see WorkOrdersRelationManager).
         if (static::showsOnlyBasicDetails()) {
-            return [];
+            return [WorkOrdersRelationManager::class];
         }
 
         $relations = [
