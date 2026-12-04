@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\WorkOrders\Schemas;
 
+use App\Filament\Support\WorkOrderFields;
 use App\Models\AppUser;
 use App\Models\Equipment;
 use Closure;
@@ -81,6 +82,7 @@ class WorkOrderForm
                                 ->preload()
                                 ->required()
                                 ->native(false),
+                            WorkOrderFields::requestedAt(),
                             // TextInput::make('wo_title')
                             //     ->label('Subject')
                             //     ->required(),

@@ -53,10 +53,10 @@ class WorkOrderTrendChart extends ChartWidget
 
         $data = $query
             ->select(
-                DB::raw("DATE_FORMAT(wo_created_dt, '%Y-%m') as month"),
+                DB::raw("DATE_FORMAT(wo_requested_dt, '%Y-%m') as month"),
                 DB::raw('count(*) as count')
             )
-            ->where('wo_created_dt', '>=', now()->subYear())
+            ->where('wo_requested_dt', '>=', now()->subYear())
             ->groupBy('month')
             ->orderBy('month')
             ->get()

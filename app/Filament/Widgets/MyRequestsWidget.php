@@ -35,7 +35,7 @@ class MyRequestsWidget extends BaseWidget
             ->query(fn () => WorkOrder::query()
                 ->with(['equipment', 'status'])
                 ->where('wo_created_by', Auth::id())
-                ->latest('wo_created_dt')
+                ->latest('wo_requested_dt')
                 ->orderByDesc('wo_id'))
             ->columns([
                 TextColumn::make('wo_no')
@@ -48,10 +48,10 @@ class MyRequestsWidget extends BaseWidget
                     ->label('Status')
                     ->badge()
                     ->color(fn (WorkOrder $record): string => $record->status?->status_color ?? 'gray'),
-                TextColumn::make('wo_created_dt')
+                TextColumn::make('wo_requested_dt')
                     ->label('Requested')
                     ->since()
-                    ->description(fn (WorkOrder $record): ?string => $record->wo_created_dt?->format('M d, Y h:i A')),
+                    ->description(fn (WorkOrder $record): ?string => $record->wo_requested_dt?->format('M d, Y h:i A')),
             ])
             ->emptyStateHeading('No requests yet')
             ->emptyStateDescription('Work orders you create will appear here.')

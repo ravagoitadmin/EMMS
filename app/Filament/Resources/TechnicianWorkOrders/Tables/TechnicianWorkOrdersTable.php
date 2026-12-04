@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\TechnicianWorkOrders\Tables;
 
+use App\Filament\Support\WorkOrderFields;
 use App\Models\WorkOrder;
 use Carbon\Carbon;
 use Filament\Actions\BulkActionGroup;
@@ -53,10 +54,7 @@ class TechnicianWorkOrdersTable
                     ->listWithLineBreaks()
                     ->icon('heroicon-o-user-circle')
                     ->state(fn ($record) => $record->workers->map(fn ($w) => "{$w->user_fname} {$w->user_lname}")->toArray()),
-                TextColumn::make('wo_created_dt')
-                    ->label('Created At')
-                    ->dateTime('M d, Y | h:i A')
-                    ->sortable(),
+                WorkOrderFields::requestedAtColumn(),
             ])
             ->filters([
                 SelectFilter::make('wo_dep_id')
@@ -75,16 +73,16 @@ class TechnicianWorkOrdersTable
                     ->relationship('status', 'status_title')
                     ->searchable()
                     ->preload(),
-                Filter::make('wo_created_dt')
-                    ->label('Created At')
+                Filter::make('wo_requested_dt')
+                    ->label('Date Requested')
                     ->schema([
                         DatePicker::make('from')->label('From')->native(false),
                         DatePicker::make('until')->label('Until')->native(false),
                     ])
                     ->query(function (Builder $query, array $data) {
                         return $query
-                            ->when($data['from'], fn ($q) => $q->where('wo_created_dt', '>=', Carbon::parse($data['from'])->startOfDay()))
-                            ->when($data['until'], fn ($q) => $q->where('wo_created_dt', '<=', Carbon::parse($data['until'])->endOfDay()));
+                            ->when($data['from'], fn ($q) => $q->where('wo_requested_dt', '>=', Carbon::parse($data['from'])->startOfDay()))
+                            ->when($data['until'], fn ($q) => $q->where('wo_requested_dt', '<=', Carbon::parse($data['until'])->endOfDay()));
                     }),
             ])
             ->recordActions([
@@ -96,6 +94,6 @@ class TechnicianWorkOrdersTable
                     DeleteBulkAction::make(),
                 ]),
             ])
-            ->defaultSort('wo_created_dt', 'desc');
+            ->defaultSort('wo_requested_dt', 'desc');
     }
 }

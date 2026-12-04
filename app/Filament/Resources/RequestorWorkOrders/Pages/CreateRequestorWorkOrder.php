@@ -6,6 +6,7 @@ use App\Filament\Resources\RequestorWorkOrders\RequestorWorkOrderResource;
 use App\Mail\WorkOrderActionRequiredMail;
 use App\Mail\WorkOrderConfirmationMail;
 use App\Models\AppUser;
+use App\Models\WorkOrder;
 use App\Models\WorkOrderLog;
 use App\Support\UserFacingError;
 use Filament\Actions\Action;
@@ -64,19 +65,11 @@ class CreateRequestorWorkOrder extends CreateRecord
             try {
                 $now = now();
 
-                $depCode = DB::table('departments')
-                    ->where('dep_id', $data['wo_dep_id'])
-                    ->value('dep_code');
-
-                $count = DB::table('work_orders')
-                    ->where('wo_dep_id', $data['wo_dep_id'])
-                    ->whereDate('wo_created_dt', $now->toDateString())
-                    ->count() + 1;
-
-                $data['wo_no'] = 'WO-'.$depCode.'-'.$now->format('ymd').str_pad($count, 3, '0', STR_PAD_LEFT);
+                $data['wo_no'] = WorkOrder::nextNumber($data['wo_dep_id'], $now);
                 $data['wo_status_id'] = 'pndwor';
                 $data['wo_created_by'] = auth()->id();
                 $data['wo_created_dt'] = $now;
+                $data['wo_requested_dt'] = WorkOrder::requestedAt($data['wo_requested_dt'] ?? null, $now);
 
                 $workOrder = parent::handleRecordCreation($data);
 

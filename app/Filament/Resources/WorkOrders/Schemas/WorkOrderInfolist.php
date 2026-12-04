@@ -5,6 +5,7 @@ namespace App\Filament\Resources\WorkOrders\Schemas;
 use App\Filament\Resources\Departments\DepartmentResource;
 use App\Filament\Resources\Equipment\EquipmentResource;
 use App\Filament\Resources\MaintenanceTasks\MaintenanceTaskResource;
+use App\Filament\Support\WorkOrderFields;
 use App\Models\WorkOrder;
 use Filament\Infolists\Components\ImageEntry;
 use Filament\Infolists\Components\TextEntry;
@@ -82,8 +83,9 @@ class WorkOrderInfolist
                         TextEntry::make('createdBy.full_name')
                             ->label('Submitted By')
                             ->numeric(),
+                        WorkOrderFields::requestedAtEntry(),
                         TextEntry::make('wo_created_dt')
-                            ->label('Date Submitted')
+                            ->label('Date Entered')
                             ->dateTime('M d, Y | h:i A'),
                         TextEntry::make('wo_closed_dt')
                             ->label('Closed At')

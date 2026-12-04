@@ -208,7 +208,7 @@ class InspectionCreateAndCancelTest extends TestCase
 
         $inspection = app(InspectionManager::class)->create($this->data(), $this->manager);
 
-        $this->assertSame('IN-ME-261201001', $inspection->inspection_no);
+        $this->assertMatchesRegularExpression('/^INME261201[A-HJ-NP-Z2-9]{4}$/', $inspection->inspection_no);
         $this->assertMatchesRegularExpression('/^[0-9a-f]{8}$/', $inspection->appsheet_id);
         $this->assertSame(MaintenanceInspection::STATUS_PENDING_TECH, $inspection->status);
         $this->assertSame(MaintenanceInspection::CODE_PENDING_TECH, $inspection->status_code);
@@ -229,16 +229,26 @@ class InspectionCreateAndCancelTest extends TestCase
         Queue::assertPushed(PushInspectionToAppSheet::class, fn (PushInspectionToAppSheet $job): bool => $job->inspectionId === $inspection->id);
     }
 
-    public function test_numbers_follow_the_days_sequence_across_departments_and_restart_each_day(): void
+    public function test_numbers_have_no_dashes_and_end_in_four_random_characters(): void
     {
         $manager = app(InspectionManager::class);
 
-        MaintenanceInspection::factory()->create(['inspection_no' => 'IN-ME-261201001']);
-        MaintenanceInspection::factory()->forDepartment('ELEC', 'Electrical')->create(['inspection_no' => 'IN-EL-261201002']);
-        MaintenanceInspection::factory()->create(['inspection_no' => 'IN-ME-261130009']);
+        $this->assertMatchesRegularExpression('/^INEL261201[A-HJ-NP-Z2-9]{4}$/', $manager->nextNumber('ELEC', CarbonImmutable::parse('2026-12-01')));
+        $this->assertMatchesRegularExpression('/^INME261202[A-HJ-NP-Z2-9]{4}$/', $manager->nextNumber('MECH', CarbonImmutable::parse('2026-12-02')));
 
-        $this->assertSame('IN-EL-261201003', $manager->nextNumber('ELEC', CarbonImmutable::parse('2026-12-01')));
-        $this->assertSame('IN-ME-261202001', $manager->nextNumber('MECH', CarbonImmutable::parse('2026-12-02')));
+        $numbers = collect(range(1, 50))->map(fn (): string => $manager->nextNumber('MECH', CarbonImmutable::parse('2026-12-02')));
+        $this->assertGreaterThan(1, $numbers->unique()->count(), 'the ending is random');
+        $this->assertTrue($numbers->every(fn (string $number): bool => ! str_contains($number, '-')));
+    }
+
+    public function test_inspections_created_the_same_day_get_different_numbers(): void
+    {
+        Queue::fake();
+
+        $first = app(InspectionManager::class)->create($this->data(), $this->manager);
+        $second = app(InspectionManager::class)->create($this->data(), $this->manager);
+
+        $this->assertNotSame($first->inspection_no, $second->inspection_no);
     }
 
     public function test_the_equipment_checklist_and_people_must_belong_to_the_department(): void
@@ -623,7 +633,7 @@ class InspectionCreateAndCancelTest extends TestCase
         $this->assertSame('en-US', $add['Properties']['Locale']);
         $this->assertSame('manager@example.com', $add['Properties']['RunAsUserEmail']);
         $this->assertSame($inspection->appsheet_id, $row['insp_id']);
-        $this->assertSame('IN-ME-261201001', $row['insp_no']);
+        $this->assertSame($inspection->inspection_no, $row['insp_no']);
         $this->assertSame('pitt', $row['insp_status_id']);
         $this->assertSame('MECH', $row['insp_dep_id']);
         $this->assertSame('5', $row['insp_eqm_id']);

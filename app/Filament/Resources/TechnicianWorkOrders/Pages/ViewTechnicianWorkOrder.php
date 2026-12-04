@@ -38,7 +38,7 @@ class ViewTechnicianWorkOrder extends ViewRecord
 
     protected function getRecordNavigationOrder(): array
     {
-        return ['wo_created_dt', 'desc'];
+        return ['wo_requested_dt', 'desc'];
     }
 
     protected static string $resource = TechnicianWorkOrderResource::class;
@@ -133,8 +133,8 @@ class ViewTechnicianWorkOrder extends ViewRecord
                         ->required()
                         ->live(onBlur: false)
                         ->default(today())
-                        // ->minDate(fn() => $this->record->wo_created_dt)
-                        ->minDate(fn () => $this->record->wo_created_dt->toDateString())
+                        // Work may start from when it was requested, which can be before it was entered.
+                        ->minDate(fn () => ($this->record->wo_requested_dt ?? $this->record->wo_created_dt)->toDateString())
                         ->maxDate(today())
                         ->hint(function (Get $get) {
                             if (! $get('rs_work_date')) {

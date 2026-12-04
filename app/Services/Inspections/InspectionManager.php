@@ -174,21 +174,25 @@ class InspectionManager
     }
 
     /**
-     * The next inspection number of the day, as AppSheet numbered them: IN-{first two letters of the department}-
-     * {yymmdd}{sequence of the day across all departments, 3 digits}, e.g. IN-ME-261201001.
+     * Characters of the random ending: capital letters and digits, without 0/O and 1/I, which are easily mixed up
+     * when read aloud or copied from paper.
+     */
+    private const NUMBER_CHARACTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+
+    /**
+     * A new inspection number: IN{first two letters of the department}{yymmdd}{4 random characters}, e.g.
+     * INME261204K7Q2. Should two inspections draw the same number, the unique index refuses the second, which then
+     * draws again (see withUniqueNumber()).
      */
     public function nextNumber(string $departmentCode, CarbonInterface $date): string
     {
-        $day = $date->format('ymd');
+        $ending = '';
 
-        $last = MaintenanceInspection::query()
-            ->where('inspection_no', 'like', "IN-%-{$day}%")
-            ->lockForUpdate()
-            ->pluck('inspection_no')
-            ->map(fn (string $number): int => (int) substr((string) strrchr($number, '-'), 7))
-            ->max() ?? 0;
+        for ($i = 0; $i < 4; $i++) {
+            $ending .= self::NUMBER_CHARACTERS[random_int(0, strlen(self::NUMBER_CHARACTERS) - 1)];
+        }
 
-        return sprintf('IN-%s-%s%03d', strtoupper(substr($departmentCode, 0, 2)), $day, $last + 1);
+        return 'IN'.strtoupper(substr($departmentCode, 0, 2)).$date->format('ymd').$ending;
     }
 
     /**

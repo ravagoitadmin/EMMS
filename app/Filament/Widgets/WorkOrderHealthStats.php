@@ -73,8 +73,8 @@ class WorkOrderHealthStats extends StatsOverviewWidget
             ->where('wo_status_id', 'cmp')
             ->whereNotNull('wo_closed_dt')
             ->where('wo_closed_dt', '>=', now()->subDays(self::AVERAGE_OVER_DAYS))
-            ->get(['wo_created_dt', 'wo_closed_dt'])
-            ->map(fn (WorkOrder $workOrder): float => Carbon::parse($workOrder->wo_created_dt)->diffInMinutes(Carbon::parse($workOrder->wo_closed_dt)) / 60);
+            ->get(['wo_requested_dt', 'wo_closed_dt'])
+            ->map(fn (WorkOrder $workOrder): float => Carbon::parse($workOrder->wo_requested_dt)->diffInMinutes(Carbon::parse($workOrder->wo_closed_dt)) / 60);
 
         if ($hours->isEmpty()) {
             return '—';

@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Equipment\Resources\WorkOrders\Schemas;
 
+use App\Filament\Support\WorkOrderFields;
 use App\Models\AppUser;
 use Closure;
 use Filament\Forms\Components\FileUpload;
@@ -62,6 +63,7 @@ class WorkOrderForm
                                 ->preload()
                                 ->required()
                                 ->native(false),
+                            WorkOrderFields::requestedAt(),
                             Textarea::make('wo_desc')
                                 ->label('Problem Description')
                                 ->required()

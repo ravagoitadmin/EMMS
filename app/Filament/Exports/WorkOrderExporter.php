@@ -40,8 +40,11 @@ class WorkOrderExporter extends Exporter
                 ->state(fn (WorkOrder $record): string => $record->workers
                     ->map(fn ($worker): string => trim("{$worker->user_fname} {$worker->user_lname}"))
                     ->implode('; ')),
+            ExportColumn::make('wo_requested_dt')
+                ->label('Date Requested')
+                ->formatStateUsing(fn (mixed $state): ?string => $state ? Carbon::parse($state)->format('Y-m-d H:i') : null),
             ExportColumn::make('wo_created_dt')
-                ->label('Date Created')
+                ->label('Date Entered')
                 ->formatStateUsing(fn (mixed $state): ?string => $state ? Carbon::parse($state)->format('Y-m-d H:i') : null),
             ExportColumn::make('wo_closed_dt')
                 ->label('Date Closed')

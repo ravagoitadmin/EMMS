@@ -5,6 +5,7 @@ namespace App\Filament\Resources\TechnicianWorkOrders\Schemas;
 use App\Filament\Resources\Departments\DepartmentResource;
 use App\Filament\Resources\Equipment\EquipmentResource;
 use App\Filament\Resources\MaintenanceTasks\MaintenanceTaskResource;
+use App\Filament\Support\WorkOrderFields;
 use App\Models\WorkOrder;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Schemas\Components\Section;
@@ -70,8 +71,9 @@ class TechnicianWorkOrderInfolist
                         TextEntry::make('createdBy.full_name')
                             ->label('Created By')
                             ->numeric(),
+                        WorkOrderFields::requestedAtEntry(),
                         TextEntry::make('wo_created_dt')
-                            ->label('Created At')
+                            ->label('Date Entered')
                             ->dateTime('M d, Y | h:i A'),
                         TextEntry::make('wo_closed_dt')
                             ->label('Closed At')

@@ -29,6 +29,19 @@ class GmailReplyParserTest extends TestCase
         );
     }
 
+    public function test_it_reads_work_order_numbers_without_dashes(): void
+    {
+        $parser = new GmailReplyParser;
+
+        $this->assertSame('WOMECH261204001', $parser->extractWorkOrderNo('[WO:WOMECH261204001] Action Required'));
+        $this->assertSame('WOMECH261204001', $parser->extractWorkOrderNoFromHeaders([
+            ['name' => 'To', 'value' => 'emms-noreply+WOMECH261204001@ravago.com.ph'],
+        ]));
+        $this->assertSame('WO-MECH-261203001', $parser->extractWorkOrderNoFromHeaders([
+            ['name' => 'To', 'value' => 'emms-noreply+WO-MECH-261203001@ravago.com.ph'],
+        ]));
+    }
+
     public function test_it_extracts_the_sender_email_from_the_from_header(): void
     {
         $parser = new GmailReplyParser;

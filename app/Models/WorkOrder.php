@@ -2,10 +2,14 @@
 
 namespace App\Models;
 
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Spatie\Activitylog\LogOptions;
 use Spatie\Activitylog\Traits\LogsActivity;
 
@@ -32,6 +36,51 @@ class WorkOrder extends Model
 
     protected $primaryKey = 'wo_id';
 
+    /**
+     * The next work order number of the department for the day it is entered: WO{department code}{yymmdd}{sequence
+     * of the day, 3 digits}, e.g. WOMECH261204001. Numbers given before the dashes were dropped keep counting.
+     */
+    public static function nextNumber(int|string $departmentId, CarbonInterface $enteredAt): string
+    {
+        $departmentCode = (string) DB::table('departments')->where('dep_id', $departmentId)->value('dep_code');
+
+        $count = DB::table('work_orders')
+            ->where('wo_dep_id', $departmentId)
+            ->whereDate('wo_created_dt', $enteredAt->toDateString())
+            ->count() + 1;
+
+        return 'WO'.$departmentCode.$enteredAt->format('ymd').str_pad((string) $count, 3, '0', STR_PAD_LEFT);
+    }
+
+    /**
+     * When the work was requested: the chosen date and time (any time in the past, for work orders entered late),
+     * otherwise the moment it is entered. A time in the future is refused.
+     *
+     * @throws ValidationException
+     */
+    public static function requestedAt(mixed $value, CarbonInterface $enteredAt): CarbonInterface
+    {
+        if (blank($value)) {
+            return $enteredAt;
+        }
+
+        $requestedAt = Carbon::parse($value);
+
+        if ($requestedAt->greaterThan($enteredAt)) {
+            throw ValidationException::withMessages(['wo_requested_dt' => 'The requested date and time cannot be in the future.']);
+        }
+
+        return $requestedAt;
+    }
+
+    /** Entered in EMS more than a minute after it was requested, e.g. the next morning. */
+    public function wasEnteredLate(): bool
+    {
+        return $this->wo_requested_dt !== null
+            && $this->wo_created_dt !== null
+            && $this->wo_requested_dt->lt($this->wo_created_dt->copy()->subMinute());
+    }
+
     public function activityLabel(): string
     {
         return trim("{$this->wo_no} — {$this->wo_title}", ' —') ?: '#'.$this->getKey();
@@ -54,12 +103,14 @@ class WorkOrder extends Model
         'wo_attachments',
         'wo_created_by',
         'wo_created_dt',
+        'wo_requested_dt',
         'wo_closed_dt',
     ];
 
     protected $casts = [
         'wo_attachments' => 'array',
         'wo_created_dt' => 'datetime',
+        'wo_requested_dt' => 'datetime',
     ];
 
     public function equipment(): BelongsTo

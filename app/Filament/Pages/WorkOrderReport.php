@@ -5,6 +5,7 @@ namespace App\Filament\Pages;
 use App\Filament\Exports\WorkOrderExporter;
 use App\Filament\Resources\WorkOrders\WorkOrderResource;
 use App\Filament\Support\ReportPage;
+use App\Filament\Support\WorkOrderFields;
 use App\Models\Priority;
 use App\Models\WorkOrder;
 use BackedEnum;
@@ -76,17 +77,14 @@ class WorkOrderReport extends ReportPage
                     ->state(fn (WorkOrder $record): array => $record->workers
                         ->map(fn ($worker): string => trim("{$worker->user_fname} {$worker->user_lname}"))
                         ->all()),
-                TextColumn::make('wo_created_dt')
-                    ->label('Date Created')
-                    ->dateTime('M d, Y h:i A')
-                    ->sortable(),
+                WorkOrderFields::requestedAtColumn(),
                 TextColumn::make('wo_closed_dt')
                     ->label('Date Closed')
                     ->dateTime('M d, Y h:i A')
                     ->placeholder('—')
                     ->sortable(),
             ])
-            ->defaultSort('wo_created_dt', 'desc')
+            ->defaultSort('wo_requested_dt', 'desc')
             ->filters([
                 SelectFilter::make('wo_dep_id')
                     ->label('Department')
@@ -100,7 +98,7 @@ class WorkOrderReport extends ReportPage
                 SelectFilter::make('wo_prio_id')
                     ->label('Priority')
                     ->options(fn (): array => Priority::query()->orderBy('prio_id')->pluck('prio_name', 'prio_id')->all()),
-                $this->dateRangeFilter('created', 'wo_created_dt', 'Created'),
+                $this->dateRangeFilter('requested', 'wo_requested_dt', 'Requested'),
             ])
             ->recordUrl(fn (WorkOrder $record): ?string => Auth::user()?->can('view', $record)
                 ? WorkOrderResource::getUrl('view', ['record' => $record])

@@ -164,7 +164,8 @@ class GmailReplyParser
             return trim($matches[1]);
         }
 
-        if (preg_match('/\bWO-[A-Z0-9-]+\b/i', $text, $matches)) {
+        // WOMECH261204001, and numbers given before the dashes were dropped: WO-MECH-261204001.
+        if (preg_match('/\bWO(?:-[A-Z0-9-]+|[A-Z]+\d{9})\b/i', $text, $matches)) {
             return trim($matches[0]);
         }
 

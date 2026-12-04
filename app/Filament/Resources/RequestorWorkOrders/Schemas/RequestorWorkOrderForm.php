@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\RequestorWorkOrders\Schemas;
 
+use App\Filament\Support\WorkOrderFields;
 use App\Models\Equipment;
 use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Select;
@@ -61,6 +62,8 @@ class RequestorWorkOrderForm
                             ->preload()
                             ->required()
                             ->native(false),
+                        WorkOrderFields::requestedAt()
+                            ->columnSpanFull(),
                         // TextInput::make('wo_title')
                         //     ->label('Subject')
                         //     ->required()

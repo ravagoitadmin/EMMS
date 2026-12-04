@@ -3,12 +3,14 @@
 namespace App\Filament\Resources\Equipment\RelationManagers;
 
 use App\Filament\Resources\RequestorWorkOrders\RequestorWorkOrderResource;
+use App\Filament\Support\WorkOrderFields;
 use App\Mail\WorkOrderActionRequiredMail;
 use App\Mail\WorkOrderConfirmationMail;
 use App\Models\AppUser;
 use App\Models\Department;
 use App\Models\Priority;
 use App\Models\RequestorWorkOrder;
+use App\Models\WorkOrder;
 use App\Models\WorkOrderLog;
 use Carbon\Carbon;
 use Filament\Actions\CreateAction;
@@ -115,6 +117,7 @@ class RequestorWorkOrdersRelationManager extends RelationManager
                                                 ->searchable()
                                                 ->required()
                                                 ->native(false),
+                                            WorkOrderFields::requestedAt(),
                                             FileUpload::make('wo_attachments')
                                                 ->label('Attachments')
                                                 ->multiple()
@@ -137,19 +140,11 @@ class RequestorWorkOrdersRelationManager extends RelationManager
                     ])
                     ->mutateFormDataUsing(function (array $data): array {
                         $now = now();
-                        $depCode = DB::table('departments')
-                            ->where('dep_id', $data['wo_dep_id'])
-                            ->value('dep_code');
-
-                        $count = DB::table('work_orders')
-                            ->where('wo_dep_id', $data['wo_dep_id'])
-                            ->whereDate('wo_created_dt', $now->toDateString())
-                            ->count() + 1;
-
-                        $data['wo_no'] = 'WO-'.$depCode.'-'.$now->format('ymd').str_pad($count, 3, '0', STR_PAD_LEFT);
+                        $data['wo_no'] = WorkOrder::nextNumber($data['wo_dep_id'], $now);
                         $data['wo_status_id'] = 'pndwor';
                         $data['wo_created_by'] = Auth::id();
                         $data['wo_created_dt'] = $now;
+                        $data['wo_requested_dt'] = WorkOrder::requestedAt($data['wo_requested_dt'] ?? null, $now);
 
                         return $data;
                     })
@@ -203,10 +198,7 @@ class RequestorWorkOrdersRelationManager extends RelationManager
                     ->color(fn ($record) => $record->status->status_color)
                     ->icon(fn ($record) => $record->status->status_icon)
                     ->sortable(),
-                TextColumn::make('wo_created_dt')
-                    ->label('Date Created')
-                    ->dateTime('M d, Y h:i A')
-                    ->sortable(),
+                WorkOrderFields::requestedAtColumn(),
             ])
             ->modifyQueryUsing(fn (Builder $query) => $query->where('wo_created_by', Auth::id()))
             ->filters([
@@ -215,16 +207,16 @@ class RequestorWorkOrdersRelationManager extends RelationManager
                     ->relationship('status', 'status_title')
                     ->searchable()
                     ->preload(),
-                Filter::make('wo_created_dt')
-                    ->label('Date Created')
+                Filter::make('wo_requested_dt')
+                    ->label('Date Requested')
                     ->schema([
                         DatePicker::make('from')->label('From')->native(false),
                         DatePicker::make('until')->label('Until')->native(false),
                     ])
                     ->query(function (Builder $query, array $data) {
                         return $query
-                            ->when($data['from'], fn ($q) => $q->where('wo_created_dt', '>=', Carbon::parse($data['from'])->startOfDay()))
-                            ->when($data['until'], fn ($q) => $q->where('wo_created_dt', '<=', Carbon::parse($data['until'])->endOfDay()));
+                            ->when($data['from'], fn ($q) => $q->where('wo_requested_dt', '>=', Carbon::parse($data['from'])->startOfDay()))
+                            ->when($data['until'], fn ($q) => $q->where('wo_requested_dt', '<=', Carbon::parse($data['until'])->endOfDay()));
                     }),
             ])
             ->recordActions([

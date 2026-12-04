@@ -185,15 +185,6 @@ class ViewMaintenanceTask extends ViewRecord
                                     $data['wo_dep_id'] = Auth::user()->user_dep_id;
                                 }
 
-                                $depCode = DB::table('departments')
-                                    ->where('dep_id', $data['wo_dep_id'])
-                                    ->value('dep_code');
-
-                                $count = DB::table('work_orders')
-                                    ->where('wo_dep_id', $data['wo_dep_id'])
-                                    ->whereDate('wo_created_dt', $now->toDateString())
-                                    ->count() + 1;
-
                                 $maintenanceTask = MaintenanceTask::where('mt_id', $this->record->mt_id)
                                     ->lockForUpdate()
                                     ->first();
@@ -225,13 +216,15 @@ class ViewMaintenanceTask extends ViewRecord
 
                                 $workOrder = WorkOrder::create([
                                     ...$data,
-                                    'wo_no' => 'WO-'.$depCode.'-'.$now->format('ymd').str_pad($count, 3, '0', STR_PAD_LEFT),
+                                    'wo_no' => WorkOrder::nextNumber($data['wo_dep_id'], $now),
                                     'wo_eqm_id' => $maintenanceTask->mt_eqm_id,
                                     'wo_mt_id' => $maintenanceTask->mt_id, // 👈 prefilled from maintenance task
                                     'wo_dep_id' => Auth::user()->hasRole('super_admin') ? $data['wo_dep_id'] : Auth::user()->user_dep_id,
                                     'wo_status_id' => 'inprog',
                                     'wo_created_by' => Auth::id(),
                                     'wo_created_dt' => $now,
+                                    // Generated from a maintenance task at this moment: requested now.
+                                    'wo_requested_dt' => $now,
                                 ]);
 
                                 $workOrder->workers()->sync($workerIds);

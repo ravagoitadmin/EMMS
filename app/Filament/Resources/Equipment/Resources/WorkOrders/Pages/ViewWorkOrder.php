@@ -42,7 +42,7 @@ class ViewWorkOrder extends ViewRecord
 
     protected function getRecordNavigationOrder(): array
     {
-        return ['wo_created_dt', 'desc'];
+        return ['wo_requested_dt', 'desc'];
     }
 
     protected static string $resource = WorkOrderResource::class;

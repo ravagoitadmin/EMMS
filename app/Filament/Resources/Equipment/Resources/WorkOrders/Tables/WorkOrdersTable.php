@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Equipment\Resources\WorkOrders\Tables;
 
+use App\Filament\Support\WorkOrderFields;
 use Carbon\Carbon;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteBulkAction;
@@ -39,7 +40,7 @@ class WorkOrdersTable
 
                 return $query->where('wo_dep_id', $user->user_dep_id);
             })
-            ->defaultSort('wo_created_dt', 'desc')
+            ->defaultSort('wo_requested_dt', 'desc')
             ->columns([
                 TextColumn::make('wo_no')
                     ->label('WO No.')
@@ -85,10 +86,7 @@ class WorkOrdersTable
                     ->color('gray')
                     ->placeholder('—')
                     ->sortable(),
-                TextColumn::make('wo_created_dt')
-                    ->label('Date Created')
-                    ->dateTime('M d, Y h:i A')
-                    ->sortable(),
+                WorkOrderFields::requestedAtColumn(),
             ])
             ->filters([
                 SelectFilter::make('wo_dep_id')
@@ -144,8 +142,8 @@ class WorkOrdersTable
                                 fn (Builder $query, $managerProbDesc): Builder => $query->where('wo_desc', 'like', "%{$managerProbDesc}%")
                             );
                     }),
-                Filter::make('wo_created_dt')
-                    ->label('Date Submitted')
+                Filter::make('wo_requested_dt')
+                    ->label('Date Requested')
                     ->schema([
                         DatePicker::make('from')
                             ->label('From')
@@ -158,8 +156,8 @@ class WorkOrdersTable
                     ])
                     ->query(function (Builder $query, array $data): Builder {
                         return $query
-                            ->when($data['from'] ?? null, fn ($q, $date): Builder => $q->where('wo_created_dt', '>=', Carbon::parse($date)->startOfDay()))
-                            ->when($data['until'] ?? null, fn ($q, $date): Builder => $q->where('wo_created_dt', '<=', Carbon::parse($date)->endOfDay()));
+                            ->when($data['from'] ?? null, fn ($q, $date): Builder => $q->where('wo_requested_dt', '>=', Carbon::parse($date)->startOfDay()))
+                            ->when($data['until'] ?? null, fn ($q, $date): Builder => $q->where('wo_requested_dt', '<=', Carbon::parse($date)->endOfDay()));
                     })
                     ->indicateUsing(function (array $data): array {
                         $indicators = [];
