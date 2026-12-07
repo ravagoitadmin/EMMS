@@ -24,9 +24,9 @@ use App\Models\Status;
 use App\Models\WorkOrder;
 use App\Models\WorkOrderLog;
 use App\Models\WorkOrderLogUpdate;
+use App\Services\WorkOrders\WorkOrderPrintForm;
 use App\Services\WorkOrders\WorkOrderThread;
 use App\Support\UserFacingError;
-use Barryvdh\DomPDF\Facade\Pdf;
 use Closure;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
@@ -72,37 +72,7 @@ class ViewWorkOrder extends ViewRecord
                 ->icon('heroicon-o-document-arrow-down')
                 ->color('gray')
                 ->visible(fn () => auth()->user()->hasRole('manager'))
-                ->action(function (WorkOrder $record) {
-                    $record->load([
-                        'workers',
-                        'createdBy',
-                        'priority',
-                        'status',
-                        'equipment',
-                        'department',
-                        'logUpdates' => fn ($q) => $q->with('by'),
-                        'logs' => fn ($q) => $q->with('by')->orderByDesc('wol_dt'),
-                        'reportSubmissions' => fn ($q) => $q->with(['submittedBy', 'workers']),
-                    ]);
-
-                    $pdf = Pdf::loadView('reports.work-order-report', [
-                        'workOrder' => $record,
-                    ])
-                        ->setPaper('a4', 'portrait')
-                        ->setOption('isRemoteEnabled', false)
-                        ->setOption('isHtml5ParserEnabled', true)
-                        ->setOption('defaultFont', 'Helvetica')
-                        ->setOption('margin_left', 12.7)
-                        ->setOption('margin_right', 12.7)
-                        ->setOption('margin_top', 12.7)
-                        ->setOption('margin_bottom', 12.7);
-
-                    return response()->streamDownload(
-                        fn () => print ($pdf->output()),
-                        $record->wo_no.'.pdf',
-                        ['Content-Type' => 'application/pdf'],
-                    );
-                }),
+                ->action(fn (WorkOrder $record) => app(WorkOrderPrintForm::class)->download($record)),
             ActionGroup::make([
                 Action::make('addUpdate')
                     ->label('Add Update')

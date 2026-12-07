@@ -1,0 +1,233 @@
+<?php
+
+namespace App\Services\WorkOrders;
+
+use App\Models\WorkOrder;
+use App\Models\WorkOrderLog;
+use App\Models\WorkOrderLogUpdate;
+use Barryvdh\DomPDF\Facade\Pdf;
+use Barryvdh\DomPDF\PDF as DomPdfDocument;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
+use Symfony\Component\HttpFoundation\StreamedResponse;
+
+/**
+ * The printable work order: the company's paper form (Doc ID MINT-WO-NCrn, rev. 1) on one Letter page, filled in
+ * with what EMS knows. Everything else on the form is left blank to be written by hand.
+ */
+class WorkOrderPrintForm
+{
+    /** Size of the written-in text, in points. */
+    public const FONT_SIZE = 8;
+
+    /** The form's coordinates are pixels of the 300 dpi paper form; a PDF is measured in points. */
+    private const POINTS_PER_PIXEL = 0.24;
+
+    public function download(WorkOrder $workOrder): StreamedResponse
+    {
+        $pdf = $this->pdf($workOrder);
+
+        return response()->streamDownload(
+            fn () => print ($pdf->output()),
+            $workOrder->wo_no.'.pdf',
+            ['Content-Type' => 'application/pdf'],
+        );
+    }
+
+    public function pdf(WorkOrder $workOrder): DomPdfDocument
+    {
+        $pdf = Pdf::setOption(['isRemoteEnabled' => false, 'defaultFont' => 'Helvetica'])->setPaper('letter', 'portrait');
+
+        $fontMetrics = $pdf->getDomPDF()->getFontMetrics();
+        $font = $fontMetrics->getFont('Helvetica');
+
+        $measure = fn (string $text): float => $fontMetrics->getTextWidth($text, $font, self::FONT_SIZE);
+
+        return $pdf->loadView('reports.work-order-report', [
+            'workOrder' => $workOrder,
+            'form' => $this->fields($workOrder),
+            'fit' => function (string|array|null $text, array $widths) use ($measure): array {
+                $points = array_map(fn (int $pixels): float => $pixels * self::POINTS_PER_PIXEL, $widths);
+
+                return is_array($text) ? $this->fitEntries($text, $points, $measure) : $this->fit($text, $points, $measure);
+            },
+            'logo' => 'data:image/png;base64,'.base64_encode((string) file_get_contents(resource_path('images/work-order-logo.png'))),
+        ]);
+    }
+
+    /**
+     * What goes in the blanks of the form. The requester's own words are the "work requested"; a manager's
+     * description on top of them is the "problem found". Completion details only show once completed (a cancelled
+     * or rejected work order is closed too, but not completed).
+     *
+     * @return array{requested: list<string>, problem: ?string, solution: ?string, cause: ?string, remarks: list<string>, machine: ?string, date_requested: ?string, requested_by: list<string>, priority: ?string, workers: list<string>, location: ?string, approved_by: ?string, date_completed: ?string}
+     */
+    public function fields(WorkOrder $workOrder): array
+    {
+        $workOrder->loadMissing(['equipment', 'priority', 'createdBy', 'workers', 'logs.by', 'logUpdates.by']);
+
+        $logs = $workOrder->logs->sortByDesc('wol_id');
+        $isCompleted = $workOrder->wo_status_id === 'cmp';
+
+        /** @var ?WorkOrderLog $assignment */
+        $assignment = $logs->firstWhere('wol_a_id', 'as');
+        /** @var ?WorkOrderLog $completion */
+        $completion = $isCompleted ? $logs->first(fn (WorkOrderLog $log): bool => in_array($log->wol_a_id, ['approve', 'cwo'], true)) : null;
+
+        $requester = $workOrder->createdBy?->full_name;
+        $reviewer = $assignment?->by?->full_name;
+        $hasRequesterDescription = filled($workOrder->wo_req_desc);
+        $equipment = $workOrder->equipment;
+
+        return [
+            'requested' => array_values(array_filter([
+                $workOrder->wo_title,
+                $hasRequesterDescription ? $workOrder->wo_req_desc : $workOrder->wo_desc,
+            ], filled(...))),
+            'problem' => $hasRequesterDescription ? $workOrder->wo_desc : null,
+            'solution' => $workOrder->wo_corrective_action,
+            'cause' => $workOrder->wo_root_cause,
+            'remarks' => $this->remarks($workOrder, $logs, $completion),
+            'machine' => $equipment ? trim($equipment->eqm_name.' '.(str_contains($equipment->eqm_name, (string) $equipment->eqm_prc_code) ? '' : "({$equipment->eqm_prc_code})")) : null,
+            'date_requested' => ($workOrder->wo_requested_dt ?? $workOrder->wo_created_dt)?->format('M d, Y h:i A'),
+            'requested_by' => filled($reviewer) && $reviewer !== $requester
+                ? ["Requested: {$requester}", "Reviewed: {$reviewer}"]
+                : array_values(array_filter([$requester])),
+            'priority' => $workOrder->priority?->prio_name,
+            'workers' => $workOrder->workers->map->full_name->values()->all(),
+            'location' => $equipment?->effectiveLocation()?->full_path,
+            'approved_by' => $completion?->by?->full_name,
+            'date_completed' => $isCompleted && $workOrder->wo_closed_dt
+                ? Carbon::parse($workOrder->wo_closed_dt)->format('M d, Y h:i A')
+                : null,
+        ];
+    }
+
+    /**
+     * "Remarks/Testing": why the work order was cancelled or rejected, the note written at completion, then the
+     * updates (added in EMS or replied by email), newest first so the latest are never the ones cut off.
+     *
+     * @param  Collection<int, WorkOrderLog>  $logs  Newest first.
+     * @return list<string>
+     */
+    private function remarks(WorkOrder $workOrder, Collection $logs, ?WorkOrderLog $completion): array
+    {
+        [$action, $label] = match ($workOrder->wo_status_id) {
+            'cnc' => ['cancel', 'Cancelled'],
+            'rej' => ['reject', 'Rejected'],
+            'rca' => ['reject', 'Completion rejected'],
+            default => [null, null],
+        };
+
+        /** @var ?WorkOrderLog $refusal */
+        $refusal = $action === null ? null : $logs->firstWhere('wol_a_id', $action);
+
+        $updates = $workOrder->logUpdates->sortByDesc('wolu_id')->map(fn (WorkOrderLogUpdate $update): string => trim(
+            ($update->wolu_dt ? Carbon::parse($update->wolu_dt)->format('M d h:i A') : '').' '.$update->by?->full_name
+        ).': '.$update->wolu_update_note);
+
+        return array_values(array_filter([
+            $refusal ? trim("{$label} by {$refusal->by?->full_name}").(filled($refusal->wol_note) ? ": {$refusal->wol_note}" : '') : null,
+            $completion?->wol_note,
+            ...$updates->values()->all(),
+        ], filled(...)));
+    }
+
+    /**
+     * Puts each entry on its own line (or lines) of a box. When the box is full, its last line ends in "…".
+     *
+     * @param  list<string>  $entries
+     * @param  list<float>  $widths
+     * @param  callable(string): float  $measure
+     * @return list<string>
+     */
+    public function fitEntries(array $entries, array $widths, callable $measure): array
+    {
+        $lines = [];
+
+        foreach ($entries as $entry) {
+            $remaining = array_slice($widths, count($lines));
+
+            if ($remaining === []) {
+                $last = array_key_last($lines);
+
+                if ($last !== null && ! str_ends_with($lines[$last], '…')) {
+                    $lines[$last] = $this->markAsCut($lines[$last], $widths[$last], $measure);
+                }
+
+                break;
+            }
+
+            array_push($lines, ...$this->fit($entry, $remaining, $measure));
+        }
+
+        return $lines;
+    }
+
+    /**
+     * Word-wraps text onto the ruled lines of a box. The form has a fixed number of lines, so text that does not
+     * fit ends in "…" (the whole text stays in EMS).
+     *
+     * @param  list<float>  $widths  The width of each line available, in points.
+     * @param  callable(string): float  $measure
+     * @return list<string>
+     */
+    public function fit(?string $text, array $widths, callable $measure): array
+    {
+        $words = preg_split('/\s+/u', trim((string) $text), -1, PREG_SPLIT_NO_EMPTY);
+        $lines = [];
+
+        foreach ($widths as $width) {
+            if ($words === []) {
+                break;
+            }
+
+            $line = '';
+
+            while ($words !== []) {
+                $candidate = ltrim($line.' '.$words[0]);
+
+                if ($measure($candidate) > $width) {
+                    break;
+                }
+
+                $line = $candidate;
+                array_shift($words);
+            }
+
+            // A single word wider than the line is cut where the line ends.
+            if ($line === '') {
+                $length = 1;
+
+                while ($length < mb_strlen($words[0]) && $measure(mb_substr($words[0], 0, $length + 1)) <= $width) {
+                    $length++;
+                }
+
+                $line = mb_substr($words[0], 0, $length);
+                $words[0] = mb_substr($words[0], $length);
+                $words = array_values(array_filter($words, fn (string $word): bool => $word !== ''));
+            }
+
+            $lines[] = $line;
+        }
+
+        if ($words !== [] && $lines !== []) {
+            $last = array_key_last($lines);
+            $lines[$last] = $this->markAsCut($lines[$last], $widths[$last], $measure);
+        }
+
+        return $lines;
+    }
+
+    /**
+     * @param  callable(string): float  $measure
+     */
+    private function markAsCut(string $line, float $width, callable $measure): string
+    {
+        while (mb_strlen($line) > 1 && $measure($line.'…') > $width) {
+            $line = mb_substr($line, 0, -1);
+        }
+
+        return $line.'…';
+    }
+}

@@ -1,0 +1,185 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\AppUser;
+use App\Models\AssetType;
+use App\Models\Equipment;
+use App\Models\Location;
+use App\Models\Priority;
+use App\Models\WorkOrder;
+use App\Models\WorkOrderLog;
+use App\Models\WorkOrderLogUpdate;
+use App\Services\WorkOrders\WorkOrderPrintForm;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
+use Tests\TestCase;
+
+/**
+ * The printable work order is the company's one-page paper form, filled in with what EMS knows.
+ */
+class WorkOrderPrintFormTest extends TestCase
+{
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        // Read when working out whose location an asset shows.
+        Schema::create('asset_types', function (Blueprint $table): void {
+            $table->id();
+            $table->string('code', 10)->unique();
+            $table->string('name')->unique();
+        });
+        AssetType::flushIdCache();
+    }
+
+    public function test_a_completed_request_fills_in_the_form(): void
+    {
+        $form = app(WorkOrderPrintForm::class)->fields($this->workOrder());
+
+        $this->assertSame(['Hydraulic leak', 'Oil is dripping from the boom'], $form['requested']);
+        $this->assertSame('Cracked hose', $form['problem']);
+        $this->assertSame('Replaced the hose', $form['solution']);
+        $this->assertSame('Worn hose', $form['cause']);
+        $this->assertSame(['Load tested'], $form['remarks']);
+        $this->assertSame('Crawler Crane (CRN-1)', $form['machine']);
+        $this->assertSame('Dec 07, 2026 08:15 AM', $form['date_requested']);
+        $this->assertSame(['Requested: Rey Requester', 'Reviewed: Mia Manager'], $form['requested_by']);
+        $this->assertSame('Urgent', $form['priority']);
+        $this->assertSame(['Tess Technician'], $form['workers']);
+        $this->assertSame('Main Yard', $form['location']);
+        $this->assertSame('Mia Manager', $form['approved_by']);
+        $this->assertSame('Dec 07, 2026 04:40 PM', $form['date_completed']);
+    }
+
+    public function test_a_managers_own_work_order_names_them_once_and_leaves_the_problem_found_blank(): void
+    {
+        $manager = $this->user('Mia', 'Manager');
+        $workOrder = $this->workOrder(['wo_req_desc' => null, 'wo_desc' => 'Change the oil'])
+            ->setRelation('createdBy', $manager)
+            ->setRelation('logs', collect());
+
+        $form = app(WorkOrderPrintForm::class)->fields($workOrder);
+
+        $this->assertSame(['Hydraulic leak', 'Change the oil'], $form['requested']);
+        $this->assertNull($form['problem']);
+        $this->assertSame(['Mia Manager'], $form['requested_by']);
+    }
+
+    public function test_updates_are_listed_in_the_remarks_newest_first_after_the_completion_note(): void
+    {
+        $workOrder = $this->workOrder()->setRelation('logUpdates', collect([
+            $this->update(1, 'Ordered a new hose', '2026-12-07 10:00:00'),
+            $this->update(2, 'Hose installed', '2026-12-07 15:30:00'),
+        ]));
+
+        $this->assertSame([
+            'Load tested',
+            'Dec 07 03:30 PM Tess Technician: Hose installed',
+            'Dec 07 10:00 AM Tess Technician: Ordered a new hose',
+        ], app(WorkOrderPrintForm::class)->fields($workOrder)['remarks']);
+    }
+
+    public function test_a_cancelled_work_order_shows_the_reason_and_no_completion(): void
+    {
+        $workOrder = $this->workOrder(['wo_status_id' => 'cnc'])
+            ->setRelation('logs', collect([$this->log(3, 'cancel', $this->user('Mia', 'Manager'), 'Unit was sold')]));
+
+        $form = app(WorkOrderPrintForm::class)->fields($workOrder);
+
+        $this->assertNull($form['approved_by']);
+        $this->assertNull($form['date_completed']);
+        $this->assertSame(['Cancelled by Mia Manager: Unit was sold'], $form['remarks']);
+    }
+
+    public function test_each_remark_starts_on_its_own_line_and_the_rest_is_marked_as_cut(): void
+    {
+        $measure = fn (string $text): float => mb_strlen($text);
+        $printForm = app(WorkOrderPrintForm::class);
+
+        $this->assertSame(['one', 'two'], $printForm->fitEntries(['one', 'two'], [7, 7], $measure));
+        $this->assertSame(['one', 'two…'], $printForm->fitEntries(['one', 'two', 'three'], [7, 7], $measure));
+        $this->assertSame(['one two', 'three…'], $printForm->fitEntries(['one two three four', 'five'], [7, 7], $measure));
+        $this->assertSame([], $printForm->fitEntries([], [7], $measure));
+    }
+
+    public function test_long_text_is_cut_to_the_lines_of_its_box(): void
+    {
+        $measure = fn (string $text): float => mb_strlen($text);
+        $printForm = app(WorkOrderPrintForm::class);
+
+        $this->assertSame(['one two', 'three'], $printForm->fit("one two\nthree", [7, 7], $measure));
+        $this->assertSame(['one two', 'three…'], $printForm->fit('one two three four', [7, 7], $measure));
+        $this->assertSame(['abcde', 'fgh'], $printForm->fit('abcdefgh', [5, 5], $measure));
+        $this->assertSame([], $printForm->fit(null, [5], $measure));
+    }
+
+    public function test_it_prints_on_one_page_even_with_very_long_text(): void
+    {
+        $long = str_repeat('Replaced the damaged hydraulic hose and checked every fitting. ', 80);
+        $workOrder = $this->workOrder([
+            'wo_req_desc' => $long,
+            'wo_desc' => $long,
+            'wo_corrective_action' => $long,
+            'wo_root_cause' => $long,
+        ]);
+
+        $pdf = app(WorkOrderPrintForm::class)->pdf($workOrder);
+        $output = $pdf->output();
+
+        $this->assertStringStartsWith('%PDF', $output);
+        $this->assertSame(1, $pdf->getDomPDF()->getCanvas()->get_page_count());
+    }
+
+    /**
+     * An unsaved work order with its relations set, so no tables are needed.
+     *
+     * @param  array<string, mixed>  $attributes
+     */
+    private function workOrder(array $attributes = []): WorkOrder
+    {
+        $location = (new Location)->forceFill(['name' => 'Main Yard']);
+        $equipment = (new Equipment)->forceFill(['eqm_name' => 'Crawler Crane', 'eqm_prc_code' => 'CRN-1'])
+            ->setRelation('location', $location);
+
+        $manager = $this->user('Mia', 'Manager');
+
+        return (new WorkOrder)->forceFill([
+            'wo_no' => 'WOM261207001',
+            'wo_title' => 'Hydraulic leak',
+            'wo_req_desc' => 'Oil is dripping from the boom',
+            'wo_desc' => 'Cracked hose',
+            'wo_corrective_action' => 'Replaced the hose',
+            'wo_root_cause' => 'Worn hose',
+            'wo_status_id' => 'cmp',
+            'wo_requested_dt' => '2026-12-07 08:15:00',
+            'wo_closed_dt' => '2026-12-07 16:40:00',
+            ...$attributes,
+        ])
+            ->setRelation('equipment', $equipment)
+            ->setRelation('priority', (new Priority)->forceFill(['prio_name' => 'Urgent']))
+            ->setRelation('createdBy', $this->user('Rey', 'Requester'))
+            ->setRelation('workers', collect([$this->user('Tess', 'Technician')]))
+            ->setRelation('logs', collect([
+                $this->log(1, 'as', $manager),
+                $this->log(2, 'approve', $manager, 'Load tested'),
+            ]))
+            ->setRelation('logUpdates', collect());
+    }
+
+    private function update(int $id, string $note, string $at): WorkOrderLogUpdate
+    {
+        return (new WorkOrderLogUpdate)->forceFill(['wolu_id' => $id, 'wolu_update_note' => $note, 'wolu_dt' => $at])
+            ->setRelation('by', $this->user('Tess', 'Technician'));
+    }
+
+    private function user(string $first, string $last): AppUser
+    {
+        return (new AppUser)->forceFill(['user_fname' => $first, 'user_lname' => $last]);
+    }
+
+    private function log(int $id, string $action, AppUser $by, ?string $note = null): WorkOrderLog
+    {
+        return (new WorkOrderLog)->forceFill(['wol_id' => $id, 'wol_a_id' => $action, 'wol_note' => $note])->setRelation('by', $by);
+    }
+}
