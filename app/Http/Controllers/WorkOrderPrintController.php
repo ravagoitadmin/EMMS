@@ -20,7 +20,9 @@ class WorkOrderPrintController extends Controller
         Gate::authorize('view', $workOrder);
 
         $pdf = $printForm->pdf($workOrder);
+        $renderStartedAt = microtime(true);
         $pdf->render();
+        $printForm->logTimings('preview', $workOrder, microtime(true) - $renderStartedAt);
         // Run by the browser's PDF viewer when the file opens, like pressing Ctrl+P.
         $pdf->getDomPDF()->getCanvas()->javascript('this.print();');
 

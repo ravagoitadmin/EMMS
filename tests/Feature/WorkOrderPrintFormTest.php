@@ -12,6 +12,7 @@ use App\Models\WorkOrderLog;
 use App\Models\WorkOrderLogUpdate;
 use App\Services\WorkOrders\WorkOrderPrintForm;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
 use Tests\TestCase;
 
@@ -181,5 +182,22 @@ class WorkOrderPrintFormTest extends TestCase
     private function log(int $id, string $action, AppUser $by, ?string $note = null): WorkOrderLog
     {
         return (new WorkOrderLog)->forceFill(['wol_id' => $id, 'wol_a_id' => $action, 'wol_note' => $note])->setRelation('by', $by);
+    }
+
+    public function test_an_export_writes_one_timing_line_to_the_log(): void
+    {
+        Log::spy();
+        $workOrder = $this->workOrder();
+
+        $response = app(WorkOrderPrintForm::class)->download($workOrder);
+        ob_start();
+        $response->sendContent();
+        $pdf = ob_get_clean();
+
+        $this->assertStringStartsWith('%PDF', $pdf);
+        Log::shouldHaveReceived('info')->once()->withArgs(fn (string $message, array $context): bool => $message === 'Work order PDF timing'
+            && $context['wo_no'] === $workOrder->wo_no
+            && $context['via'] === 'export'
+            && isset($context['setup_ms'], $context['data_ms'], $context['view_ms'], $context['render_ms'], $context['total_ms']));
     }
 }

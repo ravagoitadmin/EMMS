@@ -9,6 +9,7 @@ use Barryvdh\DomPDF\Facade\Pdf;
 use Barryvdh\DomPDF\PDF as DomPdfDocument;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Log;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
@@ -23,12 +24,21 @@ class WorkOrderPrintForm
     /** The form's coordinates are pixels of the 300 dpi paper form; a PDF is measured in points. */
     private const POINTS_PER_PIXEL = 0.24;
 
+    /** Seconds spent in each step of the last pdf() call, for the timing log. @var array<string, float> */
+    private array $timings = [];
+
     public function download(WorkOrder $workOrder): StreamedResponse
     {
         $pdf = $this->pdf($workOrder);
 
         return response()->streamDownload(
-            fn () => print ($pdf->output()),
+            function () use ($pdf, $workOrder): void {
+                $startedAt = microtime(true);
+                $output = $pdf->output();
+                $this->logTimings('export', $workOrder, microtime(true) - $startedAt);
+
+                echo $output;
+            },
             $workOrder->wo_no.'.pdf',
             ['Content-Type' => 'application/pdf'],
         );
@@ -36,6 +46,8 @@ class WorkOrderPrintForm
 
     public function pdf(WorkOrder $workOrder): DomPdfDocument
     {
+        $startedAt = microtime(true);
+
         $pdf = Pdf::setOption(['isRemoteEnabled' => false, 'defaultFont' => 'Helvetica'])->setPaper('letter', 'portrait');
 
         $fontMetrics = $pdf->getDomPDF()->getFontMetrics();
@@ -43,15 +55,52 @@ class WorkOrderPrintForm
 
         $measure = fn (string $text): float => $fontMetrics->getTextWidth($text, $font, self::FONT_SIZE);
 
-        return $pdf->loadView('reports.work-order-report', [
+        $this->timings = ['setup' => microtime(true) - $startedAt];
+
+        $dataStartedAt = microtime(true);
+        $form = $this->fields($workOrder);
+        $this->timings['data'] = microtime(true) - $dataStartedAt;
+
+        $viewStartedAt = microtime(true);
+
+        $pdf->loadView('reports.work-order-report', [
             'workOrder' => $workOrder,
-            'form' => $this->fields($workOrder),
+            'form' => $form,
             'fit' => function (string|array|null $text, array $widths) use ($measure): array {
                 $points = array_map(fn (int $pixels): float => $pixels * self::POINTS_PER_PIXEL, $widths);
 
                 return is_array($text) ? $this->fitEntries($text, $points, $measure) : $this->fit($text, $points, $measure);
             },
             'logo' => 'data:image/png;base64,'.base64_encode((string) file_get_contents(resource_path('images/work-order-logo.png'))),
+        ]);
+
+        $this->timings['view'] = microtime(true) - $viewStartedAt;
+
+        return $pdf;
+    }
+
+    /**
+     * One log line with where the time went (milliseconds), so a slow export on the server can be traced: building
+     * the data, drawing the form (view), and rendering the PDF. It also notes the server settings that matter.
+     */
+    public function logTimings(string $via, WorkOrder $workOrder, float $renderSeconds): void
+    {
+        $ms = fn (float $seconds): int => (int) round($seconds * 1000);
+
+        Log::info('Work order PDF timing', [
+            'wo_no' => $workOrder->wo_no,
+            'via' => $via,
+            'setup_ms' => $ms($this->timings['setup'] ?? 0),
+            'data_ms' => $ms($this->timings['data'] ?? 0),
+            'view_ms' => $ms($this->timings['view'] ?? 0),
+            'render_ms' => $ms($renderSeconds),
+            'total_ms' => $ms(array_sum($this->timings) + $renderSeconds),
+            'since_request_start_ms' => defined('LARAVEL_START') ? $ms(microtime(true) - LARAVEL_START) : null,
+            'peak_mb' => (int) round(memory_get_peak_usage(true) / 1048576),
+            'gd' => extension_loaded('gd'),
+            'opcache' => (bool) ini_get('opcache.enable'),
+            'storage_writable' => is_writable(storage_path()),
+            'fonts_dir_writable' => is_dir(storage_path('fonts')) ? is_writable(storage_path('fonts')) : null,
         ]);
     }
 
