@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Models\Concerns\LogsChanges;
+use App\Services\Lifecycle\MarkAvailableOnReturn;
 use Carbon\CarbonInterface;
 use Closure;
 use Database\Factories\AssetMovementFactory;
@@ -11,8 +12,10 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Throwable;
 
 /**
  * One trip of an equipment unit: the OUT scan and the IN scan that belong together, and how the trip was verified.
@@ -42,8 +45,27 @@ class AssetMovement extends Model
 
     protected static function booted(): void
     {
-        static::saved(fn () => Cache::forget(self::STATUS_COUNTS_CACHE_KEY));
-        static::deleted(fn () => Cache::forget(self::STATUS_COUNTS_CACHE_KEY));
+        // These return nothing on purpose: a listener that returns false (Cache::forget does, for a key that is not
+        // cached) stops every listener after it.
+        static::saved(function (): void {
+            Cache::forget(self::STATUS_COUNTS_CACHE_KEY);
+        });
+        static::deleted(function (): void {
+            Cache::forget(self::STATUS_COUNTS_CACHE_KEY);
+        });
+
+        // A time in at Valenzuela brings a deployed unit back to Available. It must never stop the trip from saving.
+        static::saved(function (self $movement): void {
+            if ($movement->time_in === null || ! ($movement->wasRecentlyCreated || $movement->wasChanged(['time_in', 'yard_in_id']))) {
+                return;
+            }
+
+            try {
+                app(MarkAvailableOnReturn::class)->handle($movement);
+            } catch (Throwable $e) {
+                report($e);
+            }
+        });
     }
 
     protected $fillable = [
@@ -132,6 +154,11 @@ class AssetMovement extends Model
             'acknowledged' => (int) ($row['acknowledged'] ?? 0),
             'disregarded' => (int) ($row['disregarded'] ?? 0),
         ];
+    }
+
+    public function arrivalReport(): HasOne
+    {
+        return $this->hasOne(ArrivalReport::class);
     }
 
     public function asset(): BelongsTo
@@ -316,6 +343,21 @@ class AssetMovement extends Model
     public function scopeOpen(Builder $query): Builder
     {
         return $query->missingTimeIn();
+    }
+
+    /**
+     * Time-ins of the last 30 days that nobody has made an arrival report for yet.
+     *
+     * @param  Builder<AssetMovement>  $query
+     * @return Builder<AssetMovement>
+     */
+    public function scopeWithoutArrivalReport(Builder $query): Builder
+    {
+        return $query->whereNull('disregarded_at')
+            ->whereNotNull('time_out')
+            ->whereNotNull('time_in')
+            ->where('time_in', '>=', now()->subDays(30))
+            ->whereDoesntHave('arrivalReport');
     }
 
     public function acknowledge(int $userId, string $remarks): void

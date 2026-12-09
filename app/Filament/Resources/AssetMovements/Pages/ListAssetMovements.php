@@ -50,6 +50,8 @@ class ListAssetMovements extends ListRecords
             'acknowledged' => Tab::make('Acknowledged')
                 ->badge(fn () => $this->tabCounts()['acknowledged'])
                 ->modifyQueryUsing(fn (Builder $query) => $query->acknowledged()),
+            'no_arrival_report' => Tab::make('No arrival report')
+                ->modifyQueryUsing(fn (Builder $query) => $query->withoutArrivalReport()),
             'disregarded' => Tab::make('Disregarded')
                 ->badge(fn () => $this->tabCounts()['disregarded'])
                 ->modifyQueryUsing(fn (Builder $query) => $query->disregarded()),

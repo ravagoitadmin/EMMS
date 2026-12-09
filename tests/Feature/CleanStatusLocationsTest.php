@@ -52,6 +52,8 @@ class CleanStatusLocationsTest extends TestCase
             $table->string('status_id');
             $table->unsignedBigInteger('deploy_to_loc_id')->nullable();
             $table->string('deploy_to_loc_name')->nullable();
+            $table->unsignedBigInteger('lessee_id')->nullable();
+            $table->string('lessee_name')->nullable();
             $table->unsignedBigInteger('allocate_to_equipment_id')->nullable();
             $table->string('allocate_to_equipment_name')->nullable();
             $table->text('remarks')->nullable();

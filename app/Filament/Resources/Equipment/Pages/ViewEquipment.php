@@ -6,9 +6,11 @@ use App\Enums\LifecycleStatus;
 use App\Filament\Concerns\HasDetailsTab;
 use App\Filament\Concerns\HasRecordNavigation;
 use App\Filament\Resources\Equipment\EquipmentResource;
+use App\Filament\Resources\Lessees\LesseeResource;
 use App\Models\Action as ModelsAction;
 use App\Models\AssetType;
 use App\Models\Equipment;
+use App\Models\Lessee;
 use App\Support\Activity\AccessoryAllocationLog;
 use CodeWithDennis\FilamentSelectTree\SelectTree;
 use Filament\Actions\Action;
@@ -106,6 +108,16 @@ class ViewEquipment extends ViewRecord
                     ->modalWidth('md')
                     ->modalSubmitActionLabel('Submit')
                     ->schema([
+                        Select::make('lessee_id')
+                            ->label('Lessee')
+                            ->options(fn (): array => Lessee::query()->where('is_active', true)->orderBy('company_name')->pluck('company_name', 'id')->all())
+                            ->searchable()
+                            ->preload()
+                            ->required()
+                            ->createOptionForm(LesseeResource::fields())
+                            ->createOptionUsing(fn (array $data): int => Lessee::query()->create($data)->getKey())
+                            ->createOptionAction(fn (Action $action) => $action->visible(fn (): bool => Auth::user()->can('create', Lessee::class))),
+
                         SelectTree::make('location_id')
                             ->label('Deployed to')
                             ->withCount()
@@ -308,6 +320,7 @@ class ViewEquipment extends ViewRecord
                     'status_id' => $newStatusId,
                     // For a disposal, the location it was at when it left (kept by name too).
                     'deploy_to_loc_id' => $data['location_id'] ?? ($action->a_id === 'dispose' ? $formerLocationId : null),
+                    'lessee_id' => $data['lessee_id'] ?? null,
                     'allocate_to_equipment_id' => $data['allocate_to_equipment_id'] ?? null,
                     'remarks' => $data['remarks'] ?? null,
                     'performed_by' => auth()->id(),
@@ -320,6 +333,7 @@ class ViewEquipment extends ViewRecord
                         'action_id' => $action->a_id,
                         'status_id' => $newStatusId,
                         'location_id' => $data['location_id'] ?? null,
+                        'lessee_id' => $data['lessee_id'] ?? null,
                         'allocate_to_equipment_id' => $data['allocate_to_equipment_id'] ?? null,
                         'remarks' => $data['remarks'] ?? null,
                     ])

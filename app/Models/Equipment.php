@@ -118,6 +118,11 @@ class Equipment extends Model
         return $this->hasMany(AssetMovement::class, 'asset_id', 'eqm_id');
     }
 
+    public function arrivalReports(): HasMany
+    {
+        return $this->hasMany(ArrivalReport::class, 'asset_id', 'eqm_id');
+    }
+
     public function editLogs(): HasMany
     {
         return $this->hasMany(AssetEditLog::class, 'asset_id', 'eqm_id');

@@ -6,8 +6,10 @@ use App\Filament\Resources\WorkOrders\WorkOrderResource;
 use App\Mail\WorkOrderAssignedMail;
 use App\Mail\WorkOrderConfirmationMail;
 use App\Models\AppUser;
+use App\Models\ArrivalReport;
 use App\Models\WorkOrder;
 use App\Models\WorkOrderLog;
+use App\Services\ArrivalReports\ArrivalReportService;
 use App\Support\UserFacingError;
 use Filament\Actions\Action as ActionsAction;
 use Filament\Notifications\Notification;
@@ -15,12 +17,58 @@ use Filament\Resources\Pages\CreateRecord;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
+use Livewire\Attributes\Url;
 
 class CreateWorkOrder extends CreateRecord
 {
     protected static string $resource = WorkOrderResource::class;
 
     protected static bool $canCreateAnother = false;
+
+    /** Set when the work order is made from an arrival report ("Create work order" on the report). */
+    #[Url(as: 'arrival_report')]
+    public ?int $arrivalReportId = null;
+
+    /**
+     * The arrival report this work order answers, only if the person may answer it.
+     */
+    public function arrivalReport(): ?ArrivalReport
+    {
+        if ($this->arrivalReportId === null) {
+            return null;
+        }
+
+        $report = ArrivalReport::query()->with('asset')->find($this->arrivalReportId);
+
+        return $report !== null && (auth()->user()?->can('respond', $report) ?? false) ? $report : null;
+    }
+
+    protected function fillForm(): void
+    {
+        $this->callHook('beforeFill');
+
+        $report = $this->arrivalReport();
+
+        $this->form->fill($report === null ? [] : [
+            'wo_eqm_id' => $report->asset_id,
+            'wo_desc' => $this->describe($report),
+        ]);
+
+        $this->callHook('afterFill');
+    }
+
+    /**
+     * The problem text the work order starts with, from what the operator reported.
+     */
+    private function describe(ArrivalReport $report): string
+    {
+        return collect([
+            'Arrival report'.($report->arrived_at ? ' ('.$report->arrived_at->format('M d, Y').')' : '').($report->operator_name ? ", operator/driver {$report->operator_name}" : '').':',
+            filled($report->problem_during_operation) ? "1) Problem during operation: {$report->problem_during_operation}" : null,
+            filled($report->problem_during_travel) ? "2) Problem during travel: {$report->problem_during_travel}" : null,
+            filled($report->damages) ? "3) Damages: {$report->damages}" : null,
+        ])->filter()->implode("\n");
+    }
 
     protected function getCreateFormAction(): ActionsAction
     {
@@ -38,6 +86,12 @@ class CreateWorkOrder extends CreateRecord
                     $data['wo_dep_id'] = auth()->user()->user_dep_id;
                 }
 
+                $report = $this->arrivalReport();
+
+                if ($report !== null) {
+                    $data['wo_eqm_id'] = $report->asset_id;
+                }
+
                 $data['wo_no'] = WorkOrder::nextNumber($data['wo_dep_id'], $now);
                 $data['wo_status_id'] = 'inprog';
                 $data['wo_created_by'] = auth()->id();
@@ -45,6 +99,10 @@ class CreateWorkOrder extends CreateRecord
                 $data['wo_requested_dt'] = WorkOrder::requestedAt($data['wo_requested_dt'] ?? null, $now);
 
                 $workOrder = parent::handleRecordCreation($data);
+
+                if ($report !== null) {
+                    app(ArrivalReportService::class)->recordCreatedWorkOrder($report, $workOrder, auth()->user());
+                }
 
                 WorkOrderLog::create([
                     'wol_wo_id' => $workOrder->wo_id,

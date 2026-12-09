@@ -8,6 +8,7 @@ use App\Filament\Resources\Equipment\Pages\ListEquipment;
 use App\Filament\Resources\Equipment\Pages\ViewEquipment;
 use App\Filament\Resources\Equipment\RelationManagers\AccessoriesRelationManager;
 use App\Filament\Resources\Equipment\RelationManagers\AimsInspectionsRelationManager;
+use App\Filament\Resources\Equipment\RelationManagers\ArrivalReportsRelationManager;
 use App\Filament\Resources\Equipment\RelationManagers\EditLogsRelationManager;
 use App\Filament\Resources\Equipment\RelationManagers\EquipmentTaskChecklistTemplatesRelationManager;
 use App\Filament\Resources\Equipment\RelationManagers\EquipmentTasksSchedulesRelationManager;
@@ -250,7 +251,7 @@ class EquipmentResource extends Resource
     {
         // Managers keep only the work orders of the asset (their own department's, see WorkOrdersRelationManager).
         if (static::showsOnlyBasicDetails()) {
-            return [WorkOrdersRelationManager::class];
+            return [WorkOrdersRelationManager::class, ArrivalReportsRelationManager::class];
         }
 
         $relations = [
@@ -263,6 +264,7 @@ class EquipmentResource extends Resource
             MovementsRelationManager::class,
             LifecycleLogsRelationManager::class,
             WorkOrdersRelationManager::class,
+            ArrivalReportsRelationManager::class,
             MaintenanceTasksRelationManager::class,
             MaintenanceInspectionsRelationManager::class,
             AimsInspectionsRelationManager::class,

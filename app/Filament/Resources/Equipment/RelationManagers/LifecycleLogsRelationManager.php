@@ -95,6 +95,9 @@ class LifecycleLogsRelationManager extends RelationManager
                             ->label('Location')
                             ->visible(fn (): bool => $this->ownerHasAssetType(AssetType::EQUIPMENT))
                             ->placeholder('—'),
+                        TextEntry::make('lessee_name')
+                            ->label('Lessee')
+                            ->visible(fn ($record): bool => filled($record->lessee_name)),
                         TextEntry::make('allocate_to_equipment_name')
                             ->label('Allocated To Equipment')
                             ->visible(fn (): bool => $this->ownerHasAssetType(AssetType::ACCESSORY))
@@ -146,6 +149,12 @@ class LifecycleLogsRelationManager extends RelationManager
 
                 TextColumn::make('deploy_to_loc_name')
                     ->label('Location')
+                    ->placeholder('—')
+                    ->visible(fn (): bool => $this->ownerHasAssetType(AssetType::EQUIPMENT))
+                    ->searchable(),
+
+                TextColumn::make('lessee_name')
+                    ->label('Lessee')
                     ->placeholder('—')
                     ->visible(fn (): bool => $this->ownerHasAssetType(AssetType::EQUIPMENT))
                     ->searchable(),

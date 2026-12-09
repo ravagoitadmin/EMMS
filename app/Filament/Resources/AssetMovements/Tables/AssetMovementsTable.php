@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\AssetMovements\Tables;
 
+use App\Filament\Resources\ArrivalReports\Actions\CreateArrivalReportAction;
 use App\Filament\Resources\AssetMovements\Actions\PrintTripAction;
 use App\Filament\Resources\AssetMovements\Actions\VerificationActions;
 use App\Filament\Resources\AssetMovements\AssetMovementResource;
@@ -70,6 +71,7 @@ class AssetMovementsTable
             ->recordActions([
                 ViewAction::make(),
                 PrintTripAction::make(),
+                CreateArrivalReportAction::forTrip(),
                 ActionGroup::make(VerificationActions::all())
                     ->label('Verify')
                     ->icon(Heroicon::OutlinedShieldCheck)

@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\AssetMovements\Pages;
 
 use App\Filament\Concerns\HasRecordNavigation;
+use App\Filament\Resources\ArrivalReports\Actions\CreateArrivalReportAction;
 use App\Filament\Resources\AssetMovements\Actions\PrintTripAction;
 use App\Filament\Resources\AssetMovements\Actions\VerificationActions;
 use App\Filament\Resources\AssetMovements\AssetMovementResource;
@@ -16,7 +17,7 @@ class ViewAssetMovement extends ViewRecord
 
     protected function getHeaderActions(): array
     {
-        return [PrintTripAction::make(), ...VerificationActions::all()];
+        return [CreateArrivalReportAction::forTrip(), PrintTripAction::make(), ...VerificationActions::all()];
     }
 
     /**

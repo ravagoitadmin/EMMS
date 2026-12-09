@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\WorkOrders\Schemas;
 
+use App\Filament\Resources\WorkOrders\Pages\CreateWorkOrder;
 use App\Filament\Support\WorkOrderFields;
 use App\Models\AppUser;
 use App\Models\Equipment;
@@ -18,6 +19,14 @@ use Illuminate\Database\Eloquent\Builder;
 
 class WorkOrderForm
 {
+    /**
+     * The unit of the arrival report the work order is being made for, if any (the unit is then fixed).
+     */
+    protected static function arrivalReportAssetId(mixed $livewire): ?int
+    {
+        return $livewire instanceof CreateWorkOrder ? $livewire->arrivalReport()?->asset_id : null;
+    }
+
     protected static function resolveDepartmentId(Get $get): ?int
     {
         return auth()->user()->hasRole('super_admin')
@@ -50,9 +59,14 @@ class WorkOrderForm
                                 ->relationship(
                                     'equipment',
                                     'eqm_name',
-                                    fn (Builder $query) => $query
-                                        ->equipmentAssets()
-                                        ->inService()
+                                    fn (Builder $query, $livewire) => $query->where(function (Builder $units) use ($livewire): void {
+                                        $units->where(fn (Builder $regular) => $regular->equipmentAssets()->inService());
+
+                                        // A work order made from an arrival report is for that unit, even a service vehicle.
+                                        if (($reportAssetId = static::arrivalReportAssetId($livewire)) !== null) {
+                                            $units->orWhereKey($reportAssetId);
+                                        }
+                                    })
                                 )
                                 ->searchable(['eqm_name', 'eqm_prc_code'])
                                 ->getOptionLabelFromRecordUsing(function (Equipment $record): string {
@@ -61,7 +75,9 @@ class WorkOrderForm
                                 ->preload()
                                 ->required()
                                 ->native(false)
-                                ->live(),
+                                ->live()
+                                ->disabled(fn ($livewire): bool => static::arrivalReportAssetId($livewire) !== null)
+                                ->dehydrated(),
                             Select::make('wo_dep_id')
                                 ->label('Department')
                                 ->relationship(

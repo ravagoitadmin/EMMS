@@ -13,6 +13,8 @@ class LifecycleLog extends Model
         'status_id',
         'deploy_to_loc_id',
         'deploy_to_loc_name',
+        'lessee_id',
+        'lessee_name',
         'allocate_to_equipment_id',
         'allocate_to_equipment_name',
         'remarks',
@@ -52,6 +54,10 @@ class LifecycleLog extends Model
             $attributes['deploy_to_loc_name'] = Location::query()->whereKey($attributes['deploy_to_loc_id'])->value('name');
         }
 
+        if (empty($attributes['lessee_name']) && ! empty($attributes['lessee_id'])) {
+            $attributes['lessee_name'] = Lessee::query()->whereKey($attributes['lessee_id'])->value('company_name');
+        }
+
         if (empty($attributes['allocate_to_equipment_name']) && ! empty($attributes['allocate_to_equipment_id'])) {
             $attributes['allocate_to_equipment_name'] = Equipment::query()->whereKey($attributes['allocate_to_equipment_id'])->value('eqm_name');
         }
@@ -85,6 +91,11 @@ class LifecycleLog extends Model
     public function deployToLocation(): BelongsTo
     {
         return $this->belongsTo(Location::class, 'deploy_to_loc_id');
+    }
+
+    public function lessee(): BelongsTo
+    {
+        return $this->belongsTo(Lessee::class);
     }
 
     public function allocateToEquipment(): BelongsTo

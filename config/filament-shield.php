@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Filament\Resources\ArrivalReports\ArrivalReportResource;
 use App\Filament\Resources\AssetMovements\AssetMovementResource;
 use App\Filament\Resources\AssetTagLogs\AssetTagLogResource;
 use App\Filament\Resources\Equipment\EquipmentResource;
@@ -208,6 +209,13 @@ return [
                 'receiveEmails',
                 'createTrip',
                 'print',
+            ],
+            ArrivalReportResource::class => [
+                'viewAny',
+                'view',
+                'create',
+                'update',
+                'respond',
             ],
             AssetTagLogResource::class => [
                 'viewAny',

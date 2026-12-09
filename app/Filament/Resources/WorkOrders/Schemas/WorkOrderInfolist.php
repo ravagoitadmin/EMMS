@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\WorkOrders\Schemas;
 
+use App\Filament\Resources\ArrivalReports\ArrivalReportResource;
 use App\Filament\Resources\Departments\DepartmentResource;
 use App\Filament\Resources\Equipment\EquipmentResource;
 use App\Filament\Resources\MaintenanceTasks\MaintenanceTaskResource;
@@ -45,6 +46,13 @@ class WorkOrderInfolist
                             ->url(fn ($record) => EquipmentResource::getUrl('view', ['record' => $record->wo_eqm_id]))
                             ->icon('heroicon-o-arrow-top-right-on-square')
                             ->iconPosition(IconPosition::After),
+                        TextEntry::make('arrival_report')
+                            ->label('Arrival report')
+                            ->state(fn ($record): ?string => $record->arrivalReport?->title())
+                            ->url(fn ($record): ?string => $record->arrivalReport === null ? null : ArrivalReportResource::getUrl('view', ['record' => $record->arrivalReport]))
+                            ->icon('heroicon-o-arrow-top-right-on-square')
+                            ->iconPosition(IconPosition::After)
+                            ->visible(fn ($record): bool => filled($record->wo_arrival_report_id) && (auth()->user()?->can('view', $record->arrivalReport) ?? false)),
                         TextEntry::make('priority.prio_name')
                             ->label('Priority')
                             ->badge(),

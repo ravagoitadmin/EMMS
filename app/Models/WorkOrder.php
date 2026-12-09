@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\ArrivalReports\ArrivalReportService;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -114,6 +115,7 @@ class WorkOrder extends Model
         'wo_created_dt',
         'wo_requested_dt',
         'wo_closed_dt',
+        'wo_arrival_report_id',
     ];
 
     protected $casts = [
@@ -121,6 +123,23 @@ class WorkOrder extends Model
         'wo_created_dt' => 'datetime',
         'wo_requested_dt' => 'datetime',
     ];
+
+    protected static function booted(): void
+    {
+        // A work order made for an arrival report that is cancelled or rejected sends the department's answer back to Pending.
+        static::updated(function (WorkOrder $workOrder): void {
+            if ($workOrder->wo_arrival_report_id === null || ! $workOrder->wasChanged('wo_status_id')) {
+                return;
+            }
+
+            ArrivalReportService::safely(fn () => app(ArrivalReportService::class)->handleWorkOrderEnded($workOrder));
+        });
+    }
+
+    public function arrivalReport(): BelongsTo
+    {
+        return $this->belongsTo(ArrivalReport::class, 'wo_arrival_report_id');
+    }
 
     public function equipment(): BelongsTo
     {

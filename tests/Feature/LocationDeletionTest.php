@@ -72,6 +72,8 @@ class LocationDeletionTest extends TestCase
             $table->unsignedBigInteger('asset_id');
             $table->foreignId('deploy_to_loc_id')->nullable()->constrained('locations')->nullOnDelete();
             $table->string('deploy_to_loc_name')->nullable();
+            $table->unsignedBigInteger('lessee_id')->nullable();
+            $table->string('lessee_name')->nullable();
         });
 
         Schema::create('asset_edit_logs', function (Blueprint $table): void {
