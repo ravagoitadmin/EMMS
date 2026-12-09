@@ -3,6 +3,7 @@
 use App\Http\Controllers\AssetMovementPrintController;
 use App\Http\Controllers\PwaManifestController;
 use App\Http\Controllers\SocialiteController;
+use App\Http\Controllers\WorkOrderPrintController;
 use App\Mail\WorkOrderConfirmationMail;
 use App\Models\WorkOrder;
 use Illuminate\Support\Facades\Route;
@@ -39,4 +40,10 @@ Route::get('/auth/google/callback', [SocialiteController::class, 'handleGoogleCa
 // permission and the trip's state; the limit keeps repeated PDF rendering from loading the server.
 Route::get('/asset-movements/{assetMovement}/print', AssetMovementPrintController::class)
     ->name('asset-movements.print')
+    ->middleware('throttle:30,1');
+
+// Preview of a printable work order ("Preview" on the work order page). The controller checks that the user is a
+// manager who may view it.
+Route::get('/work-orders/{workOrder}/print', WorkOrderPrintController::class)
+    ->name('work-orders.print')
     ->middleware('throttle:30,1');

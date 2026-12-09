@@ -5,6 +5,7 @@ namespace App\Filament\Resources\Equipment\Resources\WorkOrders\Pages;
 use App\Filament\Concerns\HasDetailsTab;
 use App\Filament\Concerns\HasRecordNavigation;
 use App\Filament\Resources\Equipment\Resources\WorkOrders\WorkOrderResource;
+use App\Filament\Resources\WorkOrders\Actions\PreviewWorkOrderAction;
 use App\Filament\Support\WorkOrderFields;
 use App\Mail\WorkOrderApprovalMail;
 use App\Mail\WorkOrderApprovedMail;
@@ -52,6 +53,7 @@ class ViewWorkOrder extends ViewRecord
     {
         return [
             EditAction::make(),
+            PreviewWorkOrderAction::make(),
             Action::make('exportPdf')
                 ->label('Export PDF')
                 ->icon('heroicon-o-document-arrow-down')
