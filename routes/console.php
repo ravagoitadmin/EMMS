@@ -57,6 +57,14 @@ Schedule::command('appsheet:push-members')
     ->withoutOverlapping()
     ->onOneServer();
 
+// Lessees are sent to the AppSheet lessees tab when they change; this also picks up lessees added in AppSheet and
+// repairs failed sends. APPSHEET_LESSEES_SYNC_MINUTES sets how often (1 to 60, default 60). Does nothing until
+// APPSHEET_PUSH_ENABLED=true.
+Schedule::command('lessees:sync')
+    ->cron('*/'.config('services.appsheet.lessees_sync_minutes').' * * * *')
+    ->withoutOverlapping()
+    ->onOneServer();
+
 // Closed AIMS inspections are copied once a day, at the time set on its sync manager page (default 01:15).
 Schedule::command(SyncInspections::class, ['--only' => InspectionSyncRunner::AIMS])
     ->dailyAt(InspectionSyncSettings::time(InspectionSyncRunner::AIMS))

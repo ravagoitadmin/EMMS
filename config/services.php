@@ -43,6 +43,8 @@ return [
         'access_key' => env('APPSHEET_ACCESS_KEY'),
         'base_url' => env('APPSHEET_API_URL', 'https://api.appsheet.com/api/v2'),
         'timeout' => max(5, (int) env('APPSHEET_TIMEOUT_SECONDS', 30)),
+        // How often (minutes, 1 to 60) lessees:sync compares the EMS lessees with the AppSheet lessees tab.
+        'lessees_sync_minutes' => min(60, max(1, (int) env('APPSHEET_LESSEES_SYNC_MINUTES', 60))),
         // Whether EMS adds the checklist item rows and the "Created" log row of a new inspection. Turn off only if an
         // AppSheet bot already adds them when an inspection row is added, or they would be doubled.
         'ems_adds_items' => (bool) env('APPSHEET_EMS_ADDS_ITEMS', true),
