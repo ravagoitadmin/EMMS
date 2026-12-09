@@ -3,8 +3,10 @@
 namespace App\Filament\Resources\AssetMovements\Actions;
 
 use App\Models\AssetMovement;
+use App\Models\Location;
 use Carbon\Carbon;
 use Closure;
+use CodeWithDennis\FilamentSelectTree\SelectTree;
 use DomainException;
 use Filament\Actions\Action;
 use Filament\Actions\BulkAction;
@@ -13,6 +15,7 @@ use Filament\Forms\Components\Textarea;
 use Filament\Notifications\Notification;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Contracts\HasTable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Auth;
 
 /**
@@ -91,10 +94,20 @@ class VerificationActions
                     ->required()
                     ->minDate(fn (AssetMovement $record): Carbon => $record->time_out->copy()->startOfMinute())
                     ->maxDate(now()),
+                SelectTree::make('yard_in_id')
+                    ->label('Yard it came back to')
+                    ->helperText('Any yard or location, including one without a scanner. A deployed equipment unit becomes Available there.')
+                    ->query(fn (): Builder => Location::query(), 'name', 'parent_id')
+                    ->default(fn (AssetMovement $record): ?int => $record->yard_out_id)
+                    ->withCount()
+                    ->searchable()
+                    ->enableBranchNode()
+                    ->rule('exists:locations,id')
+                    ->required(),
                 self::remarks('Reason / remarks'),
             ])
             ->action(fn (AssetMovement $record, array $data) => self::perform(
-                fn () => $record->recordManualIn(Carbon::parse($data['time_in']), (int) Auth::id(), $data['remarks']),
+                fn () => $record->recordManualIn(Carbon::parse($data['time_in']), (int) Auth::id(), $data['remarks'], (int) $data['yard_in_id']),
                 'Time in recorded and trip acknowledged',
             ));
     }

@@ -391,6 +391,22 @@ class Equipment extends Model
         return $this->belongsTo(Status::class, 'lifecycle_status_id', 'status_id');
     }
 
+    /**
+     * Who the unit is deployed to: the lessee of its latest deployment, while it is Deployed.
+     */
+    public function currentLesseeName(): ?string
+    {
+        if ($this->lifecycle_status_id !== LifecycleStatus::Deployed->value) {
+            return null;
+        }
+
+        return $this->lifecycleLogs()
+            ->where('action_id', LifecycleStatus::Deployed->actionId())
+            ->whereNotNull('lessee_name')
+            ->latest('logged_at')
+            ->value('lessee_name');
+    }
+
     public function lifecycleLogs(): HasMany
     {
         return $this->hasMany(LifecycleLog::class, 'asset_id', 'eqm_id');

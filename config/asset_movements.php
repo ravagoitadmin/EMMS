@@ -7,17 +7,15 @@ return [
     | Yards where a returning unit becomes Available by itself
     |--------------------------------------------------------------------------
     |
-    | When a deployed unit times in at one of these locations (a scan or a hand-typed time in), it is marked
-    | Available at that yard. The defaults are the two Valenzuela locations the scanners report. Any other yard
-    | stays a manual change.
-    |
-    | Comma-separated location ids in AVAILABLE_YARD_IDS.
+    | When a deployed equipment unit times in (a scan at the Valenzuela gate, or a time in typed by hand for any yard),
+    | it is marked Available at the yard it came back to. Leave AVAILABLE_YARD_IDS empty for every yard (default), or
+    | list location ids, comma-separated, to limit it to those yards.
     |
     */
 
     'available_yard_ids' => array_values(array_filter(array_map(
         'intval',
-        explode(',', (string) env('AVAILABLE_YARD_IDS', '1,12')),
+        explode(',', (string) env('AVAILABLE_YARD_IDS', '')),
     ))),
 
 ];

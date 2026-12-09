@@ -406,9 +406,9 @@ class AssetMovement extends Model
     /**
      * Fills in a missing time in. Like a manual out, it also acknowledges the trip.
      */
-    public function recordManualIn(CarbonInterface $timeIn, int $userId, string $remarks): void
+    public function recordManualIn(CarbonInterface $timeIn, int $userId, string $remarks, ?int $yardInId = null): void
     {
-        $this->transition(function (self $movement) use ($timeIn, $userId, $remarks): void {
+        $this->transition(function (self $movement) use ($timeIn, $userId, $remarks, $yardInId): void {
             if (! $movement->canRecordManualIn()) {
                 throw new DomainException('A manual in is only possible when the time in is missing.');
             }
@@ -421,7 +421,7 @@ class AssetMovement extends Model
                 throw new DomainException('The time in cannot be earlier than the time out.');
             }
 
-            $movement->update([
+            $movement->update(array_filter(['yard_in_id' => $yardInId], fn ($yard): bool => $yard !== null) + [
                 'time_in' => $timeIn,
                 'manual_in_by' => $userId,
                 'manual_in_at' => now(),

@@ -254,6 +254,20 @@ class ArrivalReportTest extends AssetMovementTestCase
         $this->assertNotSame($older->id, $defaults['asset_movement_id']);
     }
 
+    public function test_the_lessee_comes_from_the_latest_deployment_before_the_arrival(): void
+    {
+        $unit = $this->unit();
+        $old = Lessee::query()->create(['company_name' => 'Old Co']);
+        $current = Lessee::query()->create(['company_name' => 'Current Co']);
+        $later = Lessee::query()->create(['company_name' => 'Deployed After']);
+        foreach ([[$old, 10], [$current, 4], [$later, -1]] as [$lessee, $daysAgo]) {
+            LifecycleLog::query()->create(['asset_id' => $unit->eqm_id, 'action_id' => 'dep', 'status_id' => 'dep', 'lessee_id' => $lessee->id, 'logged_at' => now()->subDays($daysAgo)->subHours($daysAgo < 0 ? 0 : 5)]);
+        }
+        $this->trip($unit);
+
+        $this->assertSame($current->id, $this->service->defaultsFor($unit)['lessee_id']);
+    }
+
     public function test_the_lessee_name_is_kept_on_the_report(): void
     {
         $lessee = Lessee::query()->create(['company_name' => 'Acme Builders']);

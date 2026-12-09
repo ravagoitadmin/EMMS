@@ -10,7 +10,8 @@ use App\Models\LifecycleLog;
 use Illuminate\Support\Facades\DB;
 
 /**
- * A deployed unit that times in at Valenzuela is back in the yard: it becomes Available, at that yard, with the
+ * A deployed equipment unit (not a service vehicle or accessory) that times in is back in a yard (the scanner is at
+ * Valenzuela; a time in typed by hand can be any yard): it becomes Available, at that yard, with the
  * change logged as made by "System".
  *
  * It only touches a Deployed unit, and only when the time in is later than its latest deployment, so an old or
@@ -26,14 +27,16 @@ class MarkAvailableOnReturn
      */
     public function handle(AssetMovement $movement): bool
     {
-        if ($movement->time_in === null || $movement->disregarded_at !== null || ! in_array($movement->yard_in_id, config('asset_movements.available_yard_ids', []), true)) {
+        $onlyYards = config('asset_movements.available_yard_ids', []);
+
+        if ($movement->time_in === null || $movement->yard_in_id === null || $movement->disregarded_at !== null || ($onlyYards !== [] && ! in_array($movement->yard_in_id, $onlyYards, true))) {
             return false;
         }
 
         return DB::transaction(function () use ($movement): bool {
             $asset = Equipment::query()->lockForUpdate()->find($movement->asset_id);
 
-            if ($asset === null || $asset->lifecycle_status_id !== LifecycleStatus::Deployed->value) {
+            if ($asset === null || ! $asset->isEquipmentAsset() || $asset->lifecycle_status_id !== LifecycleStatus::Deployed->value) {
                 return false;
             }
 

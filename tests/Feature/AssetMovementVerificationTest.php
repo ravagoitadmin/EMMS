@@ -258,7 +258,7 @@ class AssetMovementVerificationTest extends AssetMovementTestCase
         $trip = $this->trip('missing_in');
 
         $this->list($this->admin)
-            ->callAction(TestAction::make('manualIn')->table($trip), ['time_in' => '2026-10-20 18:10', 'remarks' => 'Reader was offline'])
+            ->callAction(TestAction::make('manualIn')->table($trip), ['time_in' => '2026-10-20 18:10', 'yard_in_id' => $this->yard->id, 'remarks' => 'Reader was offline'])
             ->assertHasNoFormErrors();
 
         $trip->refresh();
@@ -280,7 +280,7 @@ class AssetMovementVerificationTest extends AssetMovementTestCase
         $this->list($this->admin)
             ->assertCanSeeTableRecords([$missingOut, $missingIn])
             ->callAction(TestAction::make('manualOut')->table($missingOut), ['time_out' => '2026-10-20 07:45', 'remarks' => 'a'])
-            ->callAction(TestAction::make('manualIn')->table($missingIn), ['time_in' => '2026-10-20 18:10', 'remarks' => 'b'])
+            ->callAction(TestAction::make('manualIn')->table($missingIn), ['time_in' => '2026-10-20 18:10', 'yard_in_id' => $this->yard->id, 'remarks' => 'b'])
             ->assertCanNotSeeTableRecords([$missingOut, $missingIn]);
 
         $this->assertSame(0, AssetMovement::pendingAcknowledgement()->count());
@@ -302,11 +302,11 @@ class AssetMovementVerificationTest extends AssetMovementTestCase
         $trip = $this->trip('missing_in');
 
         $this->list($this->admin)
-            ->callAction(TestAction::make('manualIn')->table($trip), ['time_in' => '2026-10-20 07:00', 'remarks' => 'x'])
+            ->callAction(TestAction::make('manualIn')->table($trip), ['time_in' => '2026-10-20 07:00', 'yard_in_id' => $this->yard->id, 'remarks' => 'x'])
             ->assertHasFormErrors(['time_in']);
 
         $this->list($this->admin)
-            ->callAction(TestAction::make('manualIn')->table($trip), ['time_in' => '2026-11-02 07:00', 'remarks' => 'x'])
+            ->callAction(TestAction::make('manualIn')->table($trip), ['time_in' => '2026-11-02 07:00', 'yard_in_id' => $this->yard->id, 'remarks' => 'x'])
             ->assertHasFormErrors(['time_in']);
 
         $this->assertNull($trip->fresh()->time_in);

@@ -242,4 +242,24 @@ class LesseeDeploymentTest extends TestCase
 
         $this->assertTrue(LesseeResource::canViewAny());
     }
+
+    public function test_the_unit_shows_the_lessee_of_its_latest_deployment_only_while_deployed(): void
+    {
+        $unit = Equipment::factory()->equipment()->create(['lifecycle_status_id' => 'idle']);
+        $site = Location::create(['name' => 'Subic Site']);
+        $first = Lessee::factory()->create(['company_name' => 'First Co']);
+        $second = Lessee::factory()->create(['company_name' => 'Second Co']);
+
+        $this->assertNull($unit->currentLesseeName());
+
+        $this->deploy($unit, ['location_id' => $site->id, 'lessee_id' => $first->id]);
+        LifecycleLog::query()->where('asset_id', $unit->eqm_id)->update(['logged_at' => now()->subDays(5)]);
+        $unit->update(['lifecycle_status_id' => 'idle']);
+        $this->deploy($unit->refresh(), ['location_id' => $site->id, 'lessee_id' => $second->id]);
+
+        $this->assertSame('Second Co', $unit->refresh()->currentLesseeName());
+
+        $unit->update(['lifecycle_status_id' => 'idle']);
+        $this->assertNull($unit->currentLesseeName());
+    }
 }

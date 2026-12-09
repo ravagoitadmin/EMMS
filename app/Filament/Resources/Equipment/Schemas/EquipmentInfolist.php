@@ -110,6 +110,11 @@ class EquipmentInfolist
                                     ? "Inherited from {$record->parent?->eqm_name}"
                                     : null)
                                 ->placeholder('—'),
+                            TextEntry::make('lessee')
+                                ->label('Lessee')
+                                ->state(fn (Equipment $record): ?string => $record->currentLesseeName())
+                                ->visible(fn (Equipment $record): bool => $record->isMovementTracked())
+                                ->placeholder('—'),
                             TextEntry::make('parent.eqm_name')
                                 ->label('Allocated to')
                                 ->visible(fn (Equipment $record): bool => $record->isAccessory())

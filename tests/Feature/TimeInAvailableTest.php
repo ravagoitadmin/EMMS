@@ -133,7 +133,7 @@ class TimeInAvailableTest extends AssetMovementTestCase
         $this->assertSame('idle', $unit->refresh()->lifecycle_status_id);
     }
 
-    public function test_a_time_in_at_another_yard_changes_nothing(): void
+    public function test_a_time_in_at_another_yard_changes_nothing_when_limited_to_the_listed_yards(): void
     {
         $unit = $this->unit('dep');
         $this->deployedAt($unit, '2026-12-01 08:00:00');
@@ -142,6 +142,34 @@ class TimeInAvailableTest extends AssetMovementTestCase
 
         $this->assertSame('dep', $unit->refresh()->lifecycle_status_id);
         $this->assertSame(0, LifecycleLog::query()->where('action_id', 'sidle')->count());
+    }
+
+    public function test_a_hand_typed_time_in_at_any_yard_makes_the_unit_available_there_by_default(): void
+    {
+        config(['asset_movements.available_yard_ids' => []]);
+        $unit = $this->unit('dep');
+        $this->deployedAt($unit, '2026-12-01 08:00:00');
+
+        $this->timeInTrip($unit, '2026-12-05 17:00:00', $this->otherYard->id);
+
+        $unit->refresh();
+        $this->assertSame('idle', $unit->lifecycle_status_id);
+        $this->assertSame($this->otherYard->id, $unit->location_id);
+        $this->assertSame('Navotas', LifecycleLog::query()->where('action_id', 'sidle')->sole()->deploy_to_loc_name);
+    }
+
+    public function test_a_manual_in_form_saves_the_chosen_yard_and_the_unit_goes_there(): void
+    {
+        config(['asset_movements.available_yard_ids' => []]);
+        $unit = $this->unit('dep');
+        $trip = AssetMovement::query()->create(['asset_id' => $unit->eqm_id, 'time_out' => '2026-12-02 08:00:00', 'yard_out_id' => $this->yard->id]);
+
+        Carbon::setTestNow('2026-12-06 09:00:00');
+        $trip->recordManualIn(Carbon::parse('2026-12-05 17:00:00'), $this->makeUser()->user_id, 'Returned to Navotas', $this->otherYard->id);
+
+        $this->assertSame($this->otherYard->id, $trip->fresh()->yard_in_id);
+        $this->assertSame($this->otherYard->id, $unit->refresh()->location_id);
+        $this->assertSame('idle', $unit->lifecycle_status_id);
     }
 
     public function test_units_that_are_not_deployed_stay_as_they_are(): void
@@ -155,6 +183,17 @@ class TimeInAvailableTest extends AssetMovementTestCase
             $this->assertSame($this->otherYard->id, $unit->location_id);
         }
 
+        $this->assertSame(0, LifecycleLog::query()->count());
+    }
+
+    public function test_service_vehicles_are_not_changed(): void
+    {
+        $vehicle = Equipment::factory()->serviceVehicle()->create(['lifecycle_status_id' => 'dep', 'location_id' => $this->otherYard->id]);
+
+        $this->timeInTrip($vehicle, '2026-12-05 17:00:00');
+
+        $this->assertSame('dep', $vehicle->refresh()->lifecycle_status_id);
+        $this->assertSame($this->otherYard->id, $vehicle->location_id);
         $this->assertSame(0, LifecycleLog::query()->count());
     }
 
