@@ -68,17 +68,10 @@ class ViewWorkOrder extends ViewRecord
     {
         return [
             EditAction::make(),
-            PreviewWorkOrderAction::make(),
-            Action::make('exportPdf')
-                ->label('Export PDF')
-                ->icon('heroicon-o-document-arrow-down')
-                ->color('gray')
-                ->visible(fn () => auth()->user()->hasRole('manager'))
-                ->action(fn (WorkOrder $record) => app(WorkOrderPrintForm::class)->download($record)),
             ActionGroup::make([
                 Action::make('addUpdate')
                     ->label('Add Update')
-                    ->visible(fn () => Auth::user()->can('addUpdate', $this->record))
+                    ->visible(fn() => Auth::user()->can('addUpdate', $this->record))
                     ->icon('heroicon-o-chat-bubble-left-ellipsis')
                     ->color('info')
                     ->modalHeading('Add Work Order Update')
@@ -102,7 +95,7 @@ class ViewWorkOrder extends ViewRecord
 
                         Notification::make()
                             ->title('Update added successfully.')
-                            ->body($recipients->isEmpty() ? null : 'Emailed to '.WorkOrderThread::names($recipients).'.')
+                            ->body($recipients->isEmpty() ? null : 'Emailed to ' . WorkOrderThread::names($recipients) . '.')
                             ->success()
                             ->send();
 
@@ -110,7 +103,7 @@ class ViewWorkOrder extends ViewRecord
                     }),
                 Action::make('reject')
                     ->label('Reject Completion Request')
-                    ->visible(fn () => Auth::user()->can('rejectCompletion', $this->record))
+                    ->visible(fn() => Auth::user()->can('rejectCompletion', $this->record))
                     ->icon('heroicon-o-x-circle')
                     ->color('danger')
                     ->modalHeading('Reject Completion Request')
@@ -234,7 +227,7 @@ class ViewWorkOrder extends ViewRecord
                     }),
                 Action::make('approve')
                     ->label('Approve Completion Request')
-                    ->visible(fn () => Auth::user()->can('approveCompletion', $this->record))
+                    ->visible(fn() => Auth::user()->can('approveCompletion', $this->record))
                     ->icon('heroicon-o-check-badge')
                     ->color('success')
                     ->modalHeading('Approve Completion Request')
@@ -355,7 +348,7 @@ class ViewWorkOrder extends ViewRecord
                     }),
                 Action::make('cancel')
                     ->label('Cancel Work Order')
-                    ->visible(fn () => Auth::user()->can('cancelWorkOrder', $this->record))
+                    ->visible(fn() => Auth::user()->can('cancelWorkOrder', $this->record))
                     ->icon('heroicon-o-no-symbol')
                     ->color('danger')
                     ->modalHeading('Cancel Work Order')
@@ -484,7 +477,7 @@ class ViewWorkOrder extends ViewRecord
                     }),
                 Action::make('completeWorkOrder')
                     ->label('Complete Work Order')
-                    ->visible(fn () => Auth::user()->can('completeWorkOrder', $this->record))
+                    ->visible(fn() => Auth::user()->can('completeWorkOrder', $this->record))
                     ->icon('heroicon-o-check-circle')
                     ->color('success')
                     ->modalHeading('Complete Work Order')
@@ -600,7 +593,7 @@ class ViewWorkOrder extends ViewRecord
                     }),
                 Action::make('assignWorkOrder')
                     ->label('Assign Work Order')
-                    ->authorize(fn () => Auth::user()->can('assignWorkOrder', $this->record))
+                    ->authorize(fn() => Auth::user()->can('assignWorkOrder', $this->record))
                     ->icon('heroicon-o-user-plus')
                     ->color('success')
                     ->modalHeading('Assign Work Order')
@@ -613,16 +606,16 @@ class ViewWorkOrder extends ViewRecord
                             ->relationship(
                                 name: 'workers',
                                 titleAttribute: 'user_fname',
-                                modifyQueryUsing: fn (Builder $query, Get $get) => $query
+                                modifyQueryUsing: fn(Builder $query, Get $get) => $query
                                     ->where('is_active', true)
                                     ->where('user_dep_id', static::resolveDepartmentId($get))
                             )
-                            ->options(fn (Get $get) => static::activeTechnicians(static::resolveDepartmentId($get))
-                                ->mapWithKeys(fn ($user) => [
+                            ->options(fn(Get $get) => static::activeTechnicians(static::resolveDepartmentId($get))
+                                ->mapWithKeys(fn($user) => [
                                     $user->user_id => "{$user->user_fname} {$user->user_lname}",
                                 ]))
                             ->rules([
-                                fn (Get $get): Closure => function (string $attribute, $value, Closure $fail) use ($get): void {
+                                fn(Get $get): Closure => function (string $attribute, $value, Closure $fail) use ($get): void {
                                     $depId = static::resolveDepartmentId($get);
                                     $validIds = static::activeTechnicians($depId)->pluck('user_id')->all();
                                     $invalid = array_diff((array) $value, $validIds);
@@ -696,7 +689,7 @@ class ViewWorkOrder extends ViewRecord
                             $manager = auth()->user();
 
                             // Notify managers
-                            $managerEmails = AppUser::whereHas('roles', fn ($q) => $q->where('name', 'manager'))
+                            $managerEmails = AppUser::whereHas('roles', fn($q) => $q->where('name', 'manager'))
                                 ->where('user_dep_id', $record->wo_dep_id)
                                 ->where('is_active', true)
                                 ->whereNotNull('user_email')
@@ -735,7 +728,7 @@ class ViewWorkOrder extends ViewRecord
                             }
 
                             Notification::make()
-                                ->title('Work order '.strtolower($assignAction->a_past_tense).' successfully.')
+                                ->title('Work order ' . strtolower($assignAction->a_past_tense) . ' successfully.')
                                 ->success()
                                 ->send();
 
@@ -743,7 +736,7 @@ class ViewWorkOrder extends ViewRecord
                             $this->redirect(WorkOrderResource::getUrl('view', ['record' => $record]), navigate: true);
                         } catch (\Throwable $e) {
                             Notification::make()
-                                ->title('Failed to '.strtolower($assignAction->a_past_tense).' work order.')
+                                ->title('Failed to ' . strtolower($assignAction->a_past_tense) . ' work order.')
                                 ->body(UserFacingError::from($e))
                                 ->danger()
                                 ->send();
@@ -751,7 +744,7 @@ class ViewWorkOrder extends ViewRecord
                     }),
                 Action::make('rejectWorkOrder')
                     ->label('Reject Work Order')
-                    ->visible(fn () => Auth::user()->can('rejectWorkOrder', $this->record))
+                    ->visible(fn() => Auth::user()->can('rejectWorkOrder', $this->record))
                     ->icon('heroicon-o-x-circle')
                     ->color('danger')
                     ->modalHeading('Reject Work Order')
@@ -836,7 +829,13 @@ class ViewWorkOrder extends ViewRecord
                                 ->send();
                         }
                     }),
-
+                PreviewWorkOrderAction::make(),
+                Action::make('exportPdf')
+                    ->label('Export PDF')
+                    ->icon('heroicon-o-document-arrow-down')
+                    ->color('gray')
+                    ->visible(fn() => auth()->user()->hasRole('manager'))
+                    ->action(fn(WorkOrder $record) => app(WorkOrderPrintForm::class)->download($record)),
             ])
                 ->label('Actions')
                 ->icon('heroicon-o-ellipsis-vertical')
@@ -858,7 +857,7 @@ class ViewWorkOrder extends ViewRecord
             return AppUser::whereRaw('1 = 0')->get();
         }
 
-        return AppUser::whereHas('roles', fn ($q) => $q->where('name', 'technician'))
+        return AppUser::whereHas('roles', fn($q) => $q->where('name', 'technician'))
             ->where('user_dep_id', $depId)
             ->where('is_active', 1)
             ->get();
