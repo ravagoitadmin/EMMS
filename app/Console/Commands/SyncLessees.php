@@ -30,7 +30,7 @@ class SyncLessees extends Command
             return self::FAILURE;
         }
 
-        $this->info("Added to EMS: {$result['pulled']}. Added to AppSheet: {$result['pushed']}. Renamed in AppSheet: {$result['renamed']}.");
+        $this->info("Added to EMS: {$result['pulled']}. Added to AppSheet: {$result['pushed']}. Renamed in AppSheet: {$result['renamed']}. Duplicate names in AppSheet skipped: {$result['skipped']}.");
 
         return self::SUCCESS;
     }

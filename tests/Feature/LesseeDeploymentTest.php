@@ -12,10 +12,13 @@ use App\Models\Equipment;
 use App\Models\Lessee;
 use App\Models\LifecycleLog;
 use App\Models\Location;
+use Filament\Actions\Testing\TestAction;
 use Filament\Facades\Filament;
+use Filament\Schemas\Schema;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Schema as DatabaseSchema;
+use Illuminate\Support\Facades\Validator;
 use Livewire\Livewire;
 use ReflectionMethod;
 use Spatie\Permission\Models\Permission;
@@ -37,7 +40,7 @@ class LesseeDeploymentTest extends TestCase
 
         (require base_path('database/migrations/2026_04_24_054941_create_permission_tables.php'))->up();
 
-        Schema::create('app_users', function (Blueprint $table): void {
+        DatabaseSchema::create('app_users', function (Blueprint $table): void {
             $table->id('user_id');
             $table->string('user_fname')->nullable();
             $table->string('user_lname')->nullable();
@@ -46,19 +49,19 @@ class LesseeDeploymentTest extends TestCase
             $table->boolean('is_active')->default(true);
         });
 
-        Schema::create('asset_types', function (Blueprint $table): void {
+        DatabaseSchema::create('asset_types', function (Blueprint $table): void {
             $table->id();
             $table->string('code', 10)->unique();
             $table->string('name')->unique();
         });
 
-        Schema::create('locations', function (Blueprint $table): void {
+        DatabaseSchema::create('locations', function (Blueprint $table): void {
             $table->id();
             $table->string('name');
             $table->unsignedBigInteger('parent_id')->nullable();
         });
 
-        Schema::create('equipment_units', function (Blueprint $table): void {
+        DatabaseSchema::create('equipment_units', function (Blueprint $table): void {
             $table->id('eqm_id');
             $table->foreignId('asset_type_id')->nullable()->constrained('asset_types');
             $table->unsignedBigInteger('parent_id')->nullable();
@@ -69,7 +72,7 @@ class LesseeDeploymentTest extends TestCase
             $table->string('eqm_prc_code')->nullable()->unique();
         });
 
-        Schema::create('lifecycle_logs', function (Blueprint $table): void {
+        DatabaseSchema::create('lifecycle_logs', function (Blueprint $table): void {
             $table->id();
             $table->unsignedBigInteger('asset_id');
             $table->string('action_id');
@@ -84,12 +87,12 @@ class LesseeDeploymentTest extends TestCase
             $table->timestamp('logged_at');
         });
 
-        Schema::table('lifecycle_logs', function (Blueprint $table): void {
+        DatabaseSchema::table('lifecycle_logs', function (Blueprint $table): void {
             $table->unsignedBigInteger('lessee_id')->nullable();
             $table->string('lessee_name')->nullable();
         });
 
-        Schema::create('asset_edit_logs', function (Blueprint $table): void {
+        DatabaseSchema::create('asset_edit_logs', function (Blueprint $table): void {
             $table->id();
             $table->unsignedBigInteger('asset_id');
             $table->json('changes');
@@ -97,7 +100,7 @@ class LesseeDeploymentTest extends TestCase
             $table->timestamp('logged_at');
         });
 
-        Schema::create('lessees', function (Blueprint $table): void {
+        DatabaseSchema::create('lessees', function (Blueprint $table): void {
             $table->id();
             $table->string('appsheet_id')->nullable();
             $table->string('company_name')->unique();
@@ -109,14 +112,14 @@ class LesseeDeploymentTest extends TestCase
             $table->timestamps();
         });
 
-        Schema::create('actions', function (Blueprint $table): void {
+        DatabaseSchema::create('actions', function (Blueprint $table): void {
             $table->string('a_id')->primary();
             $table->string('a_present_tense')->nullable();
             $table->string('a_past_tense')->nullable();
             $table->string('a_icon')->nullable();
         });
 
-        Schema::create('statuses', function (Blueprint $table): void {
+        DatabaseSchema::create('statuses', function (Blueprint $table): void {
             $table->string('status_id')->primary();
             $table->string('status_title')->nullable();
             $table->string('status_color')->nullable();
@@ -231,7 +234,7 @@ class LesseeDeploymentTest extends TestCase
 
         Livewire::test(ManageLessees::class)
             ->callAction('create', ['company_name' => 'Acme'])
-            ->assertHasActionErrors(['company_name' => 'unique']);
+            ->assertHasActionErrors(['company_name']);
     }
 
     public function test_a_user_without_the_permission_cannot_open_the_lessee_list(): void
@@ -261,5 +264,71 @@ class LesseeDeploymentTest extends TestCase
 
         $unit->update(['lifecycle_status_id' => 'idle']);
         $this->assertNull($unit->currentLesseeName());
+    }
+
+    public function test_the_lessee_fields_check_the_lessees_table_even_inside_the_deploy_form_of_a_unit(): void
+    {
+        Lessee::factory()->create(['company_name' => 'Taken Corp']);
+        $unit = Equipment::factory()->equipment()->create();
+        Filament::setCurrentPanel('admin');
+        $this->grant('ViewAny', 'Create');
+
+        $schema = Schema::make(Livewire::test(ManageLessees::class)->instance())
+            ->components(LesseeResource::fields())
+            ->model($unit)
+            ->statePath('data');
+        $rules = $schema->getValidationRules();
+
+        $this->assertTrue(Validator::make(['data' => ['company_name' => ' taken  CORP ']], $rules)->fails());
+        $this->assertTrue(Validator::make(['data' => ['company_name' => 'New Corp']], $rules)->passes());
+    }
+
+    public function test_the_same_company_with_other_capitals_or_spaces_is_refused(): void
+    {
+        $this->grant('ViewAny', 'View', 'Create', 'Update');
+        Lessee::factory()->create(['company_name' => 'Acme Corp']);
+        Filament::setCurrentPanel('admin');
+
+        foreach (['Acme Corp', 'ACME CORP', '  acme   corp '] as $name) {
+            Livewire::test(ManageLessees::class)
+                ->callAction('create', ['company_name' => $name])
+                ->assertHasActionErrors(['company_name']);
+        }
+
+        $this->assertSame(1, Lessee::query()->count());
+    }
+
+    public function test_renaming_a_lessee_to_another_lessees_name_is_refused(): void
+    {
+        $this->grant('ViewAny', 'View', 'Create', 'Update');
+        Lessee::factory()->create(['company_name' => 'Acme Corp']);
+        $other = Lessee::factory()->create(['company_name' => 'Other Corp']);
+        Filament::setCurrentPanel('admin');
+
+        Livewire::test(ManageLessees::class)
+            ->callAction(TestAction::make('edit')->table($other), ['company_name' => 'acme corp'])
+            ->assertHasActionErrors(['company_name']);
+
+        $this->assertSame('Other Corp', $other->fresh()->company_name);
+    }
+
+    public function test_company_names_are_saved_tidy(): void
+    {
+        $lessee = Lessee::factory()->create(['company_name' => '  Acme    Builders  ']);
+
+        $this->assertSame('Acme Builders', $lessee->fresh()->company_name);
+    }
+
+    public function test_editing_a_lessee_ignores_its_own_name(): void
+    {
+        $this->grant('ViewAny', 'View', 'Create', 'Update');
+        $lessee = Lessee::factory()->create(['company_name' => 'Acme']);
+        Filament::setCurrentPanel('admin');
+
+        Livewire::test(ManageLessees::class)
+            ->callAction(TestAction::make('edit')->table($lessee), ['company_name' => 'Acme', 'contact_person' => 'New Person'])
+            ->assertHasNoActionErrors();
+
+        $this->assertSame('New Person', $lessee->fresh()->contact_person);
     }
 }

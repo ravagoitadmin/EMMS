@@ -32,11 +32,11 @@ class AppSheetLesseePusher
      * Brings EMS and the tab together: lessees only in AppSheet are created in EMS, lessees only in EMS are added to
      * AppSheet, and a lessee with the same id but another name takes the name from EMS.
      *
-     * @return array{pulled: int, pushed: int, renamed: int}
+     * @return array{pulled: int, pushed: int, renamed: int, skipped: int}
      */
     public function syncAll(): array
     {
-        $result = ['pulled' => 0, 'pushed' => 0, 'renamed' => 0];
+        $result = ['pulled' => 0, 'pushed' => 0, 'renamed' => 0, 'skipped' => 0];
 
         $sheet = collect($this->client->find(self::TABLE))
             ->filter(fn (array $row): bool => filled($row['l_id'] ?? null) && filled($row['l_name'] ?? null))
@@ -47,7 +47,15 @@ class AppSheetLesseePusher
                 continue;
             }
 
-            $byName = Lessee::query()->whereNull('appsheet_id')->where('company_name', $row['l_name'])->first();
+            // The same company (capitals and spaces aside) is never added twice: an EMS lessee without an AppSheet
+            // id is linked to the row; one already linked to another row is left alone (a duplicate in the sheet).
+            $byName = Lessee::query()->whereRaw('LOWER(company_name) = ?', [mb_strtolower((string) Lessee::normalizeName($row['l_name']))])->first();
+
+            if ($byName !== null && $byName->appsheet_id !== null) {
+                $result['skipped']++;
+
+                continue;
+            }
 
             $byName
                 ? $byName->forceFill(['appsheet_id' => $id])->saveQuietly()

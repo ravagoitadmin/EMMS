@@ -179,10 +179,26 @@ class LesseeAppSheetSyncTest extends TestCase
 
         $result = app(AppSheetLesseePusher::class)->syncAll();
 
-        $this->assertSame(['pulled' => 2, 'pushed' => 1, 'renamed' => 1], $result);
+        $this->assertSame(['pulled' => 2, 'pushed' => 1, 'renamed' => 1, 'skipped' => 0], $result);
         $this->assertSame('Only in sheet', Lessee::query()->where('appsheet_id', 'aaaa1111')->value('company_name'));
         $this->assertSame($namedLikeSheet->id, Lessee::query()->where('appsheet_id', 'bbbb2222')->value('id'));
         $this->assertSame([['l_id' => $onlyHere->appsheet_id, 'l_name' => 'Only in EMS']], $this->sent('Add'));
         $this->assertSame([['l_id' => $renamed->appsheet_id, 'l_name' => 'New Name']], $this->sent('Edit'));
+    }
+
+    public function test_sync_all_never_adds_the_same_company_twice(): void
+    {
+        Queue::fake();
+        $acme = Lessee::query()->create(['company_name' => 'Acme Corp']);
+        $this->fakeAppSheet([
+            ['l_id' => $acme->appsheet_id, 'l_name' => 'Acme Corp'],
+            ['l_id' => 'cccc3333', 'l_name' => 'ACME  corp'],
+        ]);
+
+        $result = app(AppSheetLesseePusher::class)->syncAll();
+
+        $this->assertSame(0, $result['pulled']);
+        $this->assertSame(1, $result['skipped']);
+        $this->assertSame(1, Lessee::query()->count());
     }
 }

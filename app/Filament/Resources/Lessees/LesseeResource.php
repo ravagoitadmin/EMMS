@@ -5,6 +5,7 @@ namespace App\Filament\Resources\Lessees;
 use App\Filament\Resources\Lessees\Pages\ManageLessees;
 use App\Models\Lessee;
 use BackedEnum;
+use Closure;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
 use Filament\Forms\Components\Textarea;
@@ -18,6 +19,7 @@ use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\TernaryFilter;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Model;
 use UnitEnum;
 
 class LesseeResource extends Resource
@@ -55,7 +57,13 @@ class LesseeResource extends Resource
                 ->label('Company name')
                 ->required()
                 ->maxLength(255)
-                ->unique(ignoreRecord: true),
+                // Checked against the lessees table, ignoring capitals and extra spaces. In the Deploy form the
+                // record is the equipment, not a lessee, so only a lessee being edited is left out.
+                ->rule(fn (?Model $record): Closure => function (string $attribute, mixed $value, Closure $fail) use ($record): void {
+                    if (Lessee::nameIsTaken(is_string($value) ? $value : null, $record instanceof Lessee ? $record->getKey() : null)) {
+                        $fail('A lessee with this company name already exists.');
+                    }
+                }),
             TextInput::make('contact_person')
                 ->maxLength(255),
             TextInput::make('contact_number')
