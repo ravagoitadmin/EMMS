@@ -30,9 +30,10 @@ class RfidRawLogsTable
                     ->sortable()
                     ->copyable(),
                 TextColumn::make('status')
+                    ->label('Direction')
                     ->badge()
                     ->sortable()
-                    ->color(fn(string $state): string => $state === 'IN' ? 'success' : 'warning'),
+                    ->color(fn (string $state): string => $state === 'IN' ? 'success' : 'warning'),
                 TextColumn::make('detected_at')
                     ->label('Detected')
                     ->dateTime()
@@ -43,8 +44,8 @@ class RfidRawLogsTable
                     ->sortable(),
                 TextColumn::make('outcome')
                     ->badge()
-                    ->formatStateUsing(fn(string $state): string => RfidRawLog::outcomeLabel($state))
-                    ->color(fn(string $state): string => RfidRawLog::outcomeColor($state))
+                    ->formatStateUsing(fn (string $state): string => RfidRawLog::outcomeLabel($state))
+                    ->color(fn (string $state): string => RfidRawLog::outcomeColor($state))
                     ->sortable(),
                 TextColumn::make('ip')
                     ->label('IP address')
@@ -66,17 +67,18 @@ class RfidRawLogsTable
                     ->options(RfidRawLog::outcomeLabels()),
                 SelectFilter::make('yard_id')
                     ->label('Yard')
-                    ->options(fn(): array => Location::query()->orderBy('name')->pluck('name', 'id')->all()),
+                    ->options(fn (): array => Location::query()->orderBy('name')->pluck('name', 'id')->all()),
                 SelectFilter::make('status')
+                    ->label('Direction')
                     ->options(['IN' => 'IN', 'OUT' => 'OUT']),
                 Filter::make('received')
                     ->schema([
                         DatePicker::make('from'),
                         DatePicker::make('until'),
                     ])
-                    ->query(fn(Builder $query, array $data): Builder => $query
-                        ->when($data['from'] ?? null, fn(Builder $query, string $date): Builder => $query->where('received_at', '>=', $date . ' 00:00:00'))
-                        ->when($data['until'] ?? null, fn(Builder $query, string $date): Builder => $query->where('received_at', '<=', $date . ' 23:59:59'))),
+                    ->query(fn (Builder $query, array $data): Builder => $query
+                        ->when($data['from'] ?? null, fn (Builder $query, string $date): Builder => $query->where('received_at', '>=', $date.' 00:00:00'))
+                        ->when($data['until'] ?? null, fn (Builder $query, string $date): Builder => $query->where('received_at', '<=', $date.' 23:59:59'))),
             ])
             ->recordActions([
                 ViewAction::make(),

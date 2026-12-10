@@ -18,21 +18,22 @@ class RfidRawLogInfolist
                     ->schema([
                         TextEntry::make('tag_id')->label('Tag')->copyable(),
                         TextEntry::make('status')
+                            ->label('Direction')
                             ->badge()
-                            ->color(fn(string $state): string => $state === 'IN' ? 'success' : 'warning'),
+                            ->color(fn (string $state): string => $state === 'IN' ? 'success' : 'warning'),
                         TextEntry::make('yard.name')->label('Yard')->placeholder('-'),
                         TextEntry::make('detected_at')->label('Detected')->dateTime(),
                         TextEntry::make('received_at')->label('Received')->dateTime(),
                         TextEntry::make('outcome')
                             ->badge()
-                            ->formatStateUsing(fn(string $state): string => RfidRawLog::outcomeLabel($state))
-                            ->color(fn(string $state): string => RfidRawLog::outcomeColor($state)),
+                            ->formatStateUsing(fn (string $state): string => RfidRawLog::outcomeLabel($state))
+                            ->color(fn (string $state): string => RfidRawLog::outcomeColor($state)),
                         TextEntry::make('attempts'),
                         TextEntry::make('processed_at')->label('Processed')->dateTime()->placeholder('-'),
                         TextEntry::make('batch_uuid')->label('Batch')->copyable(),
                         TextEntry::make('ip')->label('IP address')->placeholder('-'),
-                        TextEntry::make('token_id')->label('Token ID')->placeholder('-')
-                    ])
+                        TextEntry::make('token_id')->label('Token ID')->placeholder('-'),
+                    ]),
             ]);
     }
 }

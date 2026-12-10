@@ -80,7 +80,10 @@ class LifecycleLogsRelationManager extends RelationManager
                             ->badge()
                             ->color(fn ($record) => match ($record->action_id) {
                                 'dep', 'alc' => 'primary',
-                                'sidle' => 'success',
+                                'sidle', 'vtin', 'vtout' => 'success',
+                                'tin' => 'info',
+                                'tout' => 'warning',
+                                'rtin', 'rtout' => 'danger',
                                 'smt' => 'warning',
                                 'dispose' => 'danger',
                                 default => 'gray',
@@ -133,7 +136,10 @@ class LifecycleLogsRelationManager extends RelationManager
                     ->badge()
                     ->color(fn ($record) => match ($record->action_id) {
                         'dep', 'alc' => 'primary',
-                        'sidle' => 'success',
+                        'sidle', 'vtin', 'vtout' => 'success',
+                        'tin' => 'info',
+                        'tout' => 'warning',
+                        'rtin', 'rtout' => 'danger',
                         'smt' => 'warning',
                         'dispose' => 'danger',
                         default => 'gray',

@@ -7,6 +7,8 @@ use App\Filament\Resources\ArrivalReports\Actions\CreateArrivalReportAction;
 use App\Filament\Resources\AssetMovements\Actions\PrintTripAction;
 use App\Filament\Resources\AssetMovements\Actions\VerificationActions;
 use App\Filament\Resources\AssetMovements\AssetMovementResource;
+use App\Filament\Resources\Equipment\Actions\TripInActions;
+use App\Filament\Resources\Equipment\Actions\TripOutActions;
 use Filament\Resources\Pages\ViewRecord;
 
 class ViewAssetMovement extends ViewRecord
@@ -17,7 +19,7 @@ class ViewAssetMovement extends ViewRecord
 
     protected function getHeaderActions(): array
     {
-        return [CreateArrivalReportAction::forTrip(), PrintTripAction::make(), ...VerificationActions::all()];
+        return [TripOutActions::verify(), TripOutActions::reject(), TripInActions::verify(), TripInActions::reject(), CreateArrivalReportAction::forTrip(), PrintTripAction::make(), ...VerificationActions::all()];
     }
 
     /**

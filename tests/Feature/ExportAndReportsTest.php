@@ -12,6 +12,7 @@ use App\Filament\Pages\WorkOrderReport;
 use App\Filament\Resources\Equipment\EquipmentResource;
 use App\Filament\Resources\Equipment\Pages\ListEquipment;
 use App\Filament\Resources\Equipment\Pages\ViewEquipment;
+use App\Filament\Resources\Equipment\RelationManagers\ArrivalReportsRelationManager;
 use App\Filament\Resources\Equipment\RelationManagers\WorkOrdersRelationManager;
 use App\Filament\Resources\MaintenanceTasks\MaintenanceTaskResource;
 use App\Filament\Resources\MaintenanceTasks\Pages\ListMaintenanceTasks;
@@ -323,8 +324,8 @@ class ExportAndReportsTest extends TestCase
             ->searchTable('SN-SECRET')
             ->assertCanNotSeeTableRecords([$asset]);
 
-        // Of the tabs, managers keep only Work Orders.
-        $this->assertSame([WorkOrdersRelationManager::class], EquipmentResource::getRelations());
+        // Of the tabs, managers keep only Work Orders and Arrival Reports (shown with their permission).
+        $this->assertSame([WorkOrdersRelationManager::class, ArrivalReportsRelationManager::class], EquipmentResource::getRelations());
 
         // The view page's lifecycle buttons read their labels from actions.
         Schema::create('actions', function (Blueprint $table): void {
@@ -406,7 +407,7 @@ class ExportAndReportsTest extends TestCase
 
         // Equipment and service vehicles are deployed; accessories are allocated instead.
         $this->assertSame(
-            ['all' => 'All 4', 'deployed' => 'Deployed 2', 'idle' => 'Available 0', 'under_maintenance' => 'Under Maintenance 1', 'retired' => 'Retired 1', 'disposed' => 'Disposed 0'],
+            ['all' => 'All 4', 'trip_out' => 'Trip Out 0', 'deployed' => 'Deployed 2', 'trip_in' => 'Trip In 0', 'idle' => 'Available 0', 'under_maintenance' => 'Under Maintenance 1', 'retired' => 'Retired 1', 'disposed' => 'Disposed 0'],
             $tabs('equipment'),
         );
         $this->assertSame(

@@ -74,6 +74,7 @@ class MovementsRelationManager extends RelationManager
                     ->label('Away For')
                     ->placeholder('—'),
                 TextColumn::make('status')
+                    ->label('Trip Status')
                     ->badge()
                     ->state(fn (AssetMovement $record): string => $record->status)
                     ->formatStateUsing(fn (string $state): string => AssetMovement::statusLabels()[$state])
@@ -91,6 +92,7 @@ class MovementsRelationManager extends RelationManager
             ])
             ->filters([
                 SelectFilter::make('status')
+                    ->label('Trip Status')
                     ->options(AssetMovement::statusLabels())
                     ->query(fn (Builder $query, array $data): Builder => match ($data['value'] ?? null) {
                         AssetMovement::STATUS_PENDING_ACKNOWLEDGEMENT => $query->pendingAcknowledgement(),

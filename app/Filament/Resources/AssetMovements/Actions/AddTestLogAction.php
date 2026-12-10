@@ -54,6 +54,7 @@ class AddTestLogAction
                     ->getSearchResultsUsing(fn (string $search): array => self::tagOptions($search))
                     ->getOptionLabelUsing(fn (string $value): ?string => self::tagLabel($value)),
                 Select::make('status')
+                    ->label('Direction')
                     ->options(['OUT' => 'Out', 'IN' => 'In'])
                     ->default('OUT')
                     ->required()

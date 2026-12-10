@@ -4,12 +4,12 @@ return [
 
     /*
     |--------------------------------------------------------------------------
-    | Yards where a returning unit becomes Available by itself
+    | Yards where a returning unit goes to Trip In by itself
     |--------------------------------------------------------------------------
     |
     | When a deployed equipment unit times in (a scan at the Valenzuela gate, or a time in typed by hand for any yard),
-    | it is marked Available at the yard it came back to. Leave AVAILABLE_YARD_IDS empty for every yard (default), or
-    | list location ids, comma-separated, to limit it to those yards.
+    | it is marked Trip In at the yard it came back to, until the asset team verifies it (Available) or rejects it. Leave
+    | AVAILABLE_YARD_IDS empty for every yard (default), or list location ids, comma-separated, to limit it to those yards.
     |
     */
 

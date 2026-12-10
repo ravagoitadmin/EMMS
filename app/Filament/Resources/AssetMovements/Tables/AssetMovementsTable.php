@@ -52,6 +52,7 @@ class AssetMovementsTable
                     ->label('Away For')
                     ->placeholder('—'),
                 TextColumn::make('status')
+                    ->label('Trip Status')
                     ->badge()
                     ->state(fn (AssetMovement $record): string => $record->status)
                     ->formatStateUsing(fn (string $state): string => AssetMovement::statusLabels()[$state])

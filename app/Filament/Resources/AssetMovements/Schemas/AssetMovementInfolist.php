@@ -59,6 +59,7 @@ class AssetMovementInfolist
                         ->url(fn (AssetMovement $record): ?string => self::tagUrl($record))
                         ->inlineLabel(),
                     TextEntry::make('status')
+                        ->label('Trip Status')
                         ->badge()
                         ->state(fn (AssetMovement $record): string => $record->status)
                         ->formatStateUsing(fn (string $state): string => AssetMovement::statusLabels()[$state])

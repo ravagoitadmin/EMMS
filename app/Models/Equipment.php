@@ -401,7 +401,7 @@ class Equipment extends Model
         }
 
         return $this->lifecycleLogs()
-            ->where('action_id', LifecycleStatus::Deployed->actionId())
+            ->deployments()
             ->whereNotNull('lessee_name')
             ->latest('logged_at')
             ->value('lessee_name');

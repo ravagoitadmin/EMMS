@@ -5,6 +5,8 @@ namespace App\Filament\Resources\Equipment\Pages;
 use App\Enums\LifecycleStatus;
 use App\Filament\Concerns\HasDetailsTab;
 use App\Filament\Concerns\HasRecordNavigation;
+use App\Filament\Resources\Equipment\Actions\TripInActions;
+use App\Filament\Resources\Equipment\Actions\TripOutActions;
 use App\Filament\Resources\Equipment\EquipmentResource;
 use App\Filament\Resources\Lessees\LesseeResource;
 use App\Models\Action as ModelsAction;
@@ -72,6 +74,12 @@ class ViewEquipment extends ViewRecord
             $setUnderMaintenanceActionModel = ModelsAction::where('a_id', LifecycleStatus::UnderMaintenance->actionId())->firstOrFail();
             $retireActionModel = ModelsAction::where('a_id', LifecycleStatus::Retired->actionId())->firstOrFail();
             $disposeActionModel = ModelsAction::where('a_id', LifecycleStatus::Disposed->actionId())->firstOrFail();
+
+            // A unit in Trip Out / Trip In waits for the asset team: shown as buttons so it is not missed.
+            $headerActions[] = TripOutActions::verify();
+            $headerActions[] = TripOutActions::reject();
+            $headerActions[] = TripInActions::verify();
+            $headerActions[] = TripInActions::reject();
 
             $headerActions[] = ActionGroup::make([
                 Action::make('allocate')

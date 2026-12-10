@@ -3,7 +3,8 @@
 namespace App\Models;
 
 use App\Models\Concerns\LogsChanges;
-use App\Services\Lifecycle\MarkAvailableOnReturn;
+use App\Services\Lifecycle\TripInService;
+use App\Services\Lifecycle\TripOutService;
 use Carbon\CarbonInterface;
 use Closure;
 use Database\Factories\AssetMovementFactory;
@@ -54,14 +55,15 @@ class AssetMovement extends Model
             Cache::forget(self::STATUS_COUNTS_CACHE_KEY);
         });
 
-        // A time in at Valenzuela brings a deployed unit back to Available. It must never stop the trip from saving.
+        // A time out puts an equipment unit that was in the yard in Trip Out; a time in puts a deployed (or Trip Out)
+        // unit in Trip In. Both wait for the asset team to verify them. It must never stop the trip from saving.
         static::saved(function (self $movement): void {
-            if ($movement->time_in === null || ! ($movement->wasRecentlyCreated || $movement->wasChanged(['time_in', 'yard_in_id']))) {
-                return;
-            }
-
             try {
-                app(MarkAvailableOnReturn::class)->handle($movement);
+                if ($movement->time_in !== null && ($movement->wasRecentlyCreated || $movement->wasChanged(['time_in', 'yard_in_id']))) {
+                    app(TripInService::class)->markOnReturn($movement);
+                } elseif ($movement->time_in === null && $movement->time_out !== null && ($movement->wasRecentlyCreated || $movement->wasChanged(['time_out', 'yard_out_id']))) {
+                    app(TripOutService::class)->markOnLeave($movement);
+                }
             } catch (Throwable $e) {
                 report($e);
             }

@@ -37,6 +37,7 @@ class TagLogsRelationManager extends RelationManager
                             ->label('Tag')
                             ->inlineLabel(),
                         TextEntry::make('status')
+                            ->label('Direction')
                             ->badge()
                             ->color(fn (string $state): string => $state === 'IN' ? 'success' : 'warning')
                             ->inlineLabel(),
@@ -74,6 +75,7 @@ class TagLogsRelationManager extends RelationManager
                     ->label('Yard')
                     ->placeholder('—'),
                 TextColumn::make('status')
+                    ->label('Direction')
                     ->badge()
                     ->color(fn (string $state): string => $state === 'IN' ? 'success' : 'warning')
                     ->sortable(),
@@ -85,6 +87,7 @@ class TagLogsRelationManager extends RelationManager
             ])
             ->filters([
                 SelectFilter::make('status')
+                    ->label('Direction')
                     ->options(['IN' => 'IN', 'OUT' => 'OUT']),
             ])
             ->defaultSort('detected_at', 'desc')

@@ -2,11 +2,20 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class LifecycleLog extends Model
 {
+    /**
+     * The actions that deploy a unit: "Deploy", and "Verify trip out" when the trip out was a deployment (that log has
+     * the Deployed status; a yard transfer's has Available).
+     *
+     * @var list<string>
+     */
+    public const DEPLOYMENT_ACTIONS = ['dep', 'vtout'];
+
     protected $fillable = [
         'asset_id',
         'action_id',
@@ -24,6 +33,14 @@ class LifecycleLog extends Model
     ];
 
     public $timestamps = false;
+
+    /**
+     * The logs that deployed the unit somewhere (with its site and lessee).
+     */
+    public function scopeDeployments(Builder $query): Builder
+    {
+        return $query->whereIn('action_id', self::DEPLOYMENT_ACTIONS)->where('status_id', 'dep');
+    }
 
     protected $casts = [
         'logged_at' => 'datetime',

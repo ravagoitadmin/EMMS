@@ -242,6 +242,10 @@ return [
                 'setToMaintenance',
                 'retire',
                 'dispose',
+                'verifyTripIn',
+                'rejectTripIn',
+                'verifyTripOut',
+                'rejectTripOut',
             ],
             WorkOrderResource::class => [
                 'export',

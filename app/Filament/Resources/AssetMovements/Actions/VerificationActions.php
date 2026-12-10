@@ -96,7 +96,7 @@ class VerificationActions
                     ->maxDate(now()),
                 SelectTree::make('yard_in_id')
                     ->label('Yard it came back to')
-                    ->helperText('Any yard or location, including one without a scanner. A deployed equipment unit becomes Available there.')
+                    ->helperText('Any yard or location, including one without a scanner. A deployed equipment unit goes to Trip In there, waiting for verification.')
                     ->query(fn (): Builder => Location::query(), 'name', 'parent_id')
                     ->default(fn (AssetMovement $record): ?int => $record->yard_out_id)
                     ->withCount()

@@ -286,7 +286,7 @@ class InspectionCreateAndCancelTest extends TestCase
 
     public function test_only_deployed_available_or_under_maintenance_equipment_can_be_inspected(): void
     {
-        $allowed = [LifecycleStatus::Deployed, LifecycleStatus::Idle, LifecycleStatus::UnderMaintenance];
+        $allowed = [LifecycleStatus::Deployed, LifecycleStatus::TripIn, LifecycleStatus::Idle, LifecycleStatus::UnderMaintenance];
 
         foreach (LifecycleStatus::cases() as $status) {
             DB::table('equipment_units')->where('eqm_id', 5)->update(['lifecycle_status_id' => $status->value]);

@@ -21,6 +21,7 @@ class AssetTagLogInfolist
                 Section::make('Log')
                     ->schema([
                         TextEntry::make('status')
+                            ->label('Direction')
                             ->badge()
                             ->color(fn (string $state): string => $state === 'IN' ? 'success' : 'warning'),
                         TextEntry::make('detected_at')->label('Detected')->dateTime('M d, Y h:i:s A'),

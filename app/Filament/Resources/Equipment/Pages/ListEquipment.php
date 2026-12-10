@@ -87,8 +87,10 @@ class ListEquipment extends ListRecords
     {
         $inUse = match (EquipmentResource::currentAssetTypeCode()) {
             AssetType::ACCESSORY => [LifecycleStatus::Allocated],
-            AssetType::EQUIPMENT, AssetType::SERVICE_VEHICLE => [LifecycleStatus::Deployed],
-            default => [LifecycleStatus::Deployed, LifecycleStatus::Allocated],
+            // Only equipment goes to Trip Out / Trip In when it times out / in; service vehicles do not.
+            AssetType::EQUIPMENT => [LifecycleStatus::TripOut, LifecycleStatus::Deployed, LifecycleStatus::TripIn],
+            AssetType::SERVICE_VEHICLE => [LifecycleStatus::Deployed],
+            default => [LifecycleStatus::TripOut, LifecycleStatus::Deployed, LifecycleStatus::TripIn, LifecycleStatus::Allocated],
         };
 
         return [...$inUse, LifecycleStatus::Idle, LifecycleStatus::UnderMaintenance, LifecycleStatus::Retired, LifecycleStatus::Disposed];

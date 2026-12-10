@@ -5,12 +5,19 @@ namespace App\Enums;
 /**
  * The lifecycle status of an asset (equipment_units.lifecycle_status_id, a statuses.status_id).
  *
+ * Trip In is a deployed equipment unit that timed in and waits for the asset team to verify it (it becomes
+ * Available) or reject it (back to Deployed). Trip Out is an available equipment unit that timed out and waits to be
+ * verified as a deployment (Deployed) or a yard transfer (Available at the other yard), or rejected (back to what it
+ * was).
+ *
  * Retired and Disposed assets are out of service: they get no new work orders, trips, maintenance
  * reminders or category assignments. A Retired asset can be put back in service; Disposed is final.
  */
 enum LifecycleStatus: string
 {
     case Deployed = 'dep';
+    case TripIn = 'tin';
+    case TripOut = 'tout';
     case Allocated = 'alc';
     case Idle = 'idle';
     case UnderMaintenance = 'udmt';
@@ -24,6 +31,8 @@ enum LifecycleStatus: string
     {
         return match ($this) {
             self::Deployed => 'dep',
+            self::TripIn => 'tin',
+            self::TripOut => 'tout',
             self::Allocated => 'alc',
             self::Idle => 'sidle',
             self::UnderMaintenance => 'smt',
@@ -40,6 +49,8 @@ enum LifecycleStatus: string
     {
         return match ($this) {
             self::Deployed => 'Deployed',
+            self::TripIn => 'Trip In',
+            self::TripOut => 'Trip Out',
             self::Allocated => 'Allocated',
             self::Idle => 'Available',
             self::UnderMaintenance => 'Under Maintenance',
@@ -64,14 +75,14 @@ enum LifecycleStatus: string
     }
 
     /**
-     * Status ids of assets a maintenance inspection can be created for: in use, available or being maintained.
+     * Status ids of assets a maintenance inspection can be created for: in use, just back, available or being maintained.
      * Retired and Disposed assets are not inspected; Allocated is for accessories, which are never inspected.
      *
      * @return list<string>
      */
     public static function inspectable(): array
     {
-        return [self::Deployed->value, self::Idle->value, self::UnderMaintenance->value];
+        return [self::Deployed->value, self::TripIn->value, self::Idle->value, self::UnderMaintenance->value];
     }
 
     /**

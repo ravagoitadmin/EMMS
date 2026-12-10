@@ -191,14 +191,15 @@ class EquipmentPolicy
         // Equipment and service vehicles are deployed; an accessory is allocated to an equipment instead.
         return ($equipment->isEquipmentAsset() || $equipment->isServiceVehicle())
             && ! $equipment->isDisposed()
-            && $equipment->lifecycle() !== LifecycleStatus::Deployed
+            && ! in_array($equipment->lifecycle(), [LifecycleStatus::Deployed, LifecycleStatus::TripOut], true)
             && $authUser->can('Deploy:EquipmentResource');
     }
 
     public function setToIdle(AuthUser $authUser, Equipment $equipment): bool
     {
+        // A unit in Trip In or Trip Out becomes Available (or Deployed) through its "Verify", which asks the details.
         return ! $equipment->isDisposed()
-            && $equipment->lifecycle() !== LifecycleStatus::Idle
+            && ! in_array($equipment->lifecycle(), [LifecycleStatus::Idle, LifecycleStatus::TripIn, LifecycleStatus::TripOut], true)
             && $authUser->can('SetToIdle:EquipmentResource');
     }
 
@@ -219,5 +220,37 @@ class EquipmentPolicy
     {
         return ! $equipment->isDisposed()
             && $authUser->can('Dispose:EquipmentResource');
+    }
+
+    /**
+     * A unit in Trip In (a deployed equipment unit that timed in) is verified (it becomes Available) or rejected
+     * (back to Deployed) by the asset team.
+     */
+    public function verifyTripIn(AuthUser $authUser, Equipment $equipment): bool
+    {
+        return $equipment->lifecycle() === LifecycleStatus::TripIn
+            && $authUser->can('VerifyTripIn:EquipmentResource');
+    }
+
+    public function rejectTripIn(AuthUser $authUser, Equipment $equipment): bool
+    {
+        return $equipment->lifecycle() === LifecycleStatus::TripIn
+            && $authUser->can('RejectTripIn:EquipmentResource');
+    }
+
+    /**
+     * A unit in Trip Out (an available equipment unit that timed out) is verified as a deployment or a yard transfer,
+     * or rejected (back to its previous status), by the asset team.
+     */
+    public function verifyTripOut(AuthUser $authUser, Equipment $equipment): bool
+    {
+        return $equipment->lifecycle() === LifecycleStatus::TripOut
+            && $authUser->can('VerifyTripOut:EquipmentResource');
+    }
+
+    public function rejectTripOut(AuthUser $authUser, Equipment $equipment): bool
+    {
+        return $equipment->lifecycle() === LifecycleStatus::TripOut
+            && $authUser->can('RejectTripOut:EquipmentResource');
     }
 }

@@ -57,7 +57,7 @@ class ArrivalReportService
 
         $lessee = LifecycleLog::query()
             ->where('asset_id', $asset->getKey())
-            ->where('action_id', 'dep')
+            ->deployments()
             ->whereNotNull('lessee_id')
             ->when($trip?->time_in, fn (Builder $logs, $timeIn) => $logs->where('logged_at', '<=', $timeIn))
             ->latest('logged_at')

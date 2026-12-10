@@ -50,6 +50,7 @@ class AssetTagLogsTable
                     ->limit(40)
                     ->url(fn (AssetTagLog $record): ?string => AssetTagLogLinks::asset($record)),
                 TextColumn::make('status')
+                    ->label('Direction')
                     ->badge()
                     ->sortable()
                     ->color(fn (string $state): string => $state === 'IN' ? 'success' : 'warning'),
@@ -64,6 +65,7 @@ class AssetTagLogsTable
             ])
             ->filters([
                 SelectFilter::make('status')
+                    ->label('Direction')
                     ->options(['IN' => 'IN', 'OUT' => 'OUT']),
                 SelectFilter::make('yard_id')
                     ->label('Yard')

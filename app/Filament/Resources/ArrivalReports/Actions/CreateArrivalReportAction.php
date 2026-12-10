@@ -133,7 +133,7 @@ class CreateArrivalReportAction
     /**
      * @return list<Component>
      */
-    private static function fields(bool $askForAsset): array
+    public static function fields(bool $askForAsset): array
     {
         return [
             $askForAsset
