@@ -28,7 +28,7 @@ class EquipmentsRelationManager extends RelationManager
 
     public static function getBadge(Model $ownerRecord, string $pageClass): ?string
     {
-        return (string) $ownerRecord->equipments()->equipmentAssets()->count();
+        return (string) $ownerRecord->equipmentUnits()->equipmentAssets()->count();
     }
 
     public function table(Table $table): Table
