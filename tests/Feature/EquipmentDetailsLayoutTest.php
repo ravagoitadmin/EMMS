@@ -90,7 +90,7 @@ class EquipmentDetailsLayoutTest extends TestCase
         $this->assertSame(
             [
                 'eqm_prc_code', 'eqm_name', 'lifecycleStatus.status_title', 'assetType.name', 'type.eqmt_name', 'brand.eqmb_name', 'equipmentModel.eqmm_name',
-                'year_model', 'eqm_date_purchased', 'eqm_plate_num', 'eqm_serial_num', 'eqm_chassis_no', 'location.full_path', 'parent.eqm_name', 'categories',
+                'year_model', 'eqm_date_purchased', 'eqm_plate_num', 'eqm_serial_num', 'eqm_chassis_no', 'location.full_path', 'lessee', 'parent.eqm_name', 'categories',
             ],
             collect($details->getDefaultChildComponents())
                 ->flatMap(fn ($column): array => $column instanceof Group ? $column->getDefaultChildComponents() : [$column])

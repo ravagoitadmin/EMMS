@@ -316,7 +316,7 @@ class EquipmentForm
                                             ->modalWidth('md'); // xs, sm, md, lg, xl, 2xl
                                     }),
                                 Select::make('eqm_eqmt_id')
-                                    ->label('Type')
+                                    ->label(fn (Get $get): string => (int) $get('asset_type_id') === (int) AssetType::accessoryId() ? 'Accessory Type' : 'Equipment Type')
                                     ->relationship('type', 'eqmt_name')
                                     ->native(false)
                                     ->searchable()

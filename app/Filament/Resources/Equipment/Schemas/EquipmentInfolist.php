@@ -71,8 +71,8 @@ class EquipmentInfolist
                                 ->label('Asset Type')
                                 ->placeholder('—'),
                             TextEntry::make('type.eqmt_name')
-                                // "Asset Type" is equipment vs accessory; this is the kind of machine.
-                                ->label('Equipment Type')
+                                // "Asset Type" is equipment vs accessory; this is the kind of machine or accessory.
+                                ->label(fn (?Equipment $record): string => $record?->isAccessory() ? 'Accessory Type' : 'Equipment Type')
                                 ->url(fn (Equipment $record): ?string => $record->eqm_eqmt_id
                                     ? EquipmentTypeResource::getUrl('view', ['record' => $record->eqm_eqmt_id])
                                     : null)
