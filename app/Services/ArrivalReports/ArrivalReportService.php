@@ -46,6 +46,19 @@ class ArrivalReportService
     }
 
     /**
+     * A maintenance department's people see only their own department's answer and history. Everyone else (the asset
+     * team, super admins) sees every department: null.
+     */
+    public function visibleDepartmentId(?AppUser $user): ?int
+    {
+        if ($user === null || $user->hasRole('super_admin') || $user->user_dep_id === null) {
+            return null;
+        }
+
+        return $this->isMaintenanceDepartment((int) $user->user_dep_id) ? (int) $user->user_dep_id : null;
+    }
+
+    /**
      * What the form starts with for a unit: its latest arrival that has no report yet, and the lessee of its latest
      * deployment. Everything stays editable.
      *

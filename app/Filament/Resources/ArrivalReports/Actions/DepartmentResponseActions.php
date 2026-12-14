@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\ArrivalReports\Actions;
 
+use App\Filament\Resources\ArrivalReports\Pages\ViewArrivalReport;
 use App\Filament\Resources\WorkOrders\WorkOrderResource;
 use App\Models\AppUser;
 use App\Models\ArrivalReport;
@@ -58,7 +59,7 @@ class DepartmentResponseActions
                     ->options(fn (): array => self::linkableWorkOrders($record))
                     ->helperText('Only work orders of this unit and your department, not cancelled or rejected.'),
             ])
-            ->action(function (array $data, ArrivalReport $record, Action $action): void {
+            ->action(function (array $data, ArrivalReport $record, Action $action, ViewArrivalReport $livewire): void {
                 try {
                     app(ArrivalReportService::class)->linkWorkOrders($record, self::departmentId(), array_map('intval', $data['work_order_ids']), self::user());
                 } catch (DomainException $exception) {
@@ -69,6 +70,7 @@ class DepartmentResponseActions
                 }
 
                 Notification::make()->title('Work orders linked')->success()->send();
+                $livewire->reload();
             });
     }
 
@@ -85,7 +87,7 @@ class DepartmentResponseActions
             ->schema([
                 Textarea::make('reason')->label('Why is no work order needed?')->required()->rows(3)->maxLength(1000),
             ])
-            ->action(function (array $data, ArrivalReport $record, Action $action): void {
+            ->action(function (array $data, ArrivalReport $record, Action $action, ViewArrivalReport $livewire): void {
                 try {
                     app(ArrivalReportService::class)->markNotNeeded($record, self::departmentId(), $data['reason'], self::user());
                 } catch (DomainException $exception) {
@@ -96,6 +98,7 @@ class DepartmentResponseActions
                 }
 
                 Notification::make()->title('Saved')->success()->send();
+                $livewire->reload();
             });
     }
 

@@ -90,12 +90,16 @@ class ArrivalReport extends Model
     }
 
     /**
+     * Reports still waiting for an answer: from the given department, or from any department when none is given.
+     *
      * @param  Builder<ArrivalReport>  $query
      * @return Builder<ArrivalReport>
      */
-    public function scopeAwaitingAnyDepartment(Builder $query): Builder
+    public function scopeAwaitingDepartment(Builder $query, ?int $departmentId = null): Builder
     {
-        return $query->whereHas('responses', fn (Builder $responses) => $responses->where('status', ArrivalReportResponse::PENDING));
+        return $query->whereHas('responses', fn (Builder $responses) => $responses
+            ->where('status', ArrivalReportResponse::PENDING)
+            ->when($departmentId, fn (Builder $pending) => $pending->where('department_id', $departmentId)));
     }
 
     public function title(): string

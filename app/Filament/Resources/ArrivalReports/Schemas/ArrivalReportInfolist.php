@@ -5,11 +5,14 @@ namespace App\Filament\Resources\ArrivalReports\Schemas;
 use App\Filament\Resources\ArrivalReports\Support\DepartmentAnswer;
 use App\Models\ArrivalReport;
 use App\Models\ArrivalReportResponse;
+use App\Services\ArrivalReports\ArrivalReportService;
 use Filament\Infolists\Components\RepeatableEntry;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
+use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Facades\Auth;
 
 class ArrivalReportInfolist
 {
@@ -39,6 +42,13 @@ class ArrivalReportInfolist
                 ->schema([
                     RepeatableEntry::make('responses')
                         ->hiddenLabel()
+                        ->state(function (ArrivalReport $record): Collection {
+                            $departmentId = app(ArrivalReportService::class)->visibleDepartmentId(Auth::user());
+
+                            return $record->responses
+                                ->when($departmentId, fn (Collection $all) => $all->where('department_id', $departmentId))
+                                ->values();
+                        })
                         ->schema([
                             TextEntry::make('department.dep_name')->label('Department'),
                             TextEntry::make('answer')

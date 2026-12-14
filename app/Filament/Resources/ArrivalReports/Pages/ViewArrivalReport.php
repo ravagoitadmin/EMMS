@@ -15,4 +15,12 @@ class ViewArrivalReport extends ViewRecord
     {
         return [CreateArrivalReportAction::edit(), ...DepartmentResponseActions::all()];
     }
+
+    /**
+     * Open the same report again, so its answers, buttons and history show what was just saved.
+     */
+    public function reload(): void
+    {
+        $this->redirect(ArrivalReportResource::getUrl('view', ['record' => $this->getRecord()]), navigate: true);
+    }
 }

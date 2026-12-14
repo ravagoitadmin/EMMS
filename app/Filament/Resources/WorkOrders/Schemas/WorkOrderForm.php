@@ -64,7 +64,7 @@ class WorkOrderForm
 
                                         // A work order made from an arrival report is for that unit, even a service vehicle.
                                         if (($reportAssetId = static::arrivalReportAssetId($livewire)) !== null) {
-                                            $units->orWhereKey($reportAssetId);
+                                            $units->orWhere($units->getModel()->getQualifiedKeyName(), $reportAssetId);
                                         }
                                     })
                                 )

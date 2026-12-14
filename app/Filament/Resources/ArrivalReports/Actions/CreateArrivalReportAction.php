@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\ArrivalReports\Actions;
 
 use App\Filament\Resources\ArrivalReports\ArrivalReportResource;
+use App\Filament\Resources\ArrivalReports\Pages\ViewArrivalReport;
 use App\Models\AppUser;
 use App\Models\ArrivalReport;
 use App\Models\AssetMovement;
@@ -73,7 +74,7 @@ class CreateArrivalReportAction
                 'problem_during_operation', 'problem_during_travel', 'damages', 'reported_by_name',
             ]))
             ->schema(self::fields(askForAsset: false))
-            ->action(function (array $data, ArrivalReport $record, Action $action): void {
+            ->action(function (array $data, ArrivalReport $record, Action $action, ViewArrivalReport $livewire): void {
                 try {
                     app(ArrivalReportService::class)->update($record, $data, self::user());
                 } catch (DomainException $exception) {
@@ -84,6 +85,7 @@ class CreateArrivalReportAction
                 }
 
                 Notification::make()->title('Report updated')->success()->send();
+                $livewire->reload();
             });
     }
 

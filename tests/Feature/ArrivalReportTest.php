@@ -2,8 +2,10 @@
 
 namespace Tests\Feature;
 
+use App\Filament\Resources\ArrivalReports\ArrivalReportResource;
 use App\Filament\Resources\ArrivalReports\Pages\ListArrivalReports;
 use App\Filament\Resources\ArrivalReports\Pages\ViewArrivalReport;
+use App\Filament\Resources\ArrivalReports\RelationManagers\LogsRelationManager;
 use App\Filament\Resources\AssetMovements\Pages\ListAssetMovements;
 use App\Filament\Resources\WorkOrders\Pages\CreateWorkOrder;
 use App\Mail\ArrivalReportMail;
@@ -665,6 +667,155 @@ class ArrivalReportTest extends AssetMovementTestCase
             ->assertHasNoActionErrors();
 
         $this->assertSame(ArrivalReportResponse::NOT_NEEDED, $this->answer($report, $this->mechanical)->status);
+    }
+
+    public function test_the_create_work_order_page_opens_from_a_report(): void
+    {
+        Filament::setCurrentPanel('admin');
+        $unit = $this->unit();
+        $report = $this->report($unit);
+        Permission::findOrCreate('Create:WorkOrderResource', 'web');
+        Permission::findOrCreate('ViewAny:WorkOrderResource', 'web');
+        Role::findByName('manager')->givePermissionTo(['Create:WorkOrderResource', 'ViewAny:WorkOrderResource']);
+        app(PermissionRegistrar::class)->forgetCachedPermissions();
+        $this->actingAs($this->mechanicalManager);
+        $this->createWorkOrderFormTables();
+        $technician = $this->person('Tim', 'Tech', $this->mechanical, 'technician');
+        DB::table('priorities')->insert(['prio_id' => 1, 'prio_name' => 'Normal']);
+        Mail::fake();
+
+        Livewire::withQueryParams(['arrival_report' => $report->getKey()])
+            ->test(CreateWorkOrder::class)
+            ->assertSuccessful()
+            ->assertSchemaStateSet(['wo_eqm_id' => $unit->eqm_id])
+            ->assertSee($unit->eqm_name)
+            ->fillForm(['wo_prio_id' => 1, 'worker_ids' => [$technician->user_id]])
+            ->call('create')
+            ->assertHasNoFormErrors();
+
+        $workOrder = WorkOrder::query()->sole();
+
+        $this->assertSame($unit->eqm_id, (int) $workOrder->wo_eqm_id);
+        $this->assertSame($report->id, (int) $workOrder->wo_arrival_report_id);
+        $this->assertSame(ArrivalReportResponse::WORK_ORDER, $this->answer($report, $this->mechanical)->status);
+    }
+
+    private function createWorkOrderFormTables(): void
+    {
+        Role::findOrCreate('technician', 'web');
+
+        Schema::create('priorities', function (Blueprint $table): void {
+            $table->id('prio_id');
+            $table->string('prio_name');
+        });
+
+        Schema::create('statuses', function (Blueprint $table): void {
+            $table->string('status_id')->primary();
+            $table->string('status_title')->nullable();
+        });
+
+        Schema::create('actions', function (Blueprint $table): void {
+            $table->string('a_id')->primary();
+            $table->string('a_past_tense')->nullable();
+        });
+
+        Schema::create('work_order_assignments', function (Blueprint $table): void {
+            $table->unsignedBigInteger('woa_wo_id');
+            $table->unsignedBigInteger('woa_worker_id');
+        });
+
+        Schema::create('work_order_logs', function (Blueprint $table): void {
+            $table->id('wol_id');
+            $table->unsignedBigInteger('wol_wo_id');
+            $table->string('wol_a_id');
+            $table->string('wol_status_id');
+            $table->string('wol_a_log')->nullable();
+            $table->string('wol_status_log')->nullable();
+            $table->unsignedBigInteger('wol_by')->nullable();
+            $table->dateTime('wol_dt')->nullable();
+        });
+
+        Schema::table('work_orders', function (Blueprint $table): void {
+            $table->unsignedBigInteger('wo_prio_id')->nullable();
+            $table->unsignedBigInteger('wo_created_by')->nullable();
+            $table->dateTime('wo_requested_dt')->nullable();
+            $table->text('wo_attachments')->nullable();
+        });
+    }
+
+    public function test_the_report_page_reloads_after_an_answer(): void
+    {
+        Filament::setCurrentPanel('admin');
+        $unit = $this->unit();
+        $report = $this->report($unit);
+        $workOrder = $this->workOrder($unit, $this->mechanical, number: 'WOM001');
+        $url = ArrivalReportResource::getUrl('view', ['record' => $report]);
+        $this->actingAs($this->mechanicalManager);
+
+        Livewire::test(ViewArrivalReport::class, ['record' => $report->getKey()])
+            ->callAction('workOrderMade', ['work_order_ids' => [$workOrder->wo_id]])
+            ->assertRedirect($url);
+
+        Livewire::test(ViewArrivalReport::class, ['record' => $report->getKey()])
+            ->callAction('noWorkOrderNeeded', ['reason' => 'Fixed on site'])
+            ->assertRedirect($url);
+    }
+
+    public function test_a_department_manager_sees_only_their_own_departments_answer(): void
+    {
+        Filament::setCurrentPanel('admin');
+        $report = $this->report($this->unit());
+        $this->service->markNotNeeded($report, $this->electrical, 'Wiring is fine', $this->electricalManager);
+        $this->actingAs($this->mechanicalManager);
+
+        Livewire::test(ViewArrivalReport::class, ['record' => $report->getKey()])
+            ->assertSee('Mechanical')
+            ->assertDontSee('Electrical')
+            ->assertDontSee('Preventive')
+            ->assertDontSee('Wiring is fine');
+
+        Livewire::test(ListArrivalReports::class)
+            ->assertTableColumnExists('department_'.$this->mechanical)
+            ->assertTableColumnDoesNotExist('department_'.$this->electrical)
+            ->assertTableColumnDoesNotExist('department_'.$this->preventive);
+
+        Livewire::test(LogsRelationManager::class, ['ownerRecord' => $report, 'pageClass' => ViewArrivalReport::class])
+            ->assertCanSeeTableRecords($report->logs()->whereNull('department_id')->get())
+            ->assertCanNotSeeTableRecords($report->logs()->where('department_id', $this->electrical)->get());
+    }
+
+    public function test_the_asset_team_sees_every_departments_answer(): void
+    {
+        Filament::setCurrentPanel('admin');
+        $report = $this->report($this->unit());
+        $this->service->markNotNeeded($report, $this->electrical, 'Wiring is fine', $this->electricalManager);
+        $this->actingAs($this->assetAdmin);
+
+        Livewire::test(ViewArrivalReport::class, ['record' => $report->getKey()])
+            ->assertSee('Mechanical')
+            ->assertSee('Electrical')
+            ->assertSee('Preventive')
+            ->assertSee('Wiring is fine');
+
+        Livewire::test(ListArrivalReports::class)
+            ->assertTableColumnExists('department_'.$this->mechanical)
+            ->assertTableColumnExists('department_'.$this->electrical);
+
+        Livewire::test(LogsRelationManager::class, ['ownerRecord' => $report, 'pageClass' => ViewArrivalReport::class])
+            ->assertCanSeeTableRecords($report->logs()->get());
+    }
+
+    public function test_a_managers_waiting_tab_lists_only_reports_their_department_has_not_answered(): void
+    {
+        Filament::setCurrentPanel('admin');
+        $answered = $this->report($this->unit());
+        $waiting = $this->report($this->unit());
+        $this->service->markNotNeeded($answered, $this->mechanical, 'Nothing', $this->mechanicalManager);
+        $this->actingAs($this->mechanicalManager);
+
+        Livewire::test(ListArrivalReports::class)
+            ->assertCanSeeTableRecords([$waiting])
+            ->assertCanNotSeeTableRecords([$answered]);
     }
 
     public function test_the_asset_team_cannot_answer_for_a_department(): void
