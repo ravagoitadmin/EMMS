@@ -6,6 +6,7 @@ use App\Filament\Resources\ArrivalReports\ArrivalReportResource;
 use App\Filament\Resources\ArrivalReports\Pages\ListArrivalReports;
 use App\Filament\Resources\ArrivalReports\Pages\ViewArrivalReport;
 use App\Filament\Resources\ArrivalReports\RelationManagers\LogsRelationManager;
+use App\Filament\Resources\ArrivalReports\Schemas\ArrivalReportInfolist;
 use App\Filament\Resources\AssetMovements\Pages\ListAssetMovements;
 use App\Filament\Resources\WorkOrders\Pages\CreateWorkOrder;
 use App\Mail\ArrivalReportMail;
@@ -23,10 +24,16 @@ use App\Services\ArrivalReports\ArrivalReportService;
 use Carbon\Carbon;
 use DomainException;
 use Filament\Facades\Filament;
+use Filament\Infolists\Components\RepeatableEntry;
+use Filament\Schemas\Components\Section;
+use Filament\Schemas\Concerns\InteractsWithSchemas;
+use Filament\Schemas\Contracts\HasSchemas;
+use Filament\Schemas\Schema as FilamentSchema;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Schema;
+use Livewire\Component;
 use Livewire\Livewire;
 use RuntimeException;
 use Spatie\Permission\Models\Permission;
@@ -769,6 +776,8 @@ class ArrivalReportTest extends AssetMovementTestCase
         $this->actingAs($this->mechanicalManager);
 
         Livewire::test(ViewArrivalReport::class, ['record' => $report->getKey()])
+            ->assertSee("Your department's answer")
+            ->assertDontSee('Answers by department')
             ->assertSee('Mechanical')
             ->assertDontSee('Electrical')
             ->assertDontSee('Preventive')
@@ -792,6 +801,7 @@ class ArrivalReportTest extends AssetMovementTestCase
         $this->actingAs($this->assetAdmin);
 
         Livewire::test(ViewArrivalReport::class, ['record' => $report->getKey()])
+            ->assertSee('Answers by department')
             ->assertSee('Mechanical')
             ->assertSee('Electrical')
             ->assertSee('Preventive')
@@ -816,6 +826,36 @@ class ArrivalReportTest extends AssetMovementTestCase
         Livewire::test(ListArrivalReports::class)
             ->assertCanSeeTableRecords([$waiting])
             ->assertCanNotSeeTableRecords([$answered]);
+    }
+
+    public function test_the_report_page_shows_its_details_with_the_labels_beside_the_values(): void
+    {
+        $report = $this->report($this->unit());
+        $this->actingAs($this->assetAdmin);
+        $livewire = new class extends Component implements HasSchemas
+        {
+            use InteractsWithSchemas;
+
+            public function render(): string
+            {
+                return '';
+            }
+        };
+
+        $schema = ArrivalReportInfolist::configure(FilamentSchema::make($livewire)->record($report));
+        $sections = collect($schema->getComponents(withHidden: true))
+            ->filter(fn ($component): bool => $component instanceof Section);
+
+        $this->assertEmpty(array_filter(
+            $schema->getFlatComponents(withHidden: true),
+            fn ($component): bool => $component instanceof RepeatableEntry,
+        ));
+
+        $this->assertCount(2, $sections);
+
+        foreach ($sections as $section) {
+            $this->assertTrue($section->hasInlineLabel(), "The {$section->getHeading()} section has its labels above the values.");
+        }
     }
 
     public function test_the_asset_team_cannot_answer_for_a_department(): void
