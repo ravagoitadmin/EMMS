@@ -108,6 +108,13 @@ class WorkOrderUpdateThreadTest extends TestCase
             $table->string('prio_name');
         });
 
+        // The inspections tab on the work order page counts the unit's inspections.
+        Schema::create('maintenance_inspections', function (Blueprint $table): void {
+            $table->id();
+            $table->string('equipment_prc_code')->nullable();
+            $table->string('department_code')->nullable();
+        });
+
         Schema::create('work_orders', function (Blueprint $table): void {
             $table->id('wo_id');
             $table->string('wo_no');

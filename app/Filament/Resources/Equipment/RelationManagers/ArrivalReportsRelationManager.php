@@ -21,6 +21,11 @@ class ArrivalReportsRelationManager extends RelationManager
 
     protected static ?string $title = 'Arrival Reports';
 
+    public static function getBadge(Model $ownerRecord, string $pageClass): ?string
+    {
+        return (string) $ownerRecord->arrivalReports()->count();
+    }
+
     public static function canViewForRecord(Model $ownerRecord, string $pageClass): bool
     {
         return $ownerRecord instanceof Equipment

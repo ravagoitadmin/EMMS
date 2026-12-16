@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasManyThrough;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -144,6 +145,18 @@ class WorkOrder extends Model
     public function equipment(): BelongsTo
     {
         return $this->belongsTo(Equipment::class, 'wo_eqm_id', 'eqm_id');
+    }
+
+    /** The arrival reports of the unit this work order is for. */
+    public function unitArrivalReports(): HasMany
+    {
+        return $this->hasMany(ArrivalReport::class, 'asset_id', 'wo_eqm_id');
+    }
+
+    /** The inspections of the unit this work order is for (matched by the unit's PRC code). */
+    public function unitInspections(): HasManyThrough
+    {
+        return $this->hasManyThrough(MaintenanceInspection::class, Equipment::class, 'eqm_id', 'equipment_prc_code', 'wo_eqm_id', 'eqm_prc_code');
     }
 
     public function department(): BelongsTo

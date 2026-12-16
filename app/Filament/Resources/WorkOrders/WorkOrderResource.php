@@ -6,6 +6,8 @@ use App\Filament\Resources\WorkOrders\Pages\CreateWorkOrder;
 use App\Filament\Resources\WorkOrders\Pages\EditWorkOrder;
 use App\Filament\Resources\WorkOrders\Pages\ListWorkOrders;
 use App\Filament\Resources\WorkOrders\Pages\ViewWorkOrder;
+use App\Filament\Resources\WorkOrders\RelationManagers\ArrivalReportsRelationManager;
+use App\Filament\Resources\WorkOrders\RelationManagers\InspectionsRelationManager;
 use App\Filament\Resources\WorkOrders\RelationManagers\LogsRelationManager;
 use App\Filament\Resources\WorkOrders\RelationManagers\LogUpdatesRelationManager;
 use App\Filament\Resources\WorkOrders\RelationManagers\NotesRelationManager;
@@ -79,6 +81,8 @@ class WorkOrderResource extends Resource
         return [
             LogUpdatesRelationManager::class,
             NotesRelationManager::class,
+            ArrivalReportsRelationManager::class,
+            InspectionsRelationManager::class,
             // ReportSubmissionsRelationManager::class,
             LogsRelationManager::class,
         ];

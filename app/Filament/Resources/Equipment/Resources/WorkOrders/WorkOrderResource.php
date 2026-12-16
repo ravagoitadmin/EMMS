@@ -12,6 +12,8 @@ use App\Filament\Resources\Equipment\Resources\WorkOrders\RelationManagers\Notes
 use App\Filament\Resources\Equipment\Resources\WorkOrders\Schemas\WorkOrderForm;
 use App\Filament\Resources\Equipment\Resources\WorkOrders\Schemas\WorkOrderInfolist;
 use App\Filament\Resources\Equipment\Resources\WorkOrders\Tables\WorkOrdersTable;
+use App\Filament\Resources\WorkOrders\RelationManagers\ArrivalReportsRelationManager;
+use App\Filament\Resources\WorkOrders\RelationManagers\InspectionsRelationManager;
 use App\Models\WorkOrder;
 use BackedEnum;
 use Filament\Resources\Resource;
@@ -56,6 +58,8 @@ class WorkOrderResource extends Resource
         return [
             LogUpdatesRelationManager::class,
             NotesRelationManager::class,
+            ArrivalReportsRelationManager::class,
+            InspectionsRelationManager::class,
             LogsRelationManager::class,
         ];
     }

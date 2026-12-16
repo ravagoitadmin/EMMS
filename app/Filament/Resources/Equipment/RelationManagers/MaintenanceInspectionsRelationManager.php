@@ -24,7 +24,7 @@ class MaintenanceInspectionsRelationManager extends RelationManager
 
     public static function getBadge(Model $ownerRecord, string $pageClass): ?string
     {
-        return (string) $ownerRecord->maintenanceInspections()->visibleTo(auth()->user())->count();
+        return (string) $ownerRecord->{static::getRelationshipName()}()->visibleTo(auth()->user())->count();
     }
 
     public static function canViewForRecord(Model $ownerRecord, string $pageClass): bool

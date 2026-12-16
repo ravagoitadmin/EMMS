@@ -8,7 +8,14 @@ use App\Filament\Resources\ArrivalReports\Pages\ViewArrivalReport;
 use App\Filament\Resources\ArrivalReports\RelationManagers\LogsRelationManager;
 use App\Filament\Resources\ArrivalReports\Schemas\ArrivalReportInfolist;
 use App\Filament\Resources\AssetMovements\Pages\ListAssetMovements;
+use App\Filament\Resources\Equipment\Pages\ViewEquipment;
+use App\Filament\Resources\Equipment\RelationManagers\ArrivalReportsRelationManager as UnitArrivalReportsRelationManager;
+use App\Filament\Resources\Equipment\Resources\WorkOrders\WorkOrderResource as UnitWorkOrderResource;
 use App\Filament\Resources\WorkOrders\Pages\CreateWorkOrder;
+use App\Filament\Resources\WorkOrders\Pages\ViewWorkOrder;
+use App\Filament\Resources\WorkOrders\RelationManagers\ArrivalReportsRelationManager;
+use App\Filament\Resources\WorkOrders\RelationManagers\InspectionsRelationManager;
+use App\Filament\Resources\WorkOrders\WorkOrderResource;
 use App\Mail\ArrivalReportMail;
 use App\Models\AppUser;
 use App\Models\ArrivalReport;
@@ -19,6 +26,7 @@ use App\Models\Department;
 use App\Models\Equipment;
 use App\Models\Lessee;
 use App\Models\LifecycleLog;
+use App\Models\MaintenanceInspection;
 use App\Models\WorkOrder;
 use App\Services\ArrivalReports\ArrivalReportService;
 use Carbon\Carbon;
@@ -202,6 +210,90 @@ class ArrivalReportTest extends AssetMovementTestCase
     private function answer(ArrivalReport $report, int $departmentId): ArrivalReportResponse
     {
         return $report->responses()->where('department_id', $departmentId)->sole();
+    }
+
+    public function test_a_work_order_has_tabs_for_its_units_arrival_reports_and_inspections(): void
+    {
+        Mail::fake();
+        $this->createInspectionTable();
+        Role::findByName('manager')->givePermissionTo(Permission::findOrCreate('ViewInspections:EquipmentResource', 'web'));
+        $unit = Equipment::factory()->equipment()->create(['lifecycle_status_id' => 'idle', 'eqm_prc_code' => 'PRC-1']);
+        $report = $this->report($unit);
+        $otherReport = $this->report($this->unit());
+        $workOrder = $this->workOrder($unit, $this->mechanical);
+        $own = $this->inspection('PRC-1', 'MECH');
+        $otherDepartment = $this->inspection('PRC-1', 'ELEC');
+        $otherUnit = $this->inspection('PRC-2', 'MECH');
+        $this->actingAs($this->mechanicalManager);
+
+        foreach ([WorkOrderResource::getRelations(), UnitWorkOrderResource::getRelations()] as $tabs) {
+            $this->assertContains(ArrivalReportsRelationManager::class, $tabs);
+            $this->assertContains(InspectionsRelationManager::class, $tabs);
+        }
+
+        $this->assertTrue(ArrivalReportsRelationManager::canViewForRecord($workOrder, ViewWorkOrder::class));
+        $this->assertTrue(InspectionsRelationManager::canViewForRecord($workOrder, ViewWorkOrder::class));
+        $this->assertSame('1', ArrivalReportsRelationManager::getBadge($workOrder, ViewWorkOrder::class));
+        $this->assertSame('1', InspectionsRelationManager::getBadge($workOrder, ViewWorkOrder::class));
+
+        Livewire::test(ArrivalReportsRelationManager::class, ['ownerRecord' => $workOrder, 'pageClass' => ViewWorkOrder::class])
+            ->assertCanSeeTableRecords([$report])
+            ->assertCanNotSeeTableRecords([$otherReport]);
+
+        Livewire::test(InspectionsRelationManager::class, ['ownerRecord' => $workOrder, 'pageClass' => ViewWorkOrder::class])
+            ->assertCanSeeTableRecords([$own])
+            ->assertCanNotSeeTableRecords([$otherDepartment, $otherUnit]);
+    }
+
+    public function test_work_order_tabs_need_a_unit_that_can_have_them(): void
+    {
+        Role::findByName('manager')->givePermissionTo(Permission::findOrCreate('ViewInspections:EquipmentResource', 'web'));
+        $accessory = $this->workOrder(Equipment::factory()->accessory()->create(), $this->mechanical);
+        $noUnit = $this->workOrder($this->unit(), $this->mechanical);
+        $noUnit->forceFill(['wo_eqm_id' => null])->save();
+        $this->actingAs($this->mechanicalManager);
+
+        // Accessories have no trips, so no arrival reports, but they are inspected.
+        $this->assertFalse(ArrivalReportsRelationManager::canViewForRecord($accessory, ViewWorkOrder::class));
+        $this->assertTrue(InspectionsRelationManager::canViewForRecord($accessory, ViewWorkOrder::class));
+        $this->assertFalse(ArrivalReportsRelationManager::canViewForRecord($noUnit->fresh(), ViewWorkOrder::class));
+        $this->assertFalse(InspectionsRelationManager::canViewForRecord($noUnit->fresh(), ViewWorkOrder::class));
+    }
+
+    public function test_the_unit_page_tab_counts_its_arrival_reports(): void
+    {
+        Mail::fake();
+        $unit = $this->unit();
+        $this->report($unit);
+
+        $this->assertSame('1', UnitArrivalReportsRelationManager::getBadge($unit, ViewEquipment::class));
+    }
+
+    private function createInspectionTable(): void
+    {
+        Schema::create('maintenance_inspections', function (Blueprint $table): void {
+            $table->id();
+            $table->string('inspection_no')->nullable();
+            $table->string('equipment_prc_code')->nullable();
+            $table->string('department_code')->nullable();
+            $table->string('department_name')->nullable();
+            $table->string('checklist_name')->nullable();
+            $table->string('status')->nullable();
+            $table->dateTime('requested_at')->nullable();
+            $table->dateTime('closed_at')->nullable();
+        });
+    }
+
+    private function inspection(string $unitCode, string $departmentCode): MaintenanceInspection
+    {
+        $id = DB::table('maintenance_inspections')->insertGetId([
+            'inspection_no' => 'INSP-'.fake()->unique()->numerify('####'),
+            'equipment_prc_code' => $unitCode,
+            'department_code' => $departmentCode,
+            'requested_at' => now(),
+        ]);
+
+        return MaintenanceInspection::query()->findOrFail($id);
     }
 
     public function test_a_new_report_waits_for_every_maintenance_department(): void
