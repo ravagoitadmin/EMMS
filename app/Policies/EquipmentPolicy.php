@@ -42,6 +42,26 @@ class EquipmentPolicy
         return $authUser->hasRole('super_admin') || $authUser->can('ViewServiceVehicleList:EquipmentResource');
     }
 
+    /*
+     * What the asset lists and pages show. Each is ticked per role in Shield.
+     */
+
+    public function viewLocation(AuthUser $authUser): bool
+    {
+        return $authUser->hasRole('super_admin') || $authUser->can('ViewLocation:EquipmentResource');
+    }
+
+    public function viewLifecycleLogs(AuthUser $authUser): bool
+    {
+        return $authUser->hasRole('super_admin') || $authUser->can('ViewLifecycleLogs:EquipmentResource');
+    }
+
+    /** The Inspections tab. Which inspections it lists still follows the inspection rules. */
+    public function viewInspections(AuthUser $authUser): bool
+    {
+        return $authUser->hasRole('super_admin') || $authUser->can('ViewInspections:EquipmentResource');
+    }
+
     /**
      * Opening or editing an asset needs the permission of the Assets page (every asset) or of the page
      * its asset type belongs to.

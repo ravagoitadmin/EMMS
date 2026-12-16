@@ -61,6 +61,17 @@ abstract class TripStatusTestCase extends AssetMovementTestCase
             $table->timestamp('logged_at');
         });
 
+        // The unit page lists the unit's tags.
+        Schema::create('equipment_categories', function (Blueprint $table): void {
+            $table->id('eqmc_id');
+            $table->string('eqmc_name')->nullable();
+        });
+
+        Schema::create('equipment_unit_category', function (Blueprint $table): void {
+            $table->unsignedBigInteger('eqm_id');
+            $table->unsignedBigInteger('eqmc_id');
+        });
+
         Schema::create('statuses', function (Blueprint $table): void {
             $table->string('status_id')->primary();
             $table->string('status_title')->nullable();

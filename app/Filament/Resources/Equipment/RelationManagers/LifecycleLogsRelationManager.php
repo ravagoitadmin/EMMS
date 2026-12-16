@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\Equipment\RelationManagers;
 
 use App\Models\AssetType;
+use App\Models\Equipment;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\CreateAction;
 use Filament\Actions\ViewAction;
@@ -39,6 +40,12 @@ class LifecycleLogsRelationManager extends RelationManager
         // }
 
         return (string) $query->count();
+    }
+
+    public static function canViewForRecord(Model $ownerRecord, string $pageClass): bool
+    {
+        return (auth()->user()?->can('viewLifecycleLogs', Equipment::class) ?? false)
+            && parent::canViewForRecord($ownerRecord, $pageClass);
     }
 
     public function form(Schema $schema): Schema

@@ -4,6 +4,7 @@ namespace App\Filament\Resources\Equipment\RelationManagers;
 
 use App\Filament\Resources\MaintenanceInspections\MaintenanceInspectionResource;
 use App\Filament\Resources\MaintenanceInspections\Schemas\MaintenanceInspectionInfolist;
+use App\Models\Equipment;
 use App\Models\MaintenanceInspection;
 use Filament\Actions\ViewAction;
 use Filament\Resources\RelationManagers\RelationManager;
@@ -28,7 +29,8 @@ class MaintenanceInspectionsRelationManager extends RelationManager
 
     public static function canViewForRecord(Model $ownerRecord, string $pageClass): bool
     {
-        return (auth()->user()?->can('viewAny', MaintenanceInspection::class) ?? false)
+        return (auth()->user()?->can('viewInspections', Equipment::class) ?? false)
+            && (auth()->user()?->can('viewAny', MaintenanceInspection::class) ?? false)
             && parent::canViewForRecord($ownerRecord, $pageClass);
     }
 

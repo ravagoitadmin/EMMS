@@ -139,18 +139,10 @@ class EquipmentResource extends Resource
             && $user->can(self::PAGES[$key]['ability'], Equipment::class);
     }
 
-    /**
-     * Managers who may open the asset pages see only the asset code, name and status: no other details, no
-     * location, and only the Work Orders tab (no tags, movements, logs, ...). Super admins and asset admins or
-     * asset managers who are also managers keep the full pages.
-     */
-    public static function showsOnlyBasicDetails(): bool
+    /** Ticked per role in Shield. */
+    public static function canViewLocation(): bool
     {
-        $user = Auth::user();
-
-        return $user instanceof AppUser
-            && $user->hasRole('manager')
-            && ! $user->hasAnyRole(['super_admin', 'asset_admin', 'asset_manager']);
+        return Auth::user()?->can('viewLocation', Equipment::class) ?? false;
     }
 
     public static function canViewAny(): bool
@@ -249,11 +241,6 @@ class EquipmentResource extends Resource
 
     public static function getRelations(): array
     {
-        // Managers keep only the work orders of the asset (their own department's, see WorkOrdersRelationManager).
-        if (static::showsOnlyBasicDetails()) {
-            return [WorkOrdersRelationManager::class, ArrivalReportsRelationManager::class];
-        }
-
         $relations = [
             AccessoriesRelationManager::class,
             // One tab: the equipment's RFID tags with their scan logs underneath.

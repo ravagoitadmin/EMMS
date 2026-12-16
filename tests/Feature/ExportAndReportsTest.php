@@ -12,8 +12,11 @@ use App\Filament\Pages\WorkOrderReport;
 use App\Filament\Resources\Equipment\EquipmentResource;
 use App\Filament\Resources\Equipment\Pages\ListEquipment;
 use App\Filament\Resources\Equipment\Pages\ViewEquipment;
-use App\Filament\Resources\Equipment\RelationManagers\ArrivalReportsRelationManager;
-use App\Filament\Resources\Equipment\RelationManagers\WorkOrdersRelationManager;
+use App\Filament\Resources\Equipment\RelationManagers\AccessoriesRelationManager;
+use App\Filament\Resources\Equipment\RelationManagers\EditLogsRelationManager;
+use App\Filament\Resources\Equipment\RelationManagers\LifecycleLogsRelationManager;
+use App\Filament\Resources\Equipment\RelationManagers\MaintenanceInspectionsRelationManager;
+use App\Filament\Resources\Equipment\RelationManagers\MovementsRelationManager;
 use App\Filament\Resources\MaintenanceTasks\MaintenanceTaskResource;
 use App\Filament\Resources\MaintenanceTasks\Pages\ListMaintenanceTasks;
 use App\Filament\Resources\WorkOrders\Pages\ListWorkOrders;
@@ -304,59 +307,77 @@ class ExportAndReportsTest extends TestCase
         }
     }
 
-    public function test_managers_see_only_the_asset_code_name_and_status(): void
+    public function test_managers_see_every_asset_detail(): void
     {
-        $manager = $this->makeUser('manager', ['ViewAny:EquipmentResource', 'View:EquipmentResource', 'ViewEquipmentList:EquipmentResource', 'ViewAny:WorkOrderResource']);
+        $manager = $this->makeUser('manager', [
+            'ViewAny:EquipmentResource', 'View:EquipmentResource', 'ViewEquipmentList:EquipmentResource', 'ViewAny:WorkOrderResource',
+            'ViewLocation:EquipmentResource', 'ViewLifecycleLogs:EquipmentResource', 'ViewInspections:EquipmentResource',
+        ]);
         $this->actingAs($manager);
-        $asset = Equipment::factory()->equipment()->create(['eqm_name' => 'Forklift 7', 'eqm_prc_code' => 'PRC-777', 'eqm_serial_num' => 'SN-SECRET', 'lifecycle_status_id' => 'dep']);
+        $asset = Equipment::factory()->equipment()->create(['eqm_name' => 'Forklift 7', 'eqm_prc_code' => 'PRC-777', 'eqm_serial_num' => 'SN-777', 'lifecycle_status_id' => 'dep']);
         Filament::setCurrentResourceConfigurationKey('equipment');
 
         Livewire::test(ListEquipment::class)
             ->assertCanSeeTableRecords([$asset])
-            ->assertTableColumnVisible('eqm_prc_code')
-            ->assertTableColumnVisible('eqm_name')
-            ->assertTableColumnVisible('lifecycleStatus.status_title')
-            ->assertTableColumnHidden('eqm_serial_num')
-            ->assertTableColumnHidden('assetType.name')
-            ->assertTableColumnHidden('location.name')
-            ->assertTableFilterHidden('asset_type_id')
-            // Hidden columns are not searched either.
-            ->searchTable('SN-SECRET')
-            ->assertCanNotSeeTableRecords([$asset]);
+            ->assertTableColumnVisible('eqm_serial_num')
+            ->assertTableColumnVisible('assetType.name')
+            ->assertTableColumnVisible('location.name')
+            ->assertTableFilterVisible('asset_type_id')
+            ->searchTable('SN-777')
+            ->assertCanSeeTableRecords([$asset]);
 
-        // Of the tabs, managers keep only Work Orders and Arrival Reports (shown with their permission).
-        $this->assertSame([WorkOrdersRelationManager::class, ArrivalReportsRelationManager::class], EquipmentResource::getRelations());
-
-        // The view page's lifecycle buttons read their labels from actions.
-        Schema::create('actions', function (Blueprint $table): void {
-            $table->string('a_id')->primary();
-            $table->string('a_name')->nullable();
-            $table->string('a_past_tense')->nullable();
-            $table->string('a_icon')->nullable();
-        });
-        foreach (LifecycleStatus::cases() as $status) {
-            DB::table('actions')->insertOrIgnore(['a_id' => $status->actionId(), 'a_name' => $status->label(), 'a_past_tense' => $status->label()]);
+        foreach ([AccessoriesRelationManager::class, MovementsRelationManager::class, LifecycleLogsRelationManager::class, EditLogsRelationManager::class] as $tab) {
+            $this->assertContains($tab, EquipmentResource::getRelations());
         }
 
-        $page = Livewire::test(ViewEquipment::class, ['record' => $asset->getKey()])
-            ->assertSee(['Asset Code', 'PRC-777', 'Asset Name', 'Forklift 7', 'Status'])
-            ->assertDontSee(['SN-SECRET', 'Serial #', 'Location', 'Brand', 'Specifications', 'Preventive Maintenance']);
+        $this->createViewPageTables();
 
-        $this->assertSame([WorkOrdersRelationManager::class], array_values($page->instance()->getRelationManagers()));
-        $this->assertTrue(WorkOrdersRelationManager::canViewForRecord($asset, ViewEquipment::class));
+        Livewire::test(ViewEquipment::class, ['record' => $asset->getKey()])
+            ->assertSee(['SN-777', 'Serial #', 'Brand', 'Specifications', 'Preventive Maintenance', 'Location: No location | Lifecycle status:']);
+    }
+
+    public function test_location_logs_and_inspections_are_hidden_when_their_permissions_are_unticked(): void
+    {
+        $this->actingAs($this->makeUser('manager', ['ViewAny:EquipmentResource', 'View:EquipmentResource', 'ViewEquipmentList:EquipmentResource', 'ViewAny:MaintenanceInspectionResource']));
+        $asset = Equipment::factory()->equipment()->create(['eqm_name' => 'Forklift 7', 'lifecycle_status_id' => 'dep']);
+        Filament::setCurrentResourceConfigurationKey('equipment');
+        $this->createViewPageTables();
+
+        Livewire::test(ListEquipment::class)
+            ->assertTableColumnHidden('location.name');
+
+        $page = Livewire::test(ViewEquipment::class, ['record' => $asset->getKey()])
+            ->assertSee(['Forklift 7', 'Lifecycle status:'])
+            ->assertDontSee('Location');
+
+        $tabs = array_values($page->instance()->getRelationManagers());
+        $this->assertNotContains(LifecycleLogsRelationManager::class, $tabs);
+        $this->assertNotContains(MaintenanceInspectionsRelationManager::class, $tabs);
+    }
+
+    public function test_the_new_asset_permissions_start_ticked_for_every_role_that_views_assets(): void
+    {
+        $this->makeUser('manager');
+        Role::findByName('manager')->givePermissionTo(Permission::findOrCreate('View:EquipmentResource', 'web'));
+
+        (require base_path('database/migrations/2026_12_16_090000_add_asset_view_permissions_to_equipment.php'))->up();
+
+        foreach (['ViewLocation', 'ViewLifecycleLogs', 'ViewInspections'] as $ability) {
+            $this->assertTrue(Role::findByName('manager')->hasPermissionTo("{$ability}:EquipmentResource"));
+            $this->assertFalse(Role::findByName('execom')->hasPermissionTo("{$ability}:EquipmentResource"));
+        }
     }
 
     public function test_super_admins_and_asset_managers_still_see_every_asset_detail(): void
     {
         Role::create(['name' => 'asset_manager', 'guard_name' => 'web']);
-        $assetManager = $this->makeUser('manager', ['ViewAny:EquipmentResource', 'ViewEquipmentList:EquipmentResource']);
+        $assetManager = $this->makeUser('manager', ['ViewAny:EquipmentResource', 'ViewEquipmentList:EquipmentResource', 'ViewLocation:EquipmentResource']);
         $assetManager->assignRole('asset_manager');
         Filament::setCurrentResourceConfigurationKey('equipment');
 
         foreach ([$this->makeUser('super_admin'), $assetManager] as $user) {
             $this->actingAs($user);
 
-            $this->assertFalse(EquipmentResource::showsOnlyBasicDetails());
             $this->assertNotEmpty(EquipmentResource::getRelations());
             Livewire::test(ListEquipment::class)->assertTableColumnVisible('eqm_serial_num')->assertTableColumnVisible('location.name');
         }
@@ -650,6 +671,45 @@ class ExportAndReportsTest extends TestCase
     /**
      * @param  list<string>  $permissions
      */
+    /** The view page reads its button labels from actions, and counts the logs and inspections on their tabs. */
+    private function createViewPageTables(): void
+    {
+        Schema::create('equipment_categories', function (Blueprint $table): void {
+            $table->id('eqmc_id');
+            $table->string('eqmc_name')->nullable();
+        });
+        Schema::create('equipment_unit_category', function (Blueprint $table): void {
+            $table->unsignedBigInteger('eqm_id');
+            $table->unsignedBigInteger('eqmc_id');
+        });
+        Schema::create('asset_edit_logs', function (Blueprint $table): void {
+            $table->id();
+            $table->unsignedBigInteger('asset_id')->nullable();
+        });
+        Schema::create('lifecycle_logs', function (Blueprint $table): void {
+            $table->id();
+            $table->unsignedBigInteger('asset_id')->nullable();
+        });
+        Schema::create('maintenance_inspections', function (Blueprint $table): void {
+            $table->id();
+            $table->string('equipment_prc_code')->nullable();
+            $table->string('department_code')->nullable();
+            $table->string('status')->nullable();
+            $table->dateTime('closed_at')->nullable();
+        });
+
+        Schema::create('actions', function (Blueprint $table): void {
+            $table->string('a_id')->primary();
+            $table->string('a_name')->nullable();
+            $table->string('a_past_tense')->nullable();
+            $table->string('a_icon')->nullable();
+        });
+
+        foreach (LifecycleStatus::cases() as $status) {
+            DB::table('actions')->insertOrIgnore(['a_id' => $status->actionId(), 'a_name' => $status->label(), 'a_past_tense' => $status->label()]);
+        }
+    }
+
     private function makeUser(string $role, array $permissions = [], int $departmentId = 1): AppUser
     {
         $user = AppUser::create([

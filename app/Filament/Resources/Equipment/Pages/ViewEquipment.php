@@ -44,20 +44,20 @@ class ViewEquipment extends ViewRecord
 
     public function getSubheading(): ?string
     {
-        // Managers see only the code, name and status, which the Details tab already shows.
-        if (EquipmentResource::showsOnlyBasicDetails()) {
-            return null;
+        $record = $this->getRecord();
+        $lifecycleStatus = 'Lifecycle status: '.($record->lifecycleStatus?->status_title ?? 'Unknown status');
+
+        if (! EquipmentResource::canViewLocation()) {
+            return $lifecycleStatus;
         }
 
-        $record = $this->getRecord();
         $location = $record->effectiveLocation()?->full_path ?? 'No location';
 
         if ($record->isAllocatedAccessory()) {
             $location .= " (via {$record->parent?->eqm_name})";
         }
-        $lifecycleStatus = $record->lifecycleStatus?->status_title ?? 'Unknown status';
 
-        return "Location: {$location} | Lifecycle status: {$lifecycleStatus}";
+        return "Location: {$location} | {$lifecycleStatus}";
     }
 
     protected function getHeaderActions(): array

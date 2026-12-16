@@ -19,42 +19,21 @@ use Filament\Schemas\Schema;
  */
 class EquipmentInfolist
 {
-    /**
-     * The asset code, name and status: all that managers see (see EquipmentResource::showsOnlyBasicDetails()).
-     *
-     * @return list<TextEntry>
-     */
-    private static function basicEntries(): array
+    private static function locationEntry(): TextEntry
     {
-        return [
-            TextEntry::make('eqm_prc_code')
-                ->label('Asset Code'),
-            TextEntry::make('eqm_name')
-                ->label('Asset Name'),
-            TextEntry::make('lifecycleStatus.status_title')
-                ->label('Status')
-                ->badge()
-                ->color(fn (Equipment $record) => $record->lifecycleStatus?->status_color)
-                ->icon(fn (Equipment $record) => $record->lifecycleStatus?->status_icon)
-                ->placeholder('—'),
-        ];
+        return TextEntry::make('location.full_path')
+            ->label('Location')
+            // Allocated accessories show their parent equipment's location.
+            ->state(fn (Equipment $record): ?string => $record->effectiveLocation()?->full_path)
+            ->helperText(fn (Equipment $record): ?string => $record->isAllocatedAccessory()
+                ? "Inherited from {$record->parent?->eqm_name}"
+                : null)
+            ->visible(fn (): bool => EquipmentResource::canViewLocation())
+            ->placeholder('—');
     }
 
     public static function configure(Schema $schema): Schema
     {
-        if (EquipmentResource::showsOnlyBasicDetails()) {
-            return $schema
-                ->components([
-                    Section::make('Asset Details')
-                        ->icon('heroicon-o-cube')
-                        ->columns(1)
-                        ->inlineLabel()
-                        ->schema(self::basicEntries()),
-                ])
-                // Two columns on wide screens, so the one section takes half the width; full width on phones.
-                ->columns(['default' => 1, 'lg' => 2]);
-        }
-
         return $schema
             ->components([
                 Section::make('Asset Details')
@@ -66,7 +45,16 @@ class EquipmentInfolist
                     // On smaller screens the left column stacks above the right one, so the order stays the same.
                     ->schema([
                         Group::make([
-                            ...self::basicEntries(),
+                            TextEntry::make('eqm_prc_code')
+                                ->label('Asset Code'),
+                            TextEntry::make('eqm_name')
+                                ->label('Asset Name'),
+                            TextEntry::make('lifecycleStatus.status_title')
+                                ->label('Status')
+                                ->badge()
+                                ->color(fn (Equipment $record) => $record->lifecycleStatus?->status_color)
+                                ->icon(fn (Equipment $record) => $record->lifecycleStatus?->status_icon)
+                                ->placeholder('—'),
                             TextEntry::make('assetType.name')
                                 ->label('Asset Type')
                                 ->placeholder('—'),
@@ -102,14 +90,7 @@ class EquipmentInfolist
                             TextEntry::make('eqm_chassis_no')
                                 ->label('Chassis #')
                                 ->placeholder('—'),
-                            TextEntry::make('location.full_path')
-                                ->label('Location')
-                                // Allocated accessories show their parent equipment's location.
-                                ->state(fn (Equipment $record): ?string => $record->effectiveLocation()?->full_path)
-                                ->helperText(fn (Equipment $record): ?string => $record->isAllocatedAccessory()
-                                    ? "Inherited from {$record->parent?->eqm_name}"
-                                    : null)
-                                ->placeholder('—'),
+                            self::locationEntry(),
                             TextEntry::make('lessee')
                                 ->label('Lessee')
                                 ->state(fn (Equipment $record): ?string => $record->currentLesseeName())
