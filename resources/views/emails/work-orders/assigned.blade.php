@@ -74,7 +74,7 @@
                             </p>
                             <p style="margin:0 0 24px;font-size:14px;color:#6b7280;line-height:1.6;">
                                 You have been assigned to a new work order. Please review the details below and take
-                                action immediately. Reply to this email to add updates for the work order.
+                                action immediately. Reply or Reply All to this email to add updates for the work order.
                             </p>
 
                             <!-- DESKTOP (2-COLUMN) TABLE (> 600px) -->

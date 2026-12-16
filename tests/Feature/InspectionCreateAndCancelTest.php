@@ -7,6 +7,7 @@ use App\Filament\Resources\MaintenanceInspections\Pages\CreateMaintenanceInspect
 use App\Filament\Resources\MaintenanceInspections\Pages\ViewMaintenanceInspection;
 use App\Filament\Resources\MaintenanceInspections\Schemas\MaintenanceInspectionForm;
 use App\Jobs\PushInspectionToAppSheet;
+use App\Mail\InspectionActionRequiredMail;
 use App\Models\AppUser;
 use App\Models\InspectionChecklist;
 use App\Models\InspectionChecklistItem;
@@ -23,6 +24,7 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Sleep;
@@ -60,7 +62,9 @@ class InspectionCreateAndCancelTest extends TestCase
             'services.appsheet.base_url' => 'https://api.appsheet.com/api/v2',
             'services.appsheet.ems_adds_items' => true,
             'services.appsheet.ems_adds_logs' => true,
+            'services.appsheet.app_url' => 'https://appsheet.test/start/abc',
         ]);
+        Mail::fake();
 
         (require base_path('database/migrations/2026_04_24_054941_create_permission_tables.php'))->up();
 
@@ -650,6 +654,38 @@ class InspectionCreateAndCancelTest extends TestCase
         $this->assertSame(1, $inspection->push_attempts);
     }
 
+    public function test_technicians_are_emailed_the_appsheet_link_once_the_inspection_is_in_appsheet(): void
+    {
+        $inspection = $this->createInspection();
+        Mail::assertNothingQueued();
+        $this->fakeEmptyAppSheet();
+
+        $this->runPush($inspection);
+        $this->runPush($inspection);
+
+        Mail::assertQueuedCount(1);
+        Mail::assertQueued(InspectionActionRequiredMail::class, function (InspectionActionRequiredMail $mail) use ($inspection): bool {
+            $mail->assertHasSubject("Inspection {$inspection->inspection_no}: please do the inspection");
+            $mail->assertSeeInHtml('Forklift 1');
+            $mail->assertSeeInHtml('To do the inspection, click this link:');
+            $mail->assertSeeInHtml('https://appsheet.test/start/abc');
+
+            return $mail->hasTo('tech@example.com');
+        });
+    }
+
+    public function test_no_inspection_email_is_sent_when_no_appsheet_link_is_set(): void
+    {
+        config(['services.appsheet.app_url' => null]);
+        $inspection = $this->createInspection();
+        $this->fakeEmptyAppSheet();
+
+        $this->runPush($inspection);
+
+        $this->assertSame(MaintenanceInspection::PUSH_SENT, $inspection->fresh()->push_state);
+        Mail::assertNothingQueued();
+    }
+
     public function test_a_retried_push_adds_only_what_appsheet_is_missing(): void
     {
         $inspection = $this->createInspection();
@@ -751,6 +787,7 @@ class InspectionCreateAndCancelTest extends TestCase
         $this->assertStringNotContainsString('secret-key', $inspection->push_error);
         $this->assertNull($inspection->appsheet_created_at);
         $this->assertSame(1, $inspection->push_attempts);
+        Mail::assertNothingQueued();
     }
 
     public function test_nothing_is_sent_while_sending_is_switched_off(): void

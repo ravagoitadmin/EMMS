@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Mail\InspectionActionRequiredMail;
 use App\Models\AimsInspection;
 use App\Models\InspectionChecklist;
 use App\Models\MaintenanceInspection;
@@ -11,6 +12,7 @@ use App\Services\Inspections\AppSheetInspectionSync as Sync;
 use App\Services\Inspections\MaintenanceInspectionSync;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Schema;
 use RuntimeException;
 use Tests\Fakes\FakeGoogleSheetReader;
@@ -26,7 +28,8 @@ class AppSheetInspectionSyncTest extends TestCase
     {
         parent::setUp();
 
-        config(['activitylog.enabled' => false]);
+        config(['activitylog.enabled' => false, 'services.appsheet.app_url' => 'https://appsheet.test/start/abc']);
+        Mail::fake();
 
         Schema::create('departments', function (Blueprint $table): void {
             $table->id('dep_id');
@@ -183,6 +186,50 @@ class AppSheetInspectionSyncTest extends TestCase
         $this->assertNull($statuses[2]->closed_at, 'an open inspection has no closing time');
         // Inspections that came from AppSheet are not sent back.
         $this->assertSame(0, MaintenanceInspection::query()->whereNotNull('push_state')->count());
+    }
+
+    /**
+     * @return list<string> the addresses of the queued inspection emails, sorted
+     */
+    private function emailed(): array
+    {
+        return Mail::queued(InspectionActionRequiredMail::class)->map(fn (InspectionActionRequiredMail $mail): string => $mail->to[0]['address'])->sort()->values()->all();
+    }
+
+    public function test_verifiers_are_emailed_once_when_an_inspection_reaches_verification(): void
+    {
+        $this->maintenance->sync([$this->maintenanceRow(['insp_status_id' => 'pitt'])], [], [], $this->lookups());
+        $this->assertSame([], $this->emailed());
+
+        $this->maintenance->sync([$this->maintenanceRow(['insp_status_id' => 'piv'])], [], [], $this->lookups());
+        $this->maintenance->sync([$this->maintenanceRow(['insp_status_id' => 'piv', 'insp_tech_remarks' => 'done'])], [], [], $this->lookups());
+
+        $this->assertSame(['verifier1@g.co', 'verifier2@g.co'], $this->emailed());
+        Mail::queued(InspectionActionRequiredMail::class)->first()->assertSeeInHtml('To verify the inspection, click this link:');
+        Mail::queued(InspectionActionRequiredMail::class)->first()->assertSeeInHtml('https://appsheet.test/start/abc');
+    }
+
+    public function test_technicians_are_emailed_for_an_inspection_requested_or_approved_in_appsheet(): void
+    {
+        $technicians = ['laav.blanche@gmail.com', 'richard.vea@ravago.com.ph', 'tech1@g.co'];
+        $recent = now()->format('n/j/Y H:i:s');
+
+        $this->maintenance->sync([$this->maintenanceRow(['insp_status_id' => 'pitt', 'insp_req_at' => $recent])], [], [], $this->lookups());
+        $this->assertSame($technicians, $this->emailed());
+
+        Mail::fake();
+        $approved = ['insp_id' => 'second', 'insp_no' => 'IN-ME-2', 'insp_status_id' => 'pim'];
+        $this->maintenance->sync([$this->maintenanceRow($approved)], [], [], $this->lookups());
+        $this->assertSame([], $this->emailed());
+        $this->maintenance->sync([$this->maintenanceRow(['insp_status_id' => 'pitt'] + $approved)], [], [], $this->lookups());
+        $this->assertSame($technicians, $this->emailed());
+    }
+
+    public function test_old_inspections_imported_for_the_first_time_email_nobody(): void
+    {
+        $this->maintenance->sync([$this->maintenanceRow(['insp_status_id' => 'pitt'])], [], [], $this->lookups());
+
+        Mail::assertNothingQueued();
     }
 
     public function test_codes_are_replaced_by_text_and_the_template_is_linked(): void

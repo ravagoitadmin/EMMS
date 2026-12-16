@@ -42,6 +42,8 @@ return [
         'app_id' => env('APPSHEET_APP_ID'),
         'access_key' => env('APPSHEET_ACCESS_KEY'),
         'base_url' => env('APPSHEET_API_URL', 'https://api.appsheet.com/api/v2'),
+        // The link technicians and verifiers open to do an inspection. EMS sends them no inspection email while empty.
+        'app_url' => env('APPSHEET_APP_URL'),
         'timeout' => max(5, (int) env('APPSHEET_TIMEOUT_SECONDS', 30)),
         // How often (minutes, 1 to 60) lessees:sync compares the EMS lessees with the AppSheet lessees tab.
         'lessees_sync_minutes' => min(60, max(1, (int) env('APPSHEET_LESSEES_SYNC_MINUTES', 2))),

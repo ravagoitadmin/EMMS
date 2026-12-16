@@ -2,6 +2,7 @@
 
 namespace App\Jobs;
 
+use App\Mail\InspectionActionRequiredMail;
 use App\Models\MaintenanceInspection;
 use App\Services\AppSheet\AppSheetClient;
 use App\Services\Inspections\AppSheetInspectionPusher;
@@ -62,6 +63,8 @@ class PushInspectionToAppSheet implements ShouldBeUniqueUntilProcessing, ShouldQ
             'push_attempted_at' => now(),
         ])->save();
 
+        $isNewToAppSheet = $inspection->appsheet_created_at === null;
+
         try {
             $pusher->push($inspection);
 
@@ -97,5 +100,9 @@ class PushInspectionToAppSheet implements ShouldBeUniqueUntilProcessing, ShouldQ
                 'push_state' => MaintenanceInspection::PUSH_SENT,
                 'push_error' => null,
             ]);
+
+        if ($isNewToAppSheet) {
+            InspectionActionRequiredMail::queueFor($inspection->refresh());
+        }
     }
 }

@@ -2,6 +2,7 @@
 
 namespace App\Services\Inspections;
 
+use App\Mail\InspectionActionRequiredMail;
 use App\Models\InspectionChecklist;
 use App\Models\MaintenanceInspection;
 use Illuminate\Support\Facades\DB;
@@ -169,10 +170,16 @@ class MaintenanceInspectionSync
         }
 
         $inspection = $local ?? new MaintenanceInspection;
+        $previousCode = $local?->status_code;
         $inspection->fill($attributes)->save();
 
         $this->syncItems($inspection, $sheetItems);
         $this->syncLogs($inspection, $logRows);
+
+        // One seen for the first time counts only if requested in the last day, so a first import emails nobody old.
+        if ($local === null ? $inspection->requested_at?->gte(now()->subDay()) : $previousCode !== null && $previousCode !== $inspection->status_code) {
+            InspectionActionRequiredMail::queueFor($inspection);
+        }
     }
 
     /**

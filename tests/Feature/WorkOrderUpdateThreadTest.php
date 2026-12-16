@@ -326,6 +326,8 @@ class WorkOrderUpdateThreadTest extends TestCase
         $mail->assertSeeInHtml('Line one<br />', false);
         $mail->assertSeeInHtml('Line &lt;two&gt;', false);
         $mail->assertSeeInHtml('--- Please reply above this line ---');
+        $mail->assertSeeInHtml('Reply or Reply All');
+        (new WorkOrderAssignedMail($workOrder))->assertSeeInHtml('Reply or Reply All');
     }
 
     public function test_only_photos_within_the_size_limits_are_emailed(): void
