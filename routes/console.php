@@ -50,19 +50,20 @@ Schedule::command('inspections:push-pending')
     ->withoutOverlapping(10)
     ->onOneServer();
 
-// Technicians and verifiers in EMS are sent to the AppSheet users / user_role tabs when they change; once an hour
-// the whole list is compared, which also removes people deleted from EMS. Does nothing until APPSHEET_PUSH_ENABLED=true.
+// EMS users and their roles are sent to the AppSheet users / roles / user_role tabs when they change; the whole list is
+// also compared every APPSHEET_MEMBERS_SYNC_MINUTES (1 to 60, default 2), which takes roles from people deleted or
+// deactivated in EMS and repairs failed sends. Does nothing until APPSHEET_PUSH_ENABLED=true.
 Schedule::command('appsheet:push-members')
-    ->hourly()
-    ->withoutOverlapping()
+    ->cron('*/'.config('services.appsheet.members_sync_minutes').' * * * *')
+    ->withoutOverlapping(10)
     ->onOneServer();
 
 // Lessees are sent to the AppSheet lessees tab when they change; this also picks up lessees added in AppSheet and
-// repairs failed sends. APPSHEET_LESSEES_SYNC_MINUTES sets how often (1 to 60, default 60). Does nothing until
+// repairs failed sends. APPSHEET_LESSEES_SYNC_MINUTES sets how often (1 to 60, default 2). Does nothing until
 // APPSHEET_PUSH_ENABLED=true.
 Schedule::command('lessees:sync')
     ->cron('*/'.config('services.appsheet.lessees_sync_minutes').' * * * *')
-    ->withoutOverlapping()
+    ->withoutOverlapping(10)
     ->onOneServer();
 
 // Closed AIMS inspections are copied once a day, at the time set on its sync manager page (default 01:15).

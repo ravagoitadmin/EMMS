@@ -8,8 +8,8 @@ use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 
 /**
- * Sends one person's technician / verifier roles to AppSheet after their EMS account changed. A failure is retried
- * here, and the hourly appsheet:push-members puts right anything still missed.
+ * Sends one person and their roles to AppSheet after their EMS account changed. A failure is retried
+ * here, and the scheduled appsheet:push-members puts right anything still missed.
  */
 class PushMemberToAppSheet implements ShouldQueue
 {

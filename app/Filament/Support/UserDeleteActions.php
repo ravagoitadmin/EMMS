@@ -39,7 +39,7 @@ class UserDeleteActions
 
                 $action->cancel();
             })
-            // A deleted technician or verifier is taken off AppSheet.
+            // A deleted user loses their roles in AppSheet.
             ->after(fn (AppUser $record) => PushMemberToAppSheet::dispatch([(string) $record->user_email]));
     }
 

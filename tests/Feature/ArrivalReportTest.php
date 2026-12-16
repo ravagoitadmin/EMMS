@@ -244,7 +244,7 @@ class ArrivalReportTest extends AssetMovementTestCase
 
         Mail::assertQueuedCount(1);
         Mail::assertQueued(ArrivalReportMail::class, fn (ArrivalReportMail $mail): bool => $mail->hasTo('maintenance@ravago.com.ph'));
-        // An address, not a person: it gets no bell and cannot answer the report.
+        // With no account behind it, the address gets no bell and cannot answer the report.
         $this->assertSame(3, DB::table('notifications')->count());
         $this->assertFalse(AppUser::query()->where('user_email', 'maintenance@ravago.com.ph')->exists());
         $this->assertCount(3, $report->responses);

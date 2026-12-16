@@ -11,7 +11,7 @@ class PushAppSheetMembers extends Command
 {
     protected $signature = 'appsheet:push-members';
 
-    protected $description = 'Send the technicians and verifiers in EMS to the AppSheet users / user_role tabs (adds missing, removes taken-away roles)';
+    protected $description = 'Send the EMS users and their roles to the AppSheet users / roles / user_role tabs (adds missing, removes taken-away roles)';
 
     public function handle(AppSheetClient $client, AppSheetMemberPusher $pusher): int
     {
@@ -30,7 +30,7 @@ class PushAppSheetMembers extends Command
             return self::FAILURE;
         }
 
-        $this->info("Roles added: {$result['added']}. Roles removed: {$result['removed']}. People added or updated: {$result['users']}.");
+        $this->info("Roles added: {$result['added']}. Roles removed: {$result['removed']}. People added or updated: {$result['users']}. Role names added or renamed: {$result['roles']}. Departments added: {$result['departments']}.");
 
         return self::SUCCESS;
     }

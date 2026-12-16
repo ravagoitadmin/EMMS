@@ -3,7 +3,7 @@
 namespace Tests\Feature;
 
 use App\Filament\Resources\AdminManagers\Pages\CreateAdminManager;
-use App\Filament\Resources\AppUsers\Pages\CreateAppUser;
+use App\Filament\Resources\AdminManagers\Pages\EditAdminManager;
 use App\Filament\Resources\InspectionChecklists\InspectionChecklistResource;
 use App\Filament\Resources\Technicians\Pages\CreateTechnician;
 use App\Filament\Resources\Technicians\Pages\EditTechnician;
@@ -116,26 +116,25 @@ class DepartmentMembersTest extends TestCase
         return Role::query()->whereIn('name', $names)->pluck('id')->map(fn ($id): string => (string) $id)->all();
     }
 
-    public function test_a_mailbox_that_only_receives_emails_cannot_be_added_as_a_user(): void
+    public function test_the_shared_arrival_report_address_can_be_added_as_an_electrical_user(): void
     {
         config(['arrival_reports.emails' => 'maintenance@ravago.com.ph']);
-        foreach (['AdminManagerResource', 'AppUserResource'] as $resource) {
-            foreach (['ViewAny', 'Create'] as $ability) {
-                Role::findByName('super_admin')->givePermissionTo(Permission::create(['name' => "{$ability}:{$resource}", 'guard_name' => 'web']));
-            }
-        }
-        app(PermissionRegistrar::class)->forgetCachedPermissions();
-        $admin = $this->makeUser($this->opsId, ['super_admin']);
-        $this->actingAs($admin);
+        $this->actingAs($this->makeUser($this->opsId, ['super_admin']));
 
-        foreach ([CreateTechnician::class, CreateAdminManager::class, CreateAppUser::class] as $page) {
-            Livewire::test($page)
-                ->fillForm(['user_fname' => 'Shared', 'user_lname' => 'Mailbox', 'user_email' => 'Maintenance@ravago.com.ph'])
-                ->call('create')
-                ->assertHasFormErrors(['user_email']);
-        }
+        Livewire::test(CreateTechnician::class)
+            ->fillForm([
+                'user_fname' => 'Shared',
+                'user_lname' => 'Mailbox',
+                'user_email' => 'maintenance@ravago.com.ph',
+                'user_dep_id' => $this->elecId,
+                'roles' => $this->roleIds('technician'),
+                'is_active' => true,
+            ])
+            ->call('create')
+            ->assertHasNoFormErrors();
 
-        $this->assertFalse(AppUser::query()->where('user_email', 'like', 'maintenance@%')->exists());
+        $member = Technician::query()->where('user_email', 'maintenance@ravago.com.ph')->sole();
+        $this->assertSame($this->elecId, (int) $member->user_dep_id);
     }
 
     public function test_an_account_that_already_has_such_an_address_can_still_be_edited(): void
@@ -148,6 +147,34 @@ class DepartmentMembersTest extends TestCase
             ->fillForm(['user_fname' => 'Renamed', 'roles' => $this->roleIds('technician')])
             ->call('save')
             ->assertHasNoFormErrors();
+    }
+
+    public function test_an_admin_manager_added_or_changed_is_sent_to_appsheet(): void
+    {
+        foreach (['ViewAny', 'View', 'Create', 'Update'] as $ability) {
+            Role::findByName('super_admin')->givePermissionTo(Permission::create(['name' => "{$ability}:AdminManagerResource", 'guard_name' => 'web']));
+        }
+        app(PermissionRegistrar::class)->forgetCachedPermissions();
+        $this->actingAs($this->makeUser($this->opsId, ['super_admin']));
+
+        Livewire::test(CreateAdminManager::class)
+            ->fillForm(['user_fname' => 'Ada', 'user_lname' => 'Santos', 'user_email' => 'ada@example.com', 'user_dep_id' => $this->opsId, 'is_active' => true])
+            ->call('create')
+            ->assertHasNoFormErrors();
+
+        Queue::assertPushed(PushMemberToAppSheet::class, fn (PushMemberToAppSheet $job): bool => $job->emails === ['ada@example.com']);
+
+        $admin = AppUser::query()->where('user_email', 'ada@example.com')->sole();
+        // The screen lists asset managers only.
+        Role::findOrCreate('asset_manager', 'web');
+        $admin->assignRole('asset_manager');
+
+        Livewire::test(EditAdminManager::class, ['record' => $admin->getKey()])
+            ->fillForm(['user_email' => 'ada.santos@example.com'])
+            ->call('save')
+            ->assertHasNoFormErrors();
+
+        Queue::assertPushed(PushMemberToAppSheet::class, fn (PushMemberToAppSheet $job): bool => $job->emails === ['ada.santos@example.com', 'ada@example.com']);
     }
 
     public function test_the_templates_screen_is_called_inspection_templates(): void

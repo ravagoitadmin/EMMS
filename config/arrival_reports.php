@@ -8,7 +8,7 @@ return [
     |--------------------------------------------------------------------------
     |
     | Shared mailboxes that get the "new arrival report" email besides the maintenance managers, comma-separated.
-    | They only receive that email: they have no account, and the user forms refuse to create one for them.
+    | An address needs no account to get it, and one that also has an account still gets a single copy.
     | maintenance@ is the shared address of the Electrical and Mechanical departments.
     |
     */

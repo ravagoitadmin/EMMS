@@ -28,7 +28,7 @@ class EditAppUser extends EditRecord
         $this->emailBeforeSave = $this->record->getOriginal('user_email');
     }
 
-    /** Technicians and verifiers use AppSheet: send their roles, department and name there. */
+    /** AppSheet keeps the same users: send their roles, department and name there. */
     protected function afterSave(): void
     {
         PushMemberToAppSheet::dispatch(array_values(array_filter([$this->record->user_email, $this->emailBeforeSave])))->afterCommit();

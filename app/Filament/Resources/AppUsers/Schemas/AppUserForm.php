@@ -2,7 +2,6 @@
 
 namespace App\Filament\Resources\AppUsers\Schemas;
 
-use App\Services\ArrivalReports\ArrivalReportNotifier;
 use Filament\Actions\Action;
 use Filament\Forms\Components\CheckboxList;
 use Filament\Forms\Components\Select;
@@ -28,7 +27,6 @@ class AppUserForm
                 TextInput::make('user_email')
                     ->label('Email')
                     ->email()
-                    ->rule(ArrivalReportNotifier::notAUserRule())
                     ->unique()
                     ->required(),
                 Select::make('user_dep_id')

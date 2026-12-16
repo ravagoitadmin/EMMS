@@ -429,7 +429,9 @@ class ClosedInspectionScreensTest extends TestCase
         $this->assertSame('* * * * *', $find('inspections:sync', 'maintenance')?->expression);
         $this->assertSame('15 1 * * *', $find('inspections:sync', 'aims')?->expression);
         $this->assertSame('* * * * *', $find('inspections:push-pending')?->expression);
-        $this->assertSame('0 * * * *', $find('appsheet:push-members')?->expression);
+        $this->assertSame('*/2 * * * *', $find('appsheet:push-members')?->expression);
+        $this->assertSame('*/2 * * * *', $find('lessees:sync')?->expression);
+        $this->assertTrue($find('appsheet:push-members')->withoutOverlapping);
         $this->assertTrue($find('inspections:sync', 'maintenance')->withoutOverlapping);
         $this->assertTrue($find('inspections:sync', 'aims')->withoutOverlapping);
         $this->assertTrue($find('inspections:push-pending')->withoutOverlapping);

@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\AdminManagers\Pages;
 
 use App\Filament\Resources\AdminManagers\AdminManagerResource;
+use App\Jobs\PushMemberToAppSheet;
 use App\Models\Role;
 use Filament\Resources\Pages\CreateRecord;
 
@@ -18,5 +19,7 @@ class CreateAdminManager extends CreateRecord
         );
 
         $this->record->assignRole($role);
+
+        PushMemberToAppSheet::dispatch([(string) $this->record->user_email])->afterCommit();
     }
 }
