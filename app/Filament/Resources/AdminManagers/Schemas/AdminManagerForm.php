@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\AdminManagers\Schemas;
 
+use App\Services\ArrivalReports\ArrivalReportNotifier;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
@@ -27,6 +28,7 @@ class AdminManagerForm
                 TextInput::make('user_email')
                     ->label('Email')
                     ->email()
+                    ->rule(ArrivalReportNotifier::notAUserRule())
                     ->required(),
                 Select::make('user_dep_id')
                     ->label('Department')

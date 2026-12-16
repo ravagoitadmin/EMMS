@@ -2,6 +2,8 @@
 
 namespace Tests\Feature;
 
+use App\Filament\Resources\AdminManagers\Pages\CreateAdminManager;
+use App\Filament\Resources\AppUsers\Pages\CreateAppUser;
 use App\Filament\Resources\InspectionChecklists\InspectionChecklistResource;
 use App\Filament\Resources\Technicians\Pages\CreateTechnician;
 use App\Filament\Resources\Technicians\Pages\EditTechnician;
@@ -112,6 +114,40 @@ class DepartmentMembersTest extends TestCase
     private function roleIds(string ...$names): array
     {
         return Role::query()->whereIn('name', $names)->pluck('id')->map(fn ($id): string => (string) $id)->all();
+    }
+
+    public function test_a_mailbox_that_only_receives_emails_cannot_be_added_as_a_user(): void
+    {
+        config(['arrival_reports.emails' => 'maintenance@ravago.com.ph']);
+        foreach (['AdminManagerResource', 'AppUserResource'] as $resource) {
+            foreach (['ViewAny', 'Create'] as $ability) {
+                Role::findByName('super_admin')->givePermissionTo(Permission::create(['name' => "{$ability}:{$resource}", 'guard_name' => 'web']));
+            }
+        }
+        app(PermissionRegistrar::class)->forgetCachedPermissions();
+        $admin = $this->makeUser($this->opsId, ['super_admin']);
+        $this->actingAs($admin);
+
+        foreach ([CreateTechnician::class, CreateAdminManager::class, CreateAppUser::class] as $page) {
+            Livewire::test($page)
+                ->fillForm(['user_fname' => 'Shared', 'user_lname' => 'Mailbox', 'user_email' => 'Maintenance@ravago.com.ph'])
+                ->call('create')
+                ->assertHasFormErrors(['user_email']);
+        }
+
+        $this->assertFalse(AppUser::query()->where('user_email', 'like', 'maintenance@%')->exists());
+    }
+
+    public function test_an_account_that_already_has_such_an_address_can_still_be_edited(): void
+    {
+        $member = $this->makeUser($this->mechId, ['technician'], 'maintenance@ravago.com.ph');
+        config(['arrival_reports.emails' => 'maintenance@ravago.com.ph']);
+        $this->actingAs($this->manager);
+
+        Livewire::test(EditTechnician::class, ['record' => $member->getKey()])
+            ->fillForm(['user_fname' => 'Renamed', 'roles' => $this->roleIds('technician')])
+            ->call('save')
+            ->assertHasNoFormErrors();
     }
 
     public function test_the_templates_screen_is_called_inspection_templates(): void

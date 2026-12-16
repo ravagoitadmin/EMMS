@@ -8,9 +8,11 @@ use App\Models\AppUser;
 use App\Models\ArrivalReport;
 use App\Models\Department;
 use App\Models\WorkOrder;
+use Closure;
 use Filament\Actions\Action;
 use Filament\Notifications\Notification;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Mail;
 use Throwable;
 
@@ -31,7 +33,12 @@ class ArrivalReportNotifier
             ->actions([Action::make('view')->label('Open report')->url($url)])
             ->sendToDatabase($managers));
 
-        $emails = $managers->pluck('user_email')->filter()->unique()->values()->all();
+        $emails = $managers->pluck('user_email')
+            ->concat(self::extraEmails())
+            ->filter()
+            ->unique(fn (string $email): string => strtolower($email))
+            ->values()
+            ->all();
 
         if ($emails !== []) {
             $this->attempt(fn () => Mail::to($emails)->queue(new ArrivalReportMail($report, $url)));
@@ -67,6 +74,41 @@ class ArrivalReportNotifier
                 ->when($departmentId, fn ($query) => $query->whereKey($departmentId))
                 ->pluck('dep_id'))
             ->get();
+    }
+
+    /**
+     * Form rule for a user's email: a mailbox that only receives emails cannot be made a user account. An account
+     * that already has the address is left alone.
+     *
+     * @return Closure(?Model): Closure
+     */
+    public static function notAUserRule(): Closure
+    {
+        return fn (?Model $record): Closure => function (string $attribute, mixed $value, Closure $fail) use ($record): void {
+            $email = strtolower(trim((string) $value));
+
+            if ($email === strtolower((string) $record?->getAttribute('user_email'))) {
+                return;
+            }
+
+            if (in_array($email, array_map('strtolower', self::extraEmails()), true)) {
+                $fail('This address only receives the arrival report emails. It cannot be a user account.');
+            }
+        };
+    }
+
+    /**
+     * Shared mailboxes that get the new report email too (config/arrival_reports.php).
+     *
+     * @return list<string>
+     */
+    private static function extraEmails(): array
+    {
+        return collect(explode(',', (string) config('arrival_reports.emails')))
+            ->map(fn (string $email): string => trim($email))
+            ->filter(fn (string $email): bool => filter_var($email, FILTER_VALIDATE_EMAIL) !== false)
+            ->values()
+            ->all();
     }
 
     private function attempt(callable $callback): void

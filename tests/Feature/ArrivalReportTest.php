@@ -236,6 +236,34 @@ class ArrivalReportTest extends AssetMovementTestCase
             && ! $mail->hasTo('ina.inactive@example.test'));
     }
 
+    public function test_the_shared_maintenance_address_also_gets_the_new_report_email_and_nothing_else(): void
+    {
+        Mail::fake();
+
+        $report = $this->report($this->unit());
+
+        Mail::assertQueuedCount(1);
+        Mail::assertQueued(ArrivalReportMail::class, fn (ArrivalReportMail $mail): bool => $mail->hasTo('maintenance@ravago.com.ph'));
+        // An address, not a person: it gets no bell and cannot answer the report.
+        $this->assertSame(3, DB::table('notifications')->count());
+        $this->assertFalse(AppUser::query()->where('user_email', 'maintenance@ravago.com.ph')->exists());
+        $this->assertCount(3, $report->responses);
+    }
+
+    public function test_the_extra_addresses_come_from_the_setting_without_repeats_or_bad_entries(): void
+    {
+        Mail::fake();
+        config(['arrival_reports.emails' => ' Mia.Mech@example.test, extra@example.test,,not-an-email']);
+
+        $this->report($this->unit());
+
+        Mail::assertQueued(ArrivalReportMail::class, function (ArrivalReportMail $mail): bool {
+            $addresses = collect($mail->to)->pluck('address')->map(fn (string $address): string => strtolower($address))->sort()->values()->all();
+
+            return $addresses === ['eli.elec@example.test', 'extra@example.test', 'mia.mech@example.test', 'pat.prev@example.test'];
+        });
+    }
+
     public function test_a_failing_notification_does_not_stop_the_report_from_saving(): void
     {
         Schema::drop('notifications');

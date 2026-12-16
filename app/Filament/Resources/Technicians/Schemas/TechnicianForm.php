@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\Technicians\Schemas;
 
 use App\Services\AppSheet\AppSheetMemberPusher;
+use App\Services\ArrivalReports\ArrivalReportNotifier;
 use Filament\Forms\Components\CheckboxList;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
@@ -40,6 +41,7 @@ class TechnicianForm
                         TextInput::make('user_email')
                             ->label('Email')
                             ->email()
+                            ->rule(ArrivalReportNotifier::notAUserRule())
                             ->unique()
                             ->required(),
                         TextInput::make('user_contact_no')
