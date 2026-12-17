@@ -93,6 +93,9 @@ class WorkOrderEmailLayoutTest extends TestCase
 
             $this->assertStringContainsString('max-width:600px', $html, $name);
             $this->assertStringNotContainsString('width="600"', $html, $name);
+            $this->assertStringContainsString('background-color:#f4f4f5;padding:8px 0;', $html, $name.' has no side margin around the card');
+            $this->assertStringContainsString('padding-left: 8px !important', $html, $name.' has small side margins on a phone');
+            $this->assertStringContainsString('.wo-cell', $html, $name.' has tighter detail rows on a phone');
             $this->assertStringContainsString('Work Order No.', $html, $name);
             $this->assertStringContainsString('WOM261217001', $html, $name);
             $this->assertStringContainsString('Assigned Technicians', $html, $name);
@@ -100,6 +103,7 @@ class WorkOrderEmailLayoutTest extends TestCase
             $this->assertStringContainsString('Problem Reported', $html, $name);
             $this->assertStringContainsString('display:block;padding:16px', $html, $name, 'full-width button');
             $this->assertStringNotContainsString('WO No.', $html, $name);
+            $this->assertDoesNotMatchRegularExpression('/>\s*(Hello|Hi|Dear)\b/i', $html, $name.' goes straight to the point, with no greeting');
             $this->assertStringNotContainsString('Requestor Problem Description', $html, $name);
             $this->assertStringNotContainsString('class="cta-button"', $html, $name);
         }

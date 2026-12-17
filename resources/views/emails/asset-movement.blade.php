@@ -4,6 +4,7 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    @include('emails.partials.responsive-styles')
 </head>
 
 @php
@@ -13,13 +14,13 @@
 @endphp
 
 <body style="margin:0;padding:0;background-color:#f4f4f5;font-family:Arial,sans-serif;">
-    <table width="100%" cellpadding="0" cellspacing="0" style="background-color:#f4f4f5;padding:40px 0;">
+    <table width="100%" cellpadding="0" cellspacing="0" style="background-color:#f4f4f5;padding:8px 0;">
         <tr>
             <td align="center">
-                <table width="600" cellpadding="0" cellspacing="0"
-                    style="width:600px;max-width:100%;background-color:#ffffff;border-radius:8px;overflow:hidden;">
+                <table width="100%" cellpadding="0" cellspacing="0" class="email-container"
+                    style="width:100%;max-width:600px;background-color:#ffffff;border-radius:8px;overflow:hidden;">
                     <tr>
-                        <td style="background-color:{{ $headerColor }};padding:24px 32px;">
+                        <td class="email-header" style="background-color:{{ $headerColor }};padding:24px 32px;">
                             <p style="margin:0 0 4px;color:#ffffff;font-size:12px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;">
                                 {{ $assetType }} {{ $isOut ? 'left the yard' : 'came back in' }}
                             </p>
@@ -27,8 +28,8 @@
                         </td>
                     </tr>
                     <tr>
-                        <td style="padding:28px 32px;">
-                            <table width="100%" cellpadding="0" cellspacing="0"
+                        <td class="email-body" style="padding:28px 32px;">
+                            <table width="100%" cellpadding="0" cellspacing="0" class="detail-table"
                                 style="background-color:#f9fafb;border:1px solid #e5e7eb;margin-bottom:20px;">
                                 @foreach ($details as $label => $value)
                                     <tr>
@@ -44,7 +45,7 @@
 
                             @if ($tripUrl)
                                 <p style="margin:0 0 24px;">
-                                    <a href="{{ $tripUrl }}"
+                                    <a href="{{ $tripUrl }}" class="cta-button"
                                         style="display:inline-block;background-color:#03449d;color:#ffffff;text-decoration:none;font-size:13px;font-weight:700;padding:10px 18px;border-radius:6px;">View in EMS</a>
                                 </p>
                             @endif

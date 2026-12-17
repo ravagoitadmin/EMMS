@@ -33,8 +33,12 @@
             .email-header,
             .email-body,
             .email-footer {
-                padding-left: 20px !important;
-                padding-right: 20px !important;
+                padding-left: 8px !important;
+                padding-right: 8px !important;
+            }
+
+            .wo-cell {
+                padding: 10px !important;
             }
 
             .desktop-table {
@@ -52,7 +56,7 @@
 
 <body style="margin:0;padding:0;background-color:#f4f4f5;font-family:Arial,sans-serif;">
 
-    <table width="100%" cellpadding="0" cellspacing="0" style="background-color:#f4f4f5;padding:16px 8px;">
+    <table width="100%" cellpadding="0" cellspacing="0" style="background-color:#f4f4f5;padding:8px 0;">
         <tr>
             <td align="center">
                 <table width="100%" cellpadding="0" cellspacing="0" class="email-container"
@@ -80,12 +84,11 @@
                         <td class="email-body" style="padding:32px 40px;">
                             <p style="margin:0 0 24px;font-size:14px;color:#6b7280;line-height:1.6;">
                                 @if ($recipientType === 'requestor')
-                                    You have cancelled the following work order. The manager has been notified.
+                                    Work order cancelled. The manager was notified.
                                 @else
-                                    The following work order has been cancelled by
+                                    Work order cancelled by
                                     <strong style="color:#111827;">{{ $canceller->user_fname }}
                                         {{ $canceller->user_lname }}</strong>.
-                                    Please review the reason below.
                                 @endif
                             </p>
 

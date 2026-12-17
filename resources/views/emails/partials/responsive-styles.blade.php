@@ -14,8 +14,8 @@
         .email-header,
         .email-body,
         .email-footer {
-            padding-left: 20px !important;
-            padding-right: 20px !important;
+            padding-left: 8px !important;
+            padding-right: 8px !important;
         }
 
         .email-header {
@@ -29,8 +29,8 @@
         }
 
         .detail-table td {
-            padding-left: 14px !important;
-            padding-right: 14px !important;
+            padding-left: 10px !important;
+            padding-right: 10px !important;
         }
 
         /* Stack label above value instead of squeezing them side by side */

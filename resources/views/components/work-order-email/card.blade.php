@@ -35,7 +35,7 @@
     @foreach ($lines as $label => $value)
         @continue(blank($value))
         <tr>
-            <td style="padding:12px 16px;border-top:1px solid #e5e7eb;">
+            <td class="wo-cell" style="padding:12px 16px;border-top:1px solid #e5e7eb;">
                 <div style="font-size:12px;font-weight:700;color:#6b7280;margin-bottom:3px;">{{ $label }}</div>
                 <div style="font-size:15px;color:#111827;line-height:1.5;word-break:break-word;">{!! nl2br(e($value)) !!}</div>
             </td>
@@ -44,7 +44,7 @@
     @if ($callout && filled($callout['text'] ?? null))
         @php [$background, $border] = $tones[$callout['tone'] ?? 'info']; @endphp
         <tr>
-            <td style="padding:12px 16px;border-top:1px solid #e5e7eb;">
+            <td class="wo-cell" style="padding:12px 16px;border-top:1px solid #e5e7eb;">
                 <div style="font-size:12px;font-weight:700;color:#6b7280;margin-bottom:6px;">{{ $callout['label'] }}</div>
                 <div style="font-size:15px;color:#111827;line-height:1.5;background-color:{{ $background }};border:1px solid {{ $border }};border-radius:4px;padding:10px 12px;word-break:break-word;">{!! nl2br(e($callout['text'])) !!}</div>
             </td>

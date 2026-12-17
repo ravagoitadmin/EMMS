@@ -33,8 +33,12 @@
             .email-header,
             .email-body,
             .email-footer {
-                padding-left: 20px !important;
-                padding-right: 20px !important;
+                padding-left: 8px !important;
+                padding-right: 8px !important;
+            }
+
+            .wo-cell {
+                padding: 10px !important;
             }
 
             .desktop-table {
@@ -52,7 +56,7 @@
 
 <body style="margin:0;padding:0;background-color:#f4f4f5;font-family:Arial,sans-serif;">
 
-    <table width="100%" cellpadding="0" cellspacing="0" style="background-color:#f4f4f5;padding:16px 8px;">
+    <table width="100%" cellpadding="0" cellspacing="0" style="background-color:#f4f4f5;padding:8px 0;">
         <tr>
             <td align="center">
                 <table width="100%" cellpadding="0" cellspacing="0" class="email-container"
@@ -62,18 +66,15 @@
                     <tr>
                         <td class="email-header" style="background-color:#4f46e5;padding:30px 40px;">
                             <h1 style="margin:0;color:#ffffff;font-size:20px;font-weight:700;">🔧 New Work Order for You</h1>
-                            <p style="margin:6px 0 0;color:#c7d2fe;font-size:13px;">You are one of the assigned technicians.</p>
+                            <p style="margin:6px 0 0;color:#c7d2fe;font-size:13px;">{{ collect([$workOrder->wo_no, $workOrder->equipment?->eqm_name])->filter()->implode(" · ") }}</p>
                         </td>
                     </tr>
 
                     <!-- Body -->
                     <tr>
                         <td class="email-body" style="padding:32px 40px;">
-                            <p style="margin:0 0 20px;font-size:15px;color:#374151;">
-                                Hello <strong>{{ $worker?->user_fname ?? 'Team' }}</strong>,
-                            </p>
                             <p style="margin:0 0 24px;font-size:14px;color:#6b7280;line-height:1.6;">
-                                You are one of the assigned technicians for the work order below. Please read the details and start the work. Open the work order in EMS to add progress updates.
+                                You are assigned to this work order. Start the work and post progress updates in EMS.
                             </p>
 
                             <x-work-order-email.card :work-order="$workOrder" :rows="[]" :callout="null" />
