@@ -3,7 +3,6 @@
 namespace App\Services\Inspections;
 
 use App\Models\AimsInspection;
-use App\Models\MaintenanceInspection;
 use App\Models\SyncAuditLog;
 use App\Services\Google\GoogleSheetReader;
 use App\Services\Inspections\AppSheetInspectionSync as Sync;
@@ -11,26 +10,22 @@ use InvalidArgumentException;
 use Throwable;
 
 /**
- * Runs one inspection sync end to end. Maintenance: every inspection, open or closed, is added or updated (every
- * minute). AIMS: closed inspections are imported once (daily). Used by the scheduled command and the sync manager pages.
+ * Runs the AIMS inspection sync end to end: closed AIMS inspections are imported once (daily). Maintenance inspections
+ * are done in EMS and are not synced. Used by the scheduled command and the AIMS sync manager page.
  */
 class InspectionSyncRunner
 {
-    public const MAINTENANCE = 'maintenance';
-
     public const AIMS = 'aims';
 
-    public const KINDS = [self::MAINTENANCE, self::AIMS];
+    public const KINDS = [self::AIMS];
 
     public function __construct(
         private readonly GoogleSheetReader $reader,
         private readonly Sync $sync,
-        private readonly MaintenanceInspectionSync $maintenanceSync,
     ) {}
 
     /**
-     * Whether a run did anything worth recording. The maintenance sync runs every minute, so its quiet runs are not
-     * written to the audit or activity log.
+     * Whether a run did anything worth recording.
      *
      * @param  array{imported: int, failed: int, updated?: int}  $result
      */
@@ -40,7 +35,7 @@ class InspectionSyncRunner
     }
 
     /**
-     * @param  'maintenance'|'aims'  $kind
+     * @param  'aims'  $kind
      * @return array{sheet: string, rows: int, open: int, closed: int, skipped: int, imported: int, unresolved_equipment: int, failed: int}
      *
      * @throws Throwable when the sheet cannot be read; a failed audit row is written first
@@ -51,18 +46,14 @@ class InspectionSyncRunner
             throw new InvalidArgumentException("Unknown inspection sync kind [{$kind}].");
         }
 
-        $sheet = $kind === self::MAINTENANCE ? 'insps' : 'ainsps';
+        $sheet = 'ainsps';
 
         try {
-            $result = $kind === self::MAINTENANCE ? $this->maintenance($dryRun) : $this->aims($dryRun);
+            $result = $this->aims($dryRun);
         } catch (Throwable $exception) {
             $this->audit($sheet, 0, null, 'failed', $exception->getMessage(), $dryRun);
 
             throw $exception;
-        }
-
-        if ($kind === self::MAINTENANCE && ! self::changedSomething($result)) {
-            return ['sheet' => $sheet] + $result;
         }
 
         $this->audit(
@@ -75,45 +66,6 @@ class InspectionSyncRunner
         );
 
         return ['sheet' => $sheet] + $result;
-    }
-
-    /**
-     * Every maintenance inspection, open or closed: new ones are added, changed ones updated (all tabs are read in
-     * one Google request).
-     *
-     * @return array{rows: int, open: int, closed: int, skipped: int, imported: int, updated: int, unresolved_equipment: int, failed: int}
-     */
-    private function maintenance(bool $dryRun): array
-    {
-        $tabs = $this->reader->rowsOfSheets([
-            'insps' => MaintenanceInspectionSync::INSPECTION_COLUMNS,
-            'insp_items' => MaintenanceInspectionSync::ITEM_COLUMNS,
-            'insp_logs' => MaintenanceInspectionSync::LOG_COLUMNS,
-            'statuses' => Sync::STATUS_COLUMNS,
-            'actions' => Sync::ACTION_COLUMNS,
-            'checklists' => Sync::CHECKLIST_COLUMNS,
-        ]);
-
-        $lookups = $this->sync->buildLookups(
-            $tabs['statuses'],
-            $tabs['actions'],
-            $tabs['checklists'],
-            $this->sync->departmentLookup(),
-            $this->sync->equipmentLookup(array_column($tabs['insps'], 'insp_eqm_id')),
-        );
-
-        $result = $this->maintenanceSync->sync($tabs['insps'], $tabs['insp_items'], $tabs['insp_logs'], $lookups, $dryRun);
-
-        return [
-            'rows' => $result['rows'],
-            'open' => $result['open'],
-            'closed' => $result['closed'],
-            'skipped' => $result['unchanged'],
-            'imported' => $result['created'],
-            'updated' => $result['updated'],
-            'unresolved_equipment' => $result['unresolved_equipment'],
-            'failed' => $result['failed'],
-        ];
     }
 
     /**
@@ -139,7 +91,7 @@ class InspectionSyncRunner
     }
 
     /**
-     * @param  class-string<MaintenanceInspection|AimsInspection>  $model
+     * @param  class-string<AimsInspection>  $model
      * @param  array{plans: list<array<string, mixed>>, open: int, invalid: int, unresolved_equipment: int}  $planned
      * @param  callable(list<array<string, mixed>>): array{inserted: int, skipped: int, failed: int}  $persist
      * @return array{rows: int, open: int, closed: int, skipped: int, imported: int, unresolved_equipment: int, failed: int}

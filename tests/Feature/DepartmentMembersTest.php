@@ -8,10 +8,9 @@ use App\Filament\Resources\InspectionChecklists\InspectionChecklistResource;
 use App\Filament\Resources\Technicians\Pages\CreateTechnician;
 use App\Filament\Resources\Technicians\Pages\EditTechnician;
 use App\Filament\Resources\Technicians\Pages\ListTechnicians;
-use App\Jobs\PushMemberToAppSheet;
 use App\Models\AppUser;
 use App\Models\Technician;
-use App\Services\AppSheet\MemberRoles;
+use App\Services\Members\MemberRoles;
 use Filament\Actions\DeleteAction;
 use Filament\Facades\Filament;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -27,8 +26,7 @@ use Spatie\Permission\PermissionRegistrar;
 use Tests\TestCase;
 
 /**
- * The Members screen: a maintenance manager keeps the technicians and verifiers of their own department, and every
- * change is sent to AppSheet.
+ * The Members screen: a maintenance manager keeps the technicians and verifiers of their own department.
  */
 class DepartmentMembersTest extends TestCase
 {
@@ -149,7 +147,7 @@ class DepartmentMembersTest extends TestCase
             ->assertHasNoFormErrors();
     }
 
-    public function test_an_admin_manager_added_or_changed_is_sent_to_appsheet(): void
+    public function test_an_admin_manager_can_be_added_and_changed(): void
     {
         foreach (['ViewAny', 'View', 'Create', 'Update'] as $ability) {
             Role::findByName('super_admin')->givePermissionTo(Permission::create(['name' => "{$ability}:AdminManagerResource", 'guard_name' => 'web']));
@@ -162,8 +160,6 @@ class DepartmentMembersTest extends TestCase
             ->call('create')
             ->assertHasNoFormErrors();
 
-        Queue::assertPushed(PushMemberToAppSheet::class, fn (PushMemberToAppSheet $job): bool => $job->emails === ['ada@example.com']);
-
         $admin = AppUser::query()->where('user_email', 'ada@example.com')->sole();
         // The screen lists asset managers only.
         Role::findOrCreate('asset_manager', 'web');
@@ -174,7 +170,6 @@ class DepartmentMembersTest extends TestCase
             ->call('save')
             ->assertHasNoFormErrors();
 
-        Queue::assertPushed(PushMemberToAppSheet::class, fn (PushMemberToAppSheet $job): bool => $job->emails === ['ada.santos@example.com', 'ada@example.com']);
     }
 
     public function test_the_templates_screen_is_called_inspection_templates(): void
@@ -194,7 +189,7 @@ class DepartmentMembersTest extends TestCase
             ->assertCanNotSeeTableRecords([$other, $this->manager]);
     }
 
-    public function test_a_manager_adds_a_member_to_their_own_department_and_it_is_sent_to_appsheet(): void
+    public function test_a_manager_adds_a_member_to_their_own_department(): void
     {
         $this->actingAs($this->manager);
 
@@ -214,7 +209,6 @@ class DepartmentMembersTest extends TestCase
         $member = Technician::query()->where('user_email', 'pedro@example.com')->sole();
         $this->assertSame($this->mechId, (int) $member->user_dep_id);
         $this->assertEqualsCanonicalizing(['technician', 'verifier'], $member->roles->pluck('name')->all());
-        Queue::assertPushed(PushMemberToAppSheet::class, fn (PushMemberToAppSheet $job): bool => $job->emails === ['pedro@example.com']);
     }
 
     public function test_a_member_needs_a_role_and_only_technician_or_verifier_can_be_given(): void
@@ -232,7 +226,6 @@ class DepartmentMembersTest extends TestCase
             ->assertHasFormErrors(['roles.0']);
 
         $this->assertFalse(Technician::query()->where('user_email', 'pedro@example.com')->exists());
-        Queue::assertNotPushed(PushMemberToAppSheet::class);
     }
 
     public function test_a_super_admin_chooses_a_maintenance_department(): void
@@ -253,7 +246,7 @@ class DepartmentMembersTest extends TestCase
         $this->assertSame($this->elecId, (int) Technician::query()->where('user_email', 'pedro@example.com')->value('user_dep_id'));
     }
 
-    public function test_editing_a_member_sends_the_new_and_the_old_email_to_appsheet(): void
+    public function test_editing_a_member_changes_their_email_and_roles(): void
     {
         $member = $this->makeUser($this->mechId, ['technician'], 'old@example.com');
         $this->actingAs($this->manager);
@@ -264,10 +257,9 @@ class DepartmentMembersTest extends TestCase
             ->assertHasNoFormErrors();
 
         $this->assertSame(['verifier'], $member->fresh()->roles->pluck('name')->all());
-        Queue::assertPushed(PushMemberToAppSheet::class, fn (PushMemberToAppSheet $job): bool => $job->emails === ['new@example.com', 'old@example.com']);
     }
 
-    public function test_switching_roles_in_the_list_is_sent_to_appsheet(): void
+    public function test_switching_roles_in_the_list_changes_the_roles(): void
     {
         $member = $this->makeUser($this->mechId, ['technician'], 'tech@example.com');
         $this->actingAs($this->manager);
@@ -283,7 +275,6 @@ class DepartmentMembersTest extends TestCase
             ->assertNotified('Technician role taken away');
 
         $this->assertSame(['verifier'], $member->fresh()->roles->pluck('name')->all());
-        Queue::assertPushed(PushMemberToAppSheet::class, 2);
     }
 
     public function test_the_last_role_cannot_be_switched_off(): void
@@ -296,7 +287,6 @@ class DepartmentMembersTest extends TestCase
             ->assertNotified('Technician role not changed');
 
         $this->assertTrue($member->fresh()->hasRole('technician'));
-        Queue::assertNotPushed(PushMemberToAppSheet::class);
     }
 
     public function test_a_manager_cannot_change_members_of_another_department_or_other_managers(): void
@@ -321,7 +311,6 @@ class DepartmentMembersTest extends TestCase
         // The page refuses a hand-made request for another department's member too.
         $this->actingAs($this->manager);
         Livewire::test(EditTechnician::class, ['record' => $fellowManager->getKey()])->assertForbidden();
-        Queue::assertNotPushed(PushMemberToAppSheet::class);
     }
 
     public function test_only_technician_and_verifier_roles_can_be_switched(): void
@@ -346,7 +335,7 @@ class DepartmentMembersTest extends TestCase
         $this->assertTrue($this->manager->can('update', $member));
     }
 
-    public function test_deleting_a_member_takes_them_off_appsheet(): void
+    public function test_deleting_a_member_removes_them(): void
     {
         $member = $this->makeUser($this->mechId, ['technician'], 'gone@example.com');
         $this->actingAs($this->manager);
@@ -355,6 +344,5 @@ class DepartmentMembersTest extends TestCase
             ->callAction(DeleteAction::class);
 
         $this->assertNull(Technician::query()->find($member->getKey()));
-        Queue::assertPushed(PushMemberToAppSheet::class, fn (PushMemberToAppSheet $job): bool => $job->emails === ['gone@example.com']);
     }
 }

@@ -11,8 +11,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
- * A checklist template for maintenance inspections (the AppSheet "checklists" tab). Maintained in EMS and sent to
- * AppSheet; appsheet_id is its chk_id there.
+ * A checklist template for maintenance inspections, maintained in EMS. appsheet_id is the id it had in AppSheet.
  */
 class InspectionChecklist extends Model
 {
@@ -25,28 +24,12 @@ class InspectionChecklist extends Model
         'pm' => 'Preventive Maintenance',
     ];
 
-    public const PUSH_PENDING = 'pending';
-
-    public const PUSH_SENT = 'sent';
-
-    public const PUSH_FAILED = 'failed';
-
     protected $fillable = [
         'appsheet_id',
         'name',
         'type',
         'department_code',
-        'push_state',
-        'push_error',
-        'pushed_at',
     ];
-
-    protected function casts(): array
-    {
-        return [
-            'pushed_at' => 'datetime',
-        ];
-    }
 
     protected static function booted(): void
     {

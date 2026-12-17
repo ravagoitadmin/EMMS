@@ -2,7 +2,6 @@
 
 namespace App\Filament\Helper;
 
-use App\Models\Usr;
 use Closure;
 use Filament\Actions\Action;
 use Filament\Auth\Pages\EditProfile;
@@ -14,8 +13,8 @@ use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Js;
 
 /**
- * Filament's profile page reduced to a password form. The password is not on AppUser:
- * it lives in the company users directory (usr.userPassword), matched by email.
+ * Filament's profile page reduced to a password form. Someone who has only signed in with Google has no password yet
+ * and can set one without giving a current one.
  */
 class ChangePassword extends EditProfile
 {
@@ -41,10 +40,11 @@ class ChangePassword extends EditProfile
             ->password()
             ->revealable(filament()->arePasswordsRevealable())
             ->autocomplete('current-password')
-            ->required()
+            ->required(fn (): bool => filled($this->getUser()->password))
+            ->visible(fn (): bool => filled($this->getUser()->password))
             ->dehydrated(false)
             ->rule(fn (): Closure => function (string $attribute, mixed $value, Closure $fail): void {
-                if (! Hash::check((string) $value, (string) $this->getCompanyAccount()->userPassword)) {
+                if (! Hash::check((string) $value, (string) $this->getUser()->password)) {
                     $fail('The current password is incorrect.');
                 }
             });
@@ -62,8 +62,8 @@ class ChangePassword extends EditProfile
 
     protected function handleRecordUpdate(Model $record, array $data): Model
     {
-        // $data['password'] is already hashed by the form field. forceFill keeps Usr fully guarded.
-        $this->getCompanyAccount()->forceFill(['userPassword' => $data['password']])->save();
+        // $data['password'] is already hashed by the form field.
+        $this->getUser()->forceFill(['password' => $data['password']])->save();
 
         return $record;
     }
@@ -72,10 +72,5 @@ class ChangePassword extends EditProfile
     protected function afterSave(): void
     {
         $this->data['currentPassword'] = null;
-    }
-
-    private function getCompanyAccount(): Usr
-    {
-        return Usr::where('email', $this->getUser()->user_email)->firstOrFail();
     }
 }

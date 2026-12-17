@@ -42,6 +42,8 @@ class AppUser extends Authenticatable implements FilamentUser, HasAvatar, HasNam
 
     public $timestamps = false;
 
+    protected $hidden = ['password'];
+
     /** Never written to the activity log (secrets / refreshed on every login). */
     protected array $activityExclude = [
         'last_seen_at',
@@ -59,6 +61,7 @@ class AppUser extends Authenticatable implements FilamentUser, HasAvatar, HasNam
     protected function casts(): array
     {
         return [
+            'password' => 'hashed',
             'is_active' => 'boolean',
             'notify_asset_movements' => 'boolean',
             'last_seen_at' => 'datetime',
@@ -97,6 +100,23 @@ class AppUser extends Authenticatable implements FilamentUser, HasAvatar, HasNam
     {
         return "{$this->user_fname} {$this->user_lname}";
         // Or simply: return $this->user_email;
+    }
+
+    /** The password reset screens call the email column "email". */
+    public function getEmailForPasswordReset(): string
+    {
+        return (string) $this->user_email;
+    }
+
+    public function routeNotificationForMail(): string
+    {
+        return (string) $this->user_email;
+    }
+
+    /** There is no remember-me column: nothing is stored when the reset screen rotates the token. */
+    public function getRememberTokenName(): string
+    {
+        return '';
     }
 
     public function canAccessPanel(Panel $panel): bool

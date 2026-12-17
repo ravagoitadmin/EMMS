@@ -3,7 +3,6 @@
 namespace App\Filament\Resources\InspectionChecklists\Pages;
 
 use App\Filament\Resources\InspectionChecklists\InspectionChecklistResource;
-use App\Models\InspectionChecklist;
 use Filament\Resources\Pages\CreateRecord;
 
 class CreateInspectionChecklist extends CreateRecord
@@ -24,14 +23,6 @@ class CreateInspectionChecklist extends CreateRecord
         abort_if(blank($data['department_code'] ?? null), 403, 'You have no department.');
 
         return $data;
-    }
-
-    protected function afterCreate(): void
-    {
-        /** @var InspectionChecklist $checklist */
-        $checklist = $this->record;
-
-        InspectionChecklistResource::sendToAppSheet($checklist);
     }
 
     protected function getRedirectUrl(): string

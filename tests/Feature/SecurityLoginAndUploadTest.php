@@ -11,8 +11,6 @@ use Filament\Forms\Components\BaseFileUpload;
 use Filament\Forms\Components\FileUpload;
 use Filament\Notifications\Notification;
 use Illuminate\Database\Schema\Blueprint;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Schema;
 use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
 use Livewire\Livewire;
@@ -26,26 +24,13 @@ class SecurityLoginAndUploadTest extends TestCase
         parent::setUp();
 
         config(['activitylog.enabled' => false]);
-        config(['database.connections.auth_db' => [
-            'driver' => 'sqlite',
-            'database' => ':memory:',
-            'prefix' => '',
-        ]]);
-        DB::purge('auth_db');
-
-        Schema::connection('auth_db')->create('usr', function (Blueprint $table): void {
-            $table->string('userId')->primary();
-            $table->string('name')->nullable();
-            $table->string('email');
-            $table->string('userPassword');
-            $table->boolean('isActive')->default(true);
-        });
 
         Schema::create('app_users', function (Blueprint $table): void {
             $table->id('user_id');
             $table->string('user_fname')->nullable();
             $table->string('user_lname')->nullable();
             $table->string('user_email')->nullable();
+            $table->string('password')->nullable();
             $table->unsignedBigInteger('user_dep_id')->nullable();
             $table->boolean('is_active')->default(true);
         });
@@ -93,9 +78,9 @@ class SecurityLoginAndUploadTest extends TestCase
         $this->assertNotSame($sessionIdBeforeLogin, session()->getId());
     }
 
-    public function test_inactive_company_account_cannot_log_in(): void
+    public function test_inactive_account_cannot_log_in(): void
     {
-        $this->createAccount('jane@example.com', companyAccountIsActive: false);
+        $this->createAccount('jane@example.com', isActive: false);
 
         Livewire::test(CustomLogin::class)
             ->fillForm(['email' => 'jane@example.com', 'password' => 'secret-password'])
@@ -105,15 +90,8 @@ class SecurityLoginAndUploadTest extends TestCase
         $this->assertGuest();
     }
 
-    public function test_missing_emms_account_gets_the_same_message_as_a_wrong_password(): void
+    public function test_unknown_email_gets_the_same_message_as_a_wrong_password(): void
     {
-        DB::connection('auth_db')->table('usr')->insert([
-            'userId' => 'U002',
-            'email' => 'outsider@example.com',
-            'userPassword' => Hash::make('secret-password'),
-            'isActive' => true,
-        ]);
-
         Livewire::test(CustomLogin::class)
             ->fillForm(['email' => 'outsider@example.com', 'password' => 'secret-password'])
             ->call('authenticate')
@@ -128,6 +106,18 @@ class SecurityLoginAndUploadTest extends TestCase
 
         Livewire::test(CustomLogin::class)
             ->fillForm(['email' => 'jane@example.com', 'password' => 'wrong-password'])
+            ->call('authenticate')
+            ->assertNotified($this->invalidLoginNotification());
+
+        $this->assertGuest();
+    }
+
+    public function test_an_account_without_a_password_cannot_log_in_with_a_password(): void
+    {
+        AppUser::create(['user_fname' => 'No', 'user_lname' => 'Password', 'user_email' => 'google@example.com', 'is_active' => true]);
+
+        Livewire::test(CustomLogin::class)
+            ->fillForm(['email' => 'google@example.com', 'password' => 'anything'])
             ->call('authenticate')
             ->assertNotified($this->invalidLoginNotification());
 
@@ -152,22 +142,17 @@ class SecurityLoginAndUploadTest extends TestCase
         $this->assertNull($this->uploadError('application/pdf'));
     }
 
-    private function createAccount(string $email, bool $companyAccountIsActive = true): AppUser
+    private function createAccount(string $email, bool $isActive = true): AppUser
     {
-        DB::connection('auth_db')->table('usr')->insert([
-            'userId' => 'U001',
-            'name' => 'Jane Doe',
-            'email' => $email,
-            'userPassword' => Hash::make('secret-password'),
-            'isActive' => $companyAccountIsActive,
-        ]);
-
-        return AppUser::create([
+        $user = AppUser::create([
             'user_fname' => 'Jane',
             'user_lname' => 'Doe',
             'user_email' => $email,
-            'is_active' => true,
+            'is_active' => $isActive,
         ]);
+        $user->forceFill(['password' => 'secret-password'])->save();
+
+        return $user;
     }
 
     private function invalidLoginNotification(): Notification

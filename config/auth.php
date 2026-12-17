@@ -2,7 +2,6 @@
 
 use App\Models\AppUser;
 use App\Models\User;
-use App\Models\Usr;
 
 return [
 
@@ -65,14 +64,9 @@ return [
 
     'providers' => [
         'app_users' => [
-            'driver' => 'eloquent',
+            'driver' => 'app_user',
             // 'model' => env('AUTH_MODEL', AppUser::class),
             'model' => AppUser::class,
-        ],
-
-        'usr' => [
-            'driver' => 'eloquent',
-            'model' => Usr::class,
         ],
 
     ],
@@ -98,7 +92,7 @@ return [
 
     'passwords' => [
         'users' => [
-            'provider' => 'usr',
+            'provider' => 'app_users',
             'table' => env('AUTH_PASSWORD_RESET_TOKEN_TABLE', 'password_reset_tokens'),
             'expire' => 60,
             'throttle' => 60,

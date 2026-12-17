@@ -11,18 +11,18 @@ use Throwable;
 class SyncInspections extends Command
 {
     protected $signature = 'inspections:sync
-        {--only= : Sync only "maintenance" or "aims" (default: both)}
+        {--only= : Kept for older schedules; only "aims" exists now}
         {--manual : Record the run as a manual one instead of a scheduled one}
         {--dry-run : Show what would be imported without writing anything}';
 
-    protected $description = 'Bring AppSheet inspections into EMS: every maintenance inspection (added or updated, any status) and closed AIMS inspections';
+    protected $description = 'Bring closed AIMS inspections from AppSheet into EMS';
 
     public function handle(InspectionSyncRunner $runner): int
     {
         $only = $this->option('only');
 
         if ($only !== null && ! in_array($only, InspectionSyncRunner::KINDS, true)) {
-            $this->error('--only must be "maintenance" or "aims".');
+            $this->error('--only must be "aims".');
 
             return self::INVALID;
         }
@@ -52,10 +52,7 @@ class SyncInspections extends Command
                 continue;
             }
 
-            // The maintenance sync runs every minute: a scheduled run that changed nothing is not logged.
-            $worthLogging = $trigger === 'Manual' || $kind !== InspectionSyncRunner::MAINTENANCE || InspectionSyncRunner::changedSomething($result);
-
-            if (! $dryRun && $worthLogging) {
+            if (! $dryRun) {
                 ActivityLogging::inspectionSync($kind, $trigger, $result['failed'] > 0 ? 'failed' : 'success', $result, $result['failed'] > 0 ? "{$result['failed']} inspection(s) could not be saved" : null, $startedAt);
             }
 

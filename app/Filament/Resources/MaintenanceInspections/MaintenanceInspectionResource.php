@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\MaintenanceInspections;
 
+use App\Filament\Resources\MaintenanceInspections\Pages\AnswerMaintenanceInspection;
 use App\Filament\Resources\MaintenanceInspections\Pages\CreateMaintenanceInspection;
 use App\Filament\Resources\MaintenanceInspections\Pages\ListMaintenanceInspections;
 use App\Filament\Resources\MaintenanceInspections\Pages\ViewMaintenanceInspection;
@@ -19,8 +20,9 @@ use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 
 /**
- * Maintenance inspections. Managers create and cancel them here (sent to AppSheet); technicians and verifiers work in
- * AppSheet, and their progress comes back every minute. Never edited or deleted in EMS.
+ * Maintenance inspections, start to finish in EMS: asset admins ask, managers approve or create and cancel, technicians
+ * answer the checklist and verifiers approve it. Every step is a permission ticked in Roles & Permissions. Never edited
+ * or deleted by hand.
  */
 class MaintenanceInspectionResource extends Resource
 {
@@ -39,11 +41,56 @@ class MaintenanceInspectionResource extends Resource
     protected static ?int $navigationSort = 4;
 
     /**
-     * Super admins see every inspection; everyone else only sees their own department's.
+     * Super admins see every inspection; everyone else sees the ones they are on or asked for, and (when ticked) their
+     * department's.
      */
     public static function getEloquentQuery(): Builder
     {
         return parent::getEloquentQuery()->with(['equipment'])->visibleTo(auth()->user());
+    }
+
+    /** Technicians and verifiers (who only do inspections, never make them) get a short, personal menu entry. */
+    private static function isFieldWorker(): bool
+    {
+        $user = auth()->user();
+
+        return $user !== null
+            && ! $user->hasRole('super_admin')
+            && ! MaintenanceInspection::allows($user, 'Create')
+            && ! MaintenanceInspection::allows($user, 'Approve')
+            && (MaintenanceInspection::allows($user, 'Answer') || MaintenanceInspection::allows($user, 'Verify'));
+    }
+
+    public static function getNavigationLabel(): string
+    {
+        return static::isFieldWorker() ? 'My Inspections' : 'Inspection';
+    }
+
+    public static function getNavigationSort(): ?int
+    {
+        return static::isFieldWorker() ? 1 : static::$navigationSort;
+    }
+
+    /** How many inspections are waiting for the person, so they see it without opening the menu. */
+    public static function getNavigationBadge(): ?string
+    {
+        $user = auth()->user();
+        $count = $user === null ? 0 : MaintenanceInspection::query()->waitingFor($user)->count();
+
+        return $count > 0 ? (string) $count : null;
+    }
+
+    public static function getNavigationBadgeColor(): string|array|null
+    {
+        return 'warning';
+    }
+
+    /** Managers make an inspection, asset admins and asset managers ask for one. */
+    public static function canCreate(): bool
+    {
+        $user = auth()->user();
+
+        return $user !== null && ($user->can('create', MaintenanceInspection::class) || $user->can('requestInspection', MaintenanceInspection::class));
     }
 
     public static function form(Schema $schema): Schema
@@ -75,6 +122,7 @@ class MaintenanceInspectionResource extends Resource
             'index' => ListMaintenanceInspections::route('/'),
             'create' => CreateMaintenanceInspection::route('/create'),
             'view' => ViewMaintenanceInspection::route('/{record}'),
+            'answer' => AnswerMaintenanceInspection::route('/{record}/answer'),
         ];
     }
 }

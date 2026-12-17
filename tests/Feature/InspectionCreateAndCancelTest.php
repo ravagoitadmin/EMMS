@@ -6,28 +6,21 @@ use App\Enums\LifecycleStatus;
 use App\Filament\Resources\MaintenanceInspections\Pages\CreateMaintenanceInspection;
 use App\Filament\Resources\MaintenanceInspections\Pages\ViewMaintenanceInspection;
 use App\Filament\Resources\MaintenanceInspections\Schemas\MaintenanceInspectionForm;
-use App\Jobs\PushInspectionToAppSheet;
-use App\Mail\InspectionActionRequiredMail;
 use App\Models\AppUser;
 use App\Models\InspectionChecklist;
 use App\Models\InspectionChecklistItem;
 use App\Models\MaintenanceInspection;
-use App\Services\AppSheet\AppSheetClient;
-use App\Services\AppSheet\AppSheetException;
-use App\Services\Inspections\AppSheetInspectionPusher;
 use App\Services\Inspections\InspectionManager;
 use Carbon\CarbonImmutable;
 use Filament\Facades\Filament;
 use Filament\Forms\Components\Select;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Schema\Blueprint;
-use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Schema;
-use Illuminate\Support\Sleep;
 use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
 use Spatie\Permission\Models\Role;
@@ -36,8 +29,6 @@ use Tests\TestCase;
 
 class InspectionCreateAndCancelTest extends TestCase
 {
-    private const API = 'https://api.appsheet.com/api/v2/apps/test-app/tables/*';
-
     private int $mechId;
 
     private int $elecId;
@@ -54,17 +45,9 @@ class InspectionCreateAndCancelTest extends TestCase
     {
         parent::setUp();
 
-        config([
-            'activitylog.enabled' => false,
-            'services.appsheet.enabled' => true,
-            'services.appsheet.app_id' => 'test-app',
-            'services.appsheet.access_key' => 'secret-key',
-            'services.appsheet.base_url' => 'https://api.appsheet.com/api/v2',
-            'services.appsheet.ems_adds_items' => true,
-            'services.appsheet.ems_adds_logs' => true,
-            'services.appsheet.app_url' => 'https://appsheet.test/start/abc',
-        ]);
+        config(['activitylog.enabled' => false]);
         Mail::fake();
+        Queue::fake();
 
         (require base_path('database/migrations/2026_04_24_054941_create_permission_tables.php'))->up();
 
@@ -120,6 +103,7 @@ class InspectionCreateAndCancelTest extends TestCase
             Role::create(['name' => $role, 'guard_name' => 'web']);
         }
         (require base_path('database/migrations/2026_12_03_085656_add_verifier_role.php'))->up();
+        (require base_path('database/migrations/2026_12_17_092156_add_inspection_workflow_to_maintenance_inspections.php'))->up();
 
         $this->manager = $this->makeUser($this->mechId, 'manager', 'manager@example.com');
         $this->technician = $this->makeUser($this->mechId, 'technician', 'tech@example.com');
@@ -164,73 +148,9 @@ class InspectionCreateAndCancelTest extends TestCase
         ], $overrides);
     }
 
-    /**
-     * An inspection waiting to be sent. It is saved while sending is off, so the job that runs on the sync queue
-     * leaves it waiting; afterwards the queue is faked unless the test needs jobs to run.
-     */
-    private function createInspection(bool $fakeQueueAfter = true): MaintenanceInspection
+    private function createInspection(): MaintenanceInspection
     {
-        config(['services.appsheet.enabled' => false]);
-        $inspection = app(InspectionManager::class)->create($this->data(), $this->manager);
-        config(['services.appsheet.enabled' => true]);
-
-        if ($fakeQueueAfter) {
-            Queue::fake();
-        }
-
-        return $inspection->refresh();
-    }
-
-    private function runPush(MaintenanceInspection $inspection): void
-    {
-        (new PushInspectionToAppSheet($inspection->id))->handle(app(AppSheetClient::class), app(AppSheetInspectionPusher::class));
-    }
-
-    /**
-     * AppSheet as an empty app: Find returns no rows, Add / Edit echo the rows.
-     */
-    private function fakeEmptyAppSheet(): void
-    {
-        Http::fake([self::API => fn (Request $request) => Http::response(
-            $request['Action'] === 'Find' ? [] : ['Rows' => $request['Rows']],
-        )]);
-    }
-
-    /**
-     * @return list<string> "Action table" of every call, in order
-     */
-    private function calls(): array
-    {
-        return Http::recorded()->map(fn (array $pair): string => $pair[0]['Action'].' '.basename(dirname($pair[0]->url()))
-        )->all();
-    }
-
-    public function test_a_manager_creates_an_inspection_with_its_items_and_a_created_log_and_it_is_queued_for_appsheet(): void
-    {
-        $this->travelTo(CarbonImmutable::parse('2026-12-01 09:05:00'));
-        Queue::fake();
-
-        $inspection = app(InspectionManager::class)->create($this->data(), $this->manager);
-
-        $this->assertMatchesRegularExpression('/^INM261201[A-HJ-NP-Z2-9]{4}$/', $inspection->inspection_no);
-        $this->assertMatchesRegularExpression('/^[0-9a-f]{8}$/', $inspection->appsheet_id);
-        $this->assertSame(MaintenanceInspection::STATUS_PENDING_TECH, $inspection->status);
-        $this->assertSame(MaintenanceInspection::CODE_PENDING_TECH, $inspection->status_code);
-        $this->assertSame(MaintenanceInspection::PUSH_PENDING, $inspection->push_state);
-        $this->assertSame('Forklift 1', $inspection->equipment_name);
-        $this->assertSame('FL-1', $inspection->equipment_prc_code);
-        $this->assertSame('FORKLIFT POI', $inspection->checklist_name);
-        $this->assertSame('manager@example.com', $inspection->requested_by);
-        $this->assertSame('Check before the night shift', $inspection->asset_admin_manager_note);
-        $this->assertSame(['tech@example.com'], $inspection->technicianEmails());
-        $this->assertSame(['verifier@example.com'], $inspection->verifierEmails());
-        $this->assertFalse($inspection->isClosed());
-
-        $this->assertSame(['Brakes', 'Horn'], $inspection->items()->pluck('task')->all());
-        $this->assertSame(2, $inspection->items()->whereNotNull('appsheet_id')->count());
-        $this->assertSame(['Created'], $inspection->logs()->pluck('action')->all());
-
-        Queue::assertPushed(PushInspectionToAppSheet::class, fn (PushInspectionToAppSheet $job): bool => $job->inspectionId === $inspection->id);
+        return app(InspectionManager::class)->create($this->data(), $this->manager)->refresh();
     }
 
     public function test_numbers_have_no_dashes_and_end_in_four_random_characters(): void
@@ -339,7 +259,6 @@ class InspectionCreateAndCancelTest extends TestCase
 
     public function test_the_create_page_saves_through_the_inspection_manager(): void
     {
-        Queue::fake();
         $this->actingAs($this->manager);
 
         Livewire::test(CreateMaintenanceInspection::class)
@@ -355,7 +274,8 @@ class InspectionCreateAndCancelTest extends TestCase
         $inspection = MaintenanceInspection::query()->sole();
         $this->assertSame('MECH', $inspection->department_code);
         $this->assertSame($this->manager->user_id, $inspection->created_by);
-        Queue::assertPushed(PushInspectionToAppSheet::class);
+        $this->assertSame(MaintenanceInspection::CODE_PENDING_TECH, $inspection->status_code);
+        $this->assertSame(2, $inspection->assignments()->count());
     }
 
     public function test_the_equipment_field_lists_the_first_15_inspectable_assets_with_asset_code_and_name(): void
@@ -468,43 +388,11 @@ class InspectionCreateAndCancelTest extends TestCase
         $this->assertSame([], MaintenanceInspection::query()->sole()->verifierEmails());
     }
 
-    public function test_an_inspection_without_verifiers_is_sent_without_verifier_rows(): void
-    {
-        config(['services.appsheet.enabled' => false]);
-        $inspection = app(InspectionManager::class)->create($this->data(['verifier_emails' => []]), $this->manager);
-        config(['services.appsheet.enabled' => true]);
-        $this->fakeEmptyAppSheet();
-
-        $this->runPush($inspection->refresh());
-
-        $this->assertNotContains('Add insp_verifiers', $this->calls());
-        $this->assertNotContains('Find insp_verifiers', $this->calls());
-        $add = Http::recorded()->first(fn (array $pair): bool => $pair[0]['Action'] === 'Add')[0];
-        $this->assertSame('', $add['Rows'][0]['insp_manager_verifiers']);
-        $this->assertSame(MaintenanceInspection::PUSH_SENT, $inspection->fresh()->push_state);
-    }
-
     public function test_a_technician_cannot_open_the_create_page(): void
     {
         $this->actingAs($this->technician);
 
         Livewire::test(CreateMaintenanceInspection::class)->assertForbidden();
-    }
-
-    public function test_cancelling_marks_it_cancelled_logs_the_reason_and_queues_the_update(): void
-    {
-        $inspection = $this->createInspection();
-
-        app(InspectionManager::class)->cancel($inspection, '  Unit sold  ', $this->manager);
-
-        $inspection->refresh();
-        $this->assertSame(MaintenanceInspection::STATUS_CANCELLED, $inspection->status);
-        $this->assertSame(MaintenanceInspection::CODE_CANCELLED, $inspection->status_code);
-        $this->assertSame('Unit sold', $inspection->cancel_remarks);
-        $this->assertNotNull($inspection->closed_at);
-        $this->assertSame(MaintenanceInspection::PUSH_PENDING, $inspection->push_state);
-        $this->assertSame(['Created', 'Cancelled'], $inspection->logs()->orderBy('id')->pluck('action')->all());
-        Queue::assertPushed(PushInspectionToAppSheet::class, fn (PushInspectionToAppSheet $job): bool => $job->inspectionId === $inspection->id);
     }
 
     public function test_a_closed_inspection_cannot_be_cancelled_and_a_reason_is_required(): void
@@ -554,35 +442,6 @@ class InspectionCreateAndCancelTest extends TestCase
             ->assertActionHidden('cancelInspection');
     }
 
-    public function test_the_view_page_keeps_checking_until_the_inspection_is_sent(): void
-    {
-        $inspection = $this->createInspection();
-        $inspection->forceFill(['push_state' => MaintenanceInspection::PUSH_PENDING])->save();
-        $this->actingAs($this->manager);
-
-        $page = Livewire::test(ViewMaintenanceInspection::class, ['record' => $inspection->id])
-            ->assertSee('Waiting to send')
-            ->assertSeeHtml('wire:poll.5s="refreshAppSheetState"');
-
-        // The queued job sends it while the page is open.
-        $inspection->forceFill(['push_state' => MaintenanceInspection::PUSH_SENT])->save();
-
-        $page->call('refreshAppSheetState')
-            ->assertSee('Sent')
-            ->assertDontSee('Waiting to send')
-            ->assertDontSeeHtml('wire:poll.5s="refreshAppSheetState"');
-    }
-
-    public function test_the_view_page_does_not_check_again_once_sent(): void
-    {
-        $inspection = $this->createInspection();
-        $inspection->forceFill(['push_state' => MaintenanceInspection::PUSH_SENT])->save();
-        $this->actingAs($this->manager);
-
-        Livewire::test(ViewMaintenanceInspection::class, ['record' => $inspection->id])
-            ->assertDontSeeHtml('wire:poll.5s="refreshAppSheetState"');
-    }
-
     public function test_the_cancel_action_requires_a_reason_and_is_hidden_from_technicians(): void
     {
         $inspection = $this->createInspection();
@@ -594,324 +453,5 @@ class InspectionCreateAndCancelTest extends TestCase
 
         $this->assertFalse($inspection->fresh()->isClosed());
         $this->assertFalse($this->technician->can('cancel', $inspection));
-    }
-
-    public function test_cancelling_an_inspection_that_came_from_appsheet_sends_only_the_cancel(): void
-    {
-        Queue::fake();
-        $inspection = MaintenanceInspection::factory()->create([
-            'appsheet_id' => 'abcd1234',
-            'status' => 'Pending - Tech Submission',
-            'status_code' => MaintenanceInspection::CODE_PENDING_TECH,
-            'closed_at' => null,
-        ]);
-
-        app(InspectionManager::class)->cancel($inspection, 'No longer needed', $this->manager);
-
-        $this->fakeEmptyAppSheet();
-        $this->runPush($inspection);
-
-        $this->assertSame(['Edit insps', 'Find insp_logs', 'Add insp_logs'], $this->calls());
-        $this->assertSame(MaintenanceInspection::PUSH_SENT, $inspection->fresh()->push_state);
-    }
-
-    public function test_the_push_adds_the_inspection_people_items_and_log_to_appsheet(): void
-    {
-        $this->travelTo(CarbonImmutable::parse('2026-12-01 09:05:00'));
-        $inspection = $this->createInspection();
-        $this->fakeEmptyAppSheet();
-
-        $this->runPush($inspection);
-
-        $this->assertSame([
-            'Find insps', 'Add insps',
-            'Find insp_technicians', 'Add insp_technicians',
-            'Find insp_verifiers', 'Add insp_verifiers',
-            'Find insp_items', 'Add insp_items',
-            'Find insp_logs', 'Add insp_logs',
-        ], $this->calls());
-
-        $add = Http::recorded()->first(fn (array $pair): bool => $pair[0]['Action'] === 'Add')[0];
-        $row = $add['Rows'][0];
-        $this->assertSame('secret-key', $add->header('ApplicationAccessKey')[0]);
-        $this->assertSame('en-US', $add['Properties']['Locale']);
-        $this->assertSame('manager@example.com', $add['Properties']['RunAsUserEmail']);
-        $this->assertSame($inspection->appsheet_id, $row['insp_id']);
-        $this->assertSame($inspection->inspection_no, $row['insp_no']);
-        $this->assertSame('pitt', $row['insp_status_id']);
-        $this->assertSame('MECH', $row['insp_dep_id']);
-        $this->assertSame('5', $row['insp_eqm_id']);
-        $this->assertSame('chk00001', $row['insp_checklist_temp_id']);
-        $this->assertArrayNotHasKey('insp_checklist_temp_items', $row, 'AppSheet computes it with an app formula and refuses a sent value');
-        $this->assertSame('tech@example.com', $row['insp_manager_technicians']);
-        $this->assertSame('verifier@example.com', $row['insp_manager_verifiers']);
-        $this->assertSame('12/1/2026 9:05:00', $row['insp_req_at']);
-        $this->assertArrayNotHasKey('insp_wo_id', $row, 'inspections have nothing to do with work orders');
-
-        $inspection->refresh();
-        $this->assertSame(MaintenanceInspection::PUSH_SENT, $inspection->push_state);
-        $this->assertNotNull($inspection->appsheet_created_at);
-        $this->assertSame(1, $inspection->push_attempts);
-    }
-
-    public function test_technicians_are_emailed_the_appsheet_link_once_the_inspection_is_in_appsheet(): void
-    {
-        $inspection = $this->createInspection();
-        Mail::assertNothingQueued();
-        $this->fakeEmptyAppSheet();
-
-        $this->runPush($inspection);
-        $this->runPush($inspection);
-
-        Mail::assertQueuedCount(1);
-        Mail::assertQueued(InspectionActionRequiredMail::class, function (InspectionActionRequiredMail $mail) use ($inspection): bool {
-            $mail->assertHasSubject("Inspection {$inspection->inspection_no}: please do the inspection");
-            $mail->assertSeeInHtml('Forklift 1');
-            $mail->assertSeeInHtml('To do the inspection, click this link:');
-            $mail->assertSeeInHtml('https://appsheet.test/start/abc');
-
-            return $mail->hasTo('tech@example.com');
-        });
-    }
-
-    public function test_no_inspection_email_is_sent_when_no_appsheet_link_is_set(): void
-    {
-        config(['services.appsheet.app_url' => null]);
-        $inspection = $this->createInspection();
-        $this->fakeEmptyAppSheet();
-
-        $this->runPush($inspection);
-
-        $this->assertSame(MaintenanceInspection::PUSH_SENT, $inspection->fresh()->push_state);
-        Mail::assertNothingQueued();
-    }
-
-    public function test_a_retried_push_adds_only_what_appsheet_is_missing(): void
-    {
-        $inspection = $this->createInspection();
-        $itemId = $inspection->items()->orderBy('sort_order')->value('appsheet_id');
-
-        // A previous attempt got the inspection, the technician and the first item in before it failed.
-        Http::fake([self::API => fn (Request $request) => match ($request['Action'].' '.basename(dirname($request->url()))) {
-            'Find insps' => Http::response([['insp_id' => $inspection->appsheet_id]]),
-            'Find insp_technicians' => Http::response([['inspt_technician_email' => 'TECH@example.com']]),
-            'Find insp_items' => Http::response([['inspi_id' => $itemId]]),
-            'Find insp_verifiers', 'Find insp_logs' => Http::response([]),
-            default => Http::response(['Rows' => $request['Rows']]),
-        }]);
-
-        $this->runPush($inspection);
-
-        $this->assertSame([
-            'Find insps',
-            'Find insp_technicians',
-            'Find insp_verifiers', 'Add insp_verifiers',
-            'Find insp_items', 'Add insp_items',
-            'Find insp_logs', 'Add insp_logs',
-        ], $this->calls());
-
-        $itemsAdd = Http::recorded()->first(fn (array $pair): bool => $pair[0]['Action'] === 'Add' && str_contains($pair[0]->url(), '/insp_items/'))[0];
-        $this->assertCount(1, $itemsAdd['Rows']);
-        $this->assertNotSame($itemId, $itemsAdd['Rows'][0]['inspi_id']);
-    }
-
-    public function test_items_and_logs_are_left_to_appsheet_bots_when_switched_off(): void
-    {
-        config(['services.appsheet.ems_adds_items' => false, 'services.appsheet.ems_adds_logs' => false]);
-        $inspection = $this->createInspection();
-        $this->fakeEmptyAppSheet();
-
-        $this->runPush($inspection);
-
-        $this->assertSame(['Find insps', 'Add insps', 'Find insp_technicians', 'Add insp_technicians', 'Find insp_verifiers', 'Add insp_verifiers'], $this->calls());
-    }
-
-    public function test_a_cancel_edits_the_row_and_adds_a_log_and_never_deletes(): void
-    {
-        $inspection = $this->createInspection();
-        $this->fakeEmptyAppSheet();
-        $this->runPush($inspection);
-        $sentBefore = Http::recorded()->count();
-
-        app(InspectionManager::class)->cancel($inspection, 'Unit sold', $this->manager);
-        $this->runPush($inspection);
-
-        $cancelCalls = array_slice($this->calls(), $sentBefore);
-        $this->assertSame(['Edit insps', 'Find insp_logs', 'Add insp_logs'], $cancelCalls);
-
-        $edit = Http::recorded()->first(fn (array $pair): bool => $pair[0]['Action'] === 'Edit')[0];
-        $this->assertSame([['insp_id' => $inspection->appsheet_id, 'insp_status_id' => 'cncld', 'insp_cancel_remarks' => 'Unit sold']], $edit['Rows']);
-        $this->assertSame('Cancelled', Http::recorded()->last()[0]['Rows'][0]['inspl_last_action']);
-        $this->assertFalse(Http::recorded()->contains(fn (array $pair): bool => $pair[0]['Action'] === 'Delete'));
-
-        $inspection->refresh();
-        $this->assertSame(MaintenanceInspection::PUSH_SENT, $inspection->push_state);
-        $this->assertNotNull($inspection->appsheet_cancelled_at);
-    }
-
-    public function test_a_cancel_saved_while_the_inspection_is_being_sent_goes_out_in_the_same_run(): void
-    {
-        $inspection = $this->createInspection();
-        $cancelled = false;
-
-        Http::fake([self::API => function (Request $request) use ($inspection, &$cancelled) {
-            if ($request['Action'] === 'Add' && str_contains($request->url(), '/insps/') && ! $cancelled) {
-                $cancelled = true;
-                app(InspectionManager::class)->cancel($inspection, 'Changed my mind', $this->manager);
-            }
-
-            return Http::response($request['Action'] === 'Find' ? [] : ['Rows' => $request['Rows']]);
-        }]);
-
-        $this->runPush($inspection);
-
-        $this->assertContains('Edit insps', $this->calls());
-        $inspection->refresh();
-        $this->assertSame(MaintenanceInspection::PUSH_SENT, $inspection->push_state);
-        $this->assertNotNull($inspection->appsheet_cancelled_at);
-    }
-
-    public function test_a_failed_push_is_kept_as_failed_with_the_error_and_never_shows_the_key(): void
-    {
-        $inspection = $this->createInspection();
-        Http::fake([self::API => fn (Request $request) => $request['Action'] === 'Find'
-            ? Http::response([])
-            : Http::response(['title' => 'Bad request', 'detail' => 'Column insp_dep_id is invalid'], 400)]);
-
-        $this->runPush($inspection);
-
-        $inspection->refresh();
-        $this->assertSame(MaintenanceInspection::PUSH_FAILED, $inspection->push_state);
-        $this->assertStringContainsString('HTTP 400', $inspection->push_error);
-        $this->assertStringContainsString('Column insp_dep_id is invalid', $inspection->push_error);
-        $this->assertStringNotContainsString('secret-key', $inspection->push_error);
-        $this->assertNull($inspection->appsheet_created_at);
-        $this->assertSame(1, $inspection->push_attempts);
-        Mail::assertNothingQueued();
-    }
-
-    public function test_nothing_is_sent_while_sending_is_switched_off(): void
-    {
-        $inspection = $this->createInspection();
-        config(['services.appsheet.enabled' => false]);
-        Http::fake();
-
-        $this->runPush($inspection);
-        $this->artisan('inspections:push-pending')->expectsOutputToContain('switched off')->assertSuccessful();
-
-        Http::assertNothingSent();
-        $this->assertSame(MaintenanceInspection::PUSH_PENDING, $inspection->fresh()->push_state);
-        $this->assertSame(0, $inspection->fresh()->push_attempts);
-    }
-
-    public function test_push_pending_retries_failed_sends_with_a_growing_wait(): void
-    {
-        $this->travelTo(CarbonImmutable::parse('2026-12-01 09:00:00'));
-        $inspection = $this->createInspection(fakeQueueAfter: false);
-        $inspection->forceFill(['push_state' => MaintenanceInspection::PUSH_FAILED, 'push_attempts' => 3, 'push_attempted_at' => now()->subMinutes(2)])->save();
-        $this->fakeEmptyAppSheet();
-
-        // after 3 attempts it waits 4 minutes
-        $this->artisan('inspections:push-pending')->expectsOutputToContain('Nothing to send')->assertSuccessful();
-        Http::assertNothingSent();
-
-        $this->travel(3)->minutes();
-        $this->artisan('inspections:push-pending')->expectsOutputToContain("{$inspection->inspection_no}: sent")->assertSuccessful();
-
-        $this->assertSame(MaintenanceInspection::PUSH_SENT, $inspection->fresh()->push_state);
-        $this->assertSame(4, $inspection->fresh()->push_attempts);
-    }
-
-    public function test_push_pending_all_ignores_the_wait(): void
-    {
-        $inspection = $this->createInspection(fakeQueueAfter: false);
-        $inspection->forceFill(['push_state' => MaintenanceInspection::PUSH_FAILED, 'push_attempts' => 9, 'push_attempted_at' => now()])->save();
-        $this->fakeEmptyAppSheet();
-
-        $this->artisan('inspections:push-pending', ['--all' => true])->assertSuccessful();
-
-        $this->assertSame(MaintenanceInspection::PUSH_SENT, $inspection->fresh()->push_state);
-    }
-
-    public function test_a_sent_inspection_is_not_sent_again(): void
-    {
-        $inspection = $this->createInspection();
-        $inspection->forceFill(['push_state' => MaintenanceInspection::PUSH_SENT])->save();
-        Http::fake();
-
-        $this->runPush($inspection);
-
-        Http::assertNothingSent();
-    }
-
-    public function test_the_resend_action_is_offered_only_after_a_failed_send(): void
-    {
-        $inspection = $this->createInspection();
-        $this->actingAs($this->manager);
-
-        Livewire::test(ViewMaintenanceInspection::class, ['record' => $inspection->id])
-            ->assertActionHidden('resend');
-
-        $inspection->forceFill(['push_state' => MaintenanceInspection::PUSH_FAILED, 'push_error' => 'timeout'])->save();
-
-        Livewire::test(ViewMaintenanceInspection::class, ['record' => $inspection->id])
-            ->assertActionVisible('resend')
-            ->callAction('resend');
-
-        $this->assertSame(MaintenanceInspection::PUSH_PENDING, $inspection->fresh()->push_state);
-        $this->assertNull($inspection->fresh()->push_error);
-        Queue::assertPushed(PushInspectionToAppSheet::class, 1);
-    }
-
-    public function test_the_client_needs_configuration_and_quotes_values(): void
-    {
-        config(['services.appsheet.access_key' => '']);
-
-        $this->assertFalse(app(AppSheetClient::class)->isEnabled());
-        $this->assertSame('"say ""hi"""', AppSheetClient::quote('say "hi"'));
-
-        $this->expectException(AppSheetException::class);
-        $this->expectExceptionMessage('not configured');
-
-        app(AppSheetClient::class)->find('insps');
-    }
-
-    public function test_the_client_reads_both_answer_shapes_and_retries_only_safe_calls(): void
-    {
-        Sleep::fake();
-
-        Http::fakeSequence(self::API)
-            ->push([['insp_id' => 'a']])
-            ->push(['Rows' => [['insp_id' => 'b']]])
-            ->push('', 200)
-            ->push('busy', 503)
-            ->push([['insp_id' => 'c']])
-            ->push('busy', 503);
-
-        $client = app(AppSheetClient::class);
-
-        $this->assertSame([['insp_id' => 'a']], $client->find('insps'));
-        $this->assertSame([['insp_id' => 'b']], $client->add('insps', [['insp_id' => 'b']]));
-        $this->assertSame([], $client->edit('insps', [['insp_id' => 'b']]));
-        $this->assertSame([['insp_id' => 'c']], $client->find('insps', '[insp_id] = "c"'), 'a Find is retried after a 503');
-
-        try {
-            $client->add('insps', [['insp_id' => 'd']]);
-            $this->fail('an Add that got a 503 should fail, not be retried');
-        } catch (AppSheetException $exception) {
-            $this->assertStringContainsString('HTTP 503', $exception->getMessage());
-        }
-
-        Http::assertSentCount(6);
-        $this->assertSame('Filter(insps, [insp_id] = "c")', Http::recorded()[4][0]['Properties']['Selector']);
-    }
-
-    public function test_the_pusher_refuses_an_inspection_without_an_appsheet_id(): void
-    {
-        $inspection = MaintenanceInspection::factory()->create(['appsheet_id' => null]);
-
-        $this->expectException(AppSheetException::class);
-
-        app(AppSheetInspectionPusher::class)->push($inspection);
     }
 }

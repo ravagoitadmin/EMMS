@@ -12,12 +12,9 @@ use App\Models\AssetType;
 use App\Models\Equipment;
 use App\Models\WorkOrder;
 use App\Models\WorkOrderLogUpdate;
-use App\Services\Google\GmailWorkOrderReplySyncService;
 use App\Services\WorkOrders\WorkOrderThread;
 use App\Support\Media\UpdateAttachments;
 use Filament\Facades\Filament;
-use Google\Service\Gmail;
-use Google\Service\Gmail\Resource\UsersMessages;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Mail\Mailables\Attachment;
@@ -26,15 +23,14 @@ use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
-use Mockery;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
 use Spatie\Permission\PermissionRegistrar;
 use Tests\TestCase;
 
 /**
- * Updates of a work order are emailed into one thread with its technicians and responsible manager, who can reply
- * to it; replies synced from the mailbox are shared the same way.
+ * Updates of a work order are emailed into one thread with its technicians and responsible manager; the email links
+ * to EMS, where they add their own.
  */
 class WorkOrderUpdateThreadTest extends TestCase
 {
@@ -53,8 +49,6 @@ class WorkOrderUpdateThreadTest extends TestCase
         config([
             'activitylog.enabled' => false,
             'mail.from.address' => 'emms-noreply@example.com',
-            'work_orders.reply_to_address' => 'workorders@example.com',
-            'work_orders.gmail_account_email' => 'workorders@example.com',
         ]);
         Mail::fake();
 
@@ -285,11 +279,10 @@ class WorkOrderUpdateThreadTest extends TestCase
         $this->assertEqualsCanonicalizing(['tina@example.com', 'manager@example.com'], $recipients->pluck('user_email')->all());
     }
 
-    public function test_inactive_people_the_author_and_the_mailbox_are_left_out(): void
+    public function test_inactive_people_and_the_author_are_left_out(): void
     {
         $inactive = $this->user('Ivan', 'ivan@example.com', 'technician', active: false);
-        $mailbox = $this->user('Box', 'WorkOrders@Example.com', 'technician');
-        $workOrder = $this->workOrder(technicians: [$this->firstTechnician, $inactive, $mailbox]);
+        $workOrder = $this->workOrder(technicians: [$this->firstTechnician, $inactive]);
 
         $recipients = app(WorkOrderThread::class)->recipients($workOrder, $this->manager);
 
@@ -321,13 +314,15 @@ class WorkOrderUpdateThreadTest extends TestCase
         $this->assertSame(['In-Reply-To' => "<{$root}>"], $headers->text);
 
         $mail->assertHasSubject('Re: [WO:WOM261204001] Action Required');
-        $mail->assertHasReplyTo('workorders+WOM261204001@example.com');
+        $this->assertEmpty($mail->envelope()->replyTo);
         $mail->assertSeeInHtml('Mara Cruz');
         $mail->assertSeeInHtml('Line one<br />', false);
         $mail->assertSeeInHtml('Line &lt;two&gt;', false);
-        $mail->assertSeeInHtml('--- Please reply above this line ---');
-        $mail->assertSeeInHtml('Reply or Reply All');
-        (new WorkOrderAssignedMail($workOrder))->assertSeeInHtml('Reply or Reply All');
+        $mail->assertDontSeeInHtml('reply above this line');
+        $mail->assertDontSeeInHtml('Reply or Reply All');
+        $mail->assertSeeInHtml('Open the work order in EMS');
+        (new WorkOrderAssignedMail($workOrder))->assertDontSeeInHtml('Reply or Reply All');
+        (new WorkOrderAssignedMail($workOrder))->assertSeeInHtml('Open the work order in EMS');
     }
 
     public function test_only_photos_within_the_size_limits_are_emailed(): void
@@ -413,27 +408,6 @@ class WorkOrderUpdateThreadTest extends TestCase
         $this->assertEmpty(WorkOrderLogUpdate::query()->sole()->wolu_attachments);
     }
 
-    public function test_email_replies_keep_only_photos_within_the_limits_and_a_note_of_limited_length(): void
-    {
-        Storage::fake('local');
-        $this->workOrder();
-        $gmail = $this->gmailWithReply('msg-2', 'tomas@example.com', str_repeat('b', WorkOrderLogUpdate::MAX_NOTE_LENGTH + 500), [
-            ['photo.jpg', 'image/jpeg', $this->jpeg()],
-            ['clip.mp4', 'video/mp4', 'not allowed'],
-            ['clip.jpg', 'image/jpeg', 'MZ renamed program'],
-            ['report.pdf', 'application/pdf', '%PDF-1.4 a document'],
-            ['huge.jpg', 'image/jpeg', $this->jpegOfSize(UpdateAttachments::MAX_FILE_BYTES + 1)],
-        ]);
-
-        app(GmailWorkOrderReplySyncService::class)->processMessage($gmail, 'msg-2');
-
-        $update = WorkOrderLogUpdate::query()->sole();
-        $this->assertSame(WorkOrderLogUpdate::MAX_NOTE_LENGTH, mb_strlen($update->wolu_update_note));
-        $this->assertCount(1, $update->wolu_attachments);
-        $this->assertStringEndsWith('-photo.jpg', $update->wolu_attachments[0]);
-        Storage::disk('local')->assertExists($update->wolu_attachments[0]);
-    }
-
     public function test_attachment_names_must_match_their_content(): void
     {
         $this->assertTrue(UpdateAttachments::isAccepted('photo.JPG', 'image/jpeg'));
@@ -454,57 +428,5 @@ class WorkOrderUpdateThreadTest extends TestCase
     private function jpegOfSize(int $bytes): string
     {
         return "\xFF\xD8\xFF\xE0".str_repeat("\0", $bytes - 4);
-    }
-
-    public function test_an_email_reply_is_shared_with_the_others_once(): void
-    {
-        $workOrder = $this->workOrder();
-        $service = app(GmailWorkOrderReplySyncService::class);
-        $gmail = $this->gmailWithReply('msg-1', 'Tomas Cruz <TOMAS@example.com>', "Done, please check.\n\n--- Please reply above this line ---\nOn Tue wrote:");
-
-        $this->assertTrue($service->processMessage($gmail, 'msg-1'));
-        $this->assertTrue($service->processMessage($gmail, 'msg-1'));
-
-        $update = WorkOrderLogUpdate::query()->sole();
-        $this->assertSame('Done, please check.', $update->wolu_update_note);
-        $this->assertSame('gmail', $update->wolu_source);
-        $this->assertSame($workOrder->wo_id, $update->wolu_wo_id);
-        $this->assertUpdateEmailedTo(['tina@example.com'], ['manager@example.com']);
-    }
-
-    /**
-     * @param  list<array{0: string, 1: string, 2: string}>  $attachments  file name, MIME type and content of each
-     */
-    private function gmailWithReply(string $messageId, string $from, string $body, array $attachments = []): Gmail
-    {
-        $encode = fn (string $content): string => rtrim(strtr(base64_encode($content), '+/', '-_'), '=');
-
-        $messages = Mockery::mock(UsersMessages::class);
-        $messages->shouldReceive('get')->with('me', $messageId, ['format' => 'full'])->andReturn([
-            'id' => $messageId,
-            'threadId' => 'thread-1',
-            'payload' => [
-                'mimeType' => 'multipart/mixed',
-                'headers' => [
-                    ['name' => 'Subject', 'value' => 'Re: [WO:WOM261204001] Action Required'],
-                    ['name' => 'From', 'value' => $from],
-                    ['name' => 'To', 'value' => 'workorders+WOM261204001@example.com'],
-                ],
-                'parts' => [
-                    ['mimeType' => 'text/plain', 'body' => ['data' => $encode($body)]],
-                    ...array_map(fn (array $file): array => [
-                        'mimeType' => $file[1],
-                        'filename' => $file[0],
-                        'body' => ['data' => $encode($file[2])],
-                    ], $attachments),
-                ],
-            ],
-        ]);
-        $messages->shouldReceive('modify');
-
-        $gmail = Mockery::mock(Gmail::class);
-        $gmail->users_messages = $messages;
-
-        return $gmail;
     }
 }

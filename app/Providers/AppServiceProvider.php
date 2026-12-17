@@ -10,6 +10,7 @@ use App\Models\Equipment;
 use App\Models\Export;
 use App\Observers\EquipmentObserver;
 use App\Support\Activity\ActivityLogging;
+use App\Support\AppUserProvider;
 use Filament\Actions\Exports\ExportColumn;
 use Filament\Actions\Exports\Models\Export as FilamentExport;
 use Filament\Actions\ViewAction;
@@ -25,6 +26,7 @@ use Illuminate\Auth\Events\Logout;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\RateLimiter;
@@ -55,6 +57,8 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         Equipment::observe(EquipmentObserver::class);
+
+        Auth::provider('app_user', fn ($app, array $config): AppUserProvider => new AppUserProvider($app['hash'], $config['model']));
 
         // Signing out shows as offline straight away, instead of after the online window has passed.
         Event::listen(Logout::class, function (Logout $event): void {

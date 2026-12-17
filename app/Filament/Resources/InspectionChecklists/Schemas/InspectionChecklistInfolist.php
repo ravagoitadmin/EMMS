@@ -25,12 +25,6 @@ class InspectionChecklistInfolist
                         TextEntry::make('department.dep_name')
                             ->label('Department')
                             ->placeholder(fn (InspectionChecklist $record): string => $record->department_code),
-                        TextEntry::make('push_state')
-                            ->label('AppSheet')
-                            ->badge()
-                            ->formatStateUsing(fn (?string $state): string => self::pushLabel($state))
-                            ->color(fn (?string $state): string => self::pushColor($state))
-                            ->helperText(fn (InspectionChecklist $record): ?string => $record->push_error),
                     ]),
                 Section::make('Items')
                     ->columnSpanFull()
@@ -42,25 +36,5 @@ class InspectionChecklistInfolist
                             ]),
                     ]),
             ]);
-    }
-
-    public static function pushLabel(?string $state): string
-    {
-        return match ($state) {
-            InspectionChecklist::PUSH_SENT => 'Sent',
-            InspectionChecklist::PUSH_PENDING => 'Waiting to send',
-            InspectionChecklist::PUSH_FAILED => 'Send failed',
-            default => '—',
-        };
-    }
-
-    public static function pushColor(?string $state): string
-    {
-        return match ($state) {
-            InspectionChecklist::PUSH_SENT => 'success',
-            InspectionChecklist::PUSH_PENDING => 'warning',
-            InspectionChecklist::PUSH_FAILED => 'danger',
-            default => 'gray',
-        };
     }
 }

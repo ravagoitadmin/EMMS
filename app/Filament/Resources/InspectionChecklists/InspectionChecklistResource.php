@@ -9,7 +9,6 @@ use App\Filament\Resources\InspectionChecklists\Pages\ViewInspectionChecklist;
 use App\Filament\Resources\InspectionChecklists\Schemas\InspectionChecklistForm;
 use App\Filament\Resources\InspectionChecklists\Schemas\InspectionChecklistInfolist;
 use App\Filament\Resources\InspectionChecklists\Tables\InspectionChecklistsTable;
-use App\Jobs\PushChecklistToAppSheet;
 use App\Models\Department;
 use App\Models\InspectionChecklist;
 use BackedEnum;
@@ -20,8 +19,8 @@ use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 
 /**
- * Checklist templates for maintenance inspections. Kept in EMS and sent to AppSheet after every save; each inspection
- * copies the template's tasks when it is created.
+ * Checklist templates for maintenance inspections. Kept in EMS; each inspection copies the template's tasks when it
+ * is created.
  */
 class InspectionChecklistResource extends Resource
 {
@@ -50,14 +49,6 @@ class InspectionChecklistResource extends Resource
     public static function departmentOptions(): array
     {
         return Department::query()->where('is_maintenance', true)->orderBy('dep_name')->pluck('dep_name', 'dep_code')->all();
-    }
-
-    /** Marks the template as waiting and sends it to AppSheet once the save is committed. */
-    public static function sendToAppSheet(InspectionChecklist $checklist): void
-    {
-        $checklist->forceFill(['push_state' => InspectionChecklist::PUSH_PENDING, 'push_error' => null])->saveQuietly();
-
-        PushChecklistToAppSheet::dispatch($checklist->id)->afterCommit();
     }
 
     public static function form(Schema $schema): Schema

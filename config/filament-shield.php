@@ -7,6 +7,7 @@ use App\Filament\Resources\AssetMovements\AssetMovementResource;
 use App\Filament\Resources\AssetTagLogs\AssetTagLogResource;
 use App\Filament\Resources\Equipment\EquipmentResource;
 use App\Filament\Resources\EquipmentUnitCategories\EquipmentUnitCategoryResource;
+use App\Filament\Resources\MaintenanceInspections\MaintenanceInspectionResource;
 use App\Filament\Resources\MaintenanceTasks\MaintenanceTaskResource;
 use App\Filament\Resources\RequestorWorkOrders\RequestorWorkOrderResource;
 use App\Filament\Resources\RfidRawLogs\RfidRawLogResource;
@@ -216,6 +217,17 @@ return [
                 'create',
                 'update',
                 'respond',
+            ],
+            MaintenanceInspectionResource::class => [
+                'viewAny',
+                'view',
+                'viewDepartment',
+                'create',
+                'request',
+                'approve',
+                'answer',
+                'verify',
+                'cancel',
             ],
             AssetTagLogResource::class => [
                 'viewAny',

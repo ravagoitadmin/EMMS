@@ -99,6 +99,8 @@ class ClosedInspectionScreensTest extends TestCase
             Role::create(['name' => $role, 'guard_name' => 'web']);
         }
 
+        (require base_path('database/migrations/2026_12_17_092156_add_inspection_workflow_to_maintenance_inspections.php'))->up();
+
         Filament::setCurrentPanel('admin');
     }
 
@@ -136,7 +138,7 @@ class ClosedInspectionScreensTest extends TestCase
         return $user;
     }
 
-    private const MAINTENANCE_VIEW = ['ViewAny:MaintenanceInspectionResource', 'View:MaintenanceInspectionResource'];
+    private const MAINTENANCE_VIEW = ['ViewAny:MaintenanceInspectionResource', 'View:MaintenanceInspectionResource', 'ViewDepartment:MaintenanceInspectionResource'];
 
     private const AIMS_VIEW = ['ViewAny:AimsInspectionResource', 'View:AimsInspectionResource'];
 
@@ -286,9 +288,9 @@ class ClosedInspectionScreensTest extends TestCase
         }
     }
 
-    public function test_a_manager_outside_the_maintenance_departments_and_other_roles_see_nothing_by_default(): void
+    public function test_a_manager_outside_the_maintenance_departments_and_other_roles_see_no_inspections_that_are_not_theirs(): void
     {
-        MaintenanceInspection::factory()->create();
+        $inspection = MaintenanceInspection::factory()->create();
 
         $users = [
             'manager in IT' => $this->makeUser($this->itId, roles: ['manager']),
@@ -301,8 +303,9 @@ class ClosedInspectionScreensTest extends TestCase
         foreach ($users as $label => $user) {
             $this->actingAs($user);
 
-            Livewire::test(ListMaintenanceInspections::class)->assertForbidden();
-            $this->assertFalse(Gate::forUser($user)->allows('viewAny', MaintenanceInspection::class), $label);
+            Livewire::test(ListMaintenanceInspections::class)->assertCanNotSeeTableRecords([$inspection]);
+            $this->assertFalse($inspection->isVisibleTo($user), $label);
+            $this->assertFalse(Gate::forUser($user)->allows('view', $inspection), $label);
         }
     }
 
@@ -354,18 +357,19 @@ class ClosedInspectionScreensTest extends TestCase
         $this->assertTrue(Gate::forUser($user)->allows('view', $maintenance));
     }
 
-    public function test_only_managers_of_a_maintenance_department_and_super_admins_can_create_maintenance_inspections(): void
+    public function test_only_people_with_the_create_tick_in_a_maintenance_department_and_super_admins_can_create_maintenance_inspections(): void
     {
         $allowed = [
             'manager in MECH' => $this->makeUser($this->mechId, roles: ['manager']),
             'super admin' => $this->makeUser(null, superAdmin: true),
+            'technician with the create permission' => $this->makeUser($this->mechId, ['Create:MaintenanceInspectionResource'], roles: ['technician']),
+            'asset admin, who can only ask for one' => $this->makeUser($this->aimsId, roles: ['asset_admin']),
         ];
 
         $denied = [
-            'technician with the create permission' => $this->makeUser($this->mechId, ['Create:MaintenanceInspectionResource'], roles: ['technician']),
             'manager in IT' => $this->makeUser($this->itId, roles: ['manager']),
             'manager without a department' => $this->makeUser(null, roles: ['manager']),
-            'asset admin' => $this->makeUser($this->aimsId, roles: ['asset_admin']),
+            'technician without the tick' => $this->makeUser($this->mechId, roles: ['technician']),
         ];
 
         foreach ($allowed as $label => $user) {
@@ -421,20 +425,18 @@ class ClosedInspectionScreensTest extends TestCase
         $this->assertSame('2', MaintenanceInspectionsRelationManager::getBadge($crane, 'view'));
     }
 
-    public function test_the_maintenance_sync_and_push_run_every_minute_and_the_aims_sync_daily(): void
+    public function test_only_the_aims_sync_is_scheduled_and_nothing_is_pushed_to_appsheet(): void
     {
         $events = collect(app(Schedule::class)->events());
         $find = fn (string $command, string $argument = '') => $events->first(fn ($event): bool => str_contains((string) $event->command, $command) && str_contains((string) $event->command, $argument));
 
-        $this->assertSame('* * * * *', $find('inspections:sync', 'maintenance')?->expression);
         $this->assertSame('15 1 * * *', $find('inspections:sync', 'aims')?->expression);
-        $this->assertSame('* * * * *', $find('inspections:push-pending')?->expression);
-        $this->assertSame('*/2 * * * *', $find('appsheet:push-members')?->expression);
-        $this->assertSame('*/2 * * * *', $find('lessees:sync')?->expression);
-        $this->assertTrue($find('appsheet:push-members')->withoutOverlapping);
-        $this->assertTrue($find('inspections:sync', 'maintenance')->withoutOverlapping);
         $this->assertTrue($find('inspections:sync', 'aims')->withoutOverlapping);
-        $this->assertTrue($find('inspections:push-pending')->withoutOverlapping);
+        $this->assertSame('*/2 * * * *', $find('lessees:sync')?->expression);
+        $this->assertNull($find('inspections:sync', 'maintenance'));
+        $this->assertNull($find('inspections:push-pending'));
+        $this->assertNull($find('appsheet:push-members'));
+        $this->assertNull($find('work-orders:sync-google-replies'));
     }
 
     private function createLegacyTables(): void

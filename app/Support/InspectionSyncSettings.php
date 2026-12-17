@@ -13,13 +13,10 @@ use Throwable;
 class InspectionSyncSettings
 {
     private const KEYS = [
-        InspectionSyncRunner::MAINTENANCE => 'maintenance_inspection_sync_time',
         InspectionSyncRunner::AIMS => 'aims_inspection_sync_time',
     ];
 
-    /** Staggered so the two syncs do not hit Google at the same moment. */
     private const DEFAULT_TIMES = [
-        InspectionSyncRunner::MAINTENANCE => '01:00',
         InspectionSyncRunner::AIMS => '01:15',
     ];
 

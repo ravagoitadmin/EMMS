@@ -94,6 +94,12 @@ class UserAndRoleDeletionTest extends TestCase
             $table->unsignedBigInteger('etct_created_by')->nullable();
         });
 
+        Schema::create('maintenance_inspection_assignments', function (Blueprint $table): void {
+            $table->id();
+            $table->unsignedBigInteger('user_id');
+            $table->string('role', 12);
+        });
+
         (require base_path('database/migrations/2026_10_09_090038_create_exports_table.php'))->up();
 
         UserRelatedRecords::flushReferences();
@@ -147,6 +153,21 @@ class UserAndRoleDeletionTest extends TestCase
 
         $this->assertModelExists($user);
         $this->assertSame(1, DB::table('worker_reports')->count());
+    }
+
+    public function test_a_user_assigned_to_an_inspection_is_not_deleted(): void
+    {
+        $this->actingAsAdmin();
+        $user = $this->makeUser('Juan', ['technician']);
+        DB::table('maintenance_inspection_assignments')->insert(['user_id' => $user->user_id, 'role' => 'technician']);
+
+        $this->assertSame(['maintenance_inspection_assignments' => 1], UserRelatedRecords::for($user));
+
+        Livewire::test(EditAppUser::class, ['record' => $user->getKey()])
+            ->callAction('delete')
+            ->assertNotified("Juan Cruz can't be deleted");
+
+        $this->assertModelExists($user);
     }
 
     public function test_user_without_related_records_is_deleted(): void

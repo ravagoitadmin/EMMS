@@ -3,7 +3,7 @@
 namespace App\Policies;
 
 use App\Models\AppUser;
-use App\Services\AppSheet\AppSheetMemberPusher;
+use App\Services\Members\MemberRoles;
 use Illuminate\Auth\Access\HandlesAuthorization;
 use Illuminate\Foundation\Auth\User as AuthUser;
 
@@ -110,6 +110,6 @@ class TechnicianPolicy
             : $member->user_dep_id !== null && (int) $member->user_dep_id === (int) $authUser->user_dep_id;
 
         return $sameDepartment
-            && $member->roles->pluck('name')->diff(AppSheetMemberPusher::ROLES)->isEmpty();
+            && $member->roles->pluck('name')->diff(MemberRoles::ROLES)->isEmpty();
     }
 }

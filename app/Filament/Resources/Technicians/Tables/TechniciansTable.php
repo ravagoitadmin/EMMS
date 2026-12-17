@@ -5,7 +5,7 @@ namespace App\Filament\Resources\Technicians\Tables;
 use App\Filament\Resources\Technicians\TechnicianResource;
 use App\Filament\Support\UserDeleteActions;
 use App\Models\Technician;
-use App\Services\AppSheet\MemberRoles;
+use App\Services\Members\MemberRoles;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\EditAction;
 use Filament\Actions\ViewAction;
@@ -22,7 +22,7 @@ use Illuminate\Validation\ValidationException;
 class TechniciansTable
 {
     /**
-     * A switch that gives or takes away the role; the change is sent to AppSheet. Disabled for members the user may
+     * A switch that gives or takes away the role. Disabled for members the user may
      * not change (another department, or someone with other roles such as a manager).
      */
     public static function roleToggle(string $role, string $label): ToggleColumn
@@ -46,7 +46,6 @@ class TechniciansTable
 
                 Notification::make()
                     ->title($state ? "{$label} role given" : "{$label} role taken away")
-                    ->body('AppSheet is being updated.')
                     ->success()
                     ->send();
 

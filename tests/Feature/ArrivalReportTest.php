@@ -135,6 +135,10 @@ class ArrivalReportTest extends AssetMovementTestCase
         Role::findByName('manager')->givePermissionTo(['ViewAny:AssetMovementResource', 'View:AssetMovementResource']);
         Role::findByName('asset_admin')->givePermissionTo(['ViewAny:AssetMovementResource', 'View:AssetMovementResource']);
         Role::findByName('manager')->givePermissionTo(['ViewAny:ArrivalReportResource', 'View:ArrivalReportResource', 'Respond:ArrivalReportResource']);
+        // A manager sees the inspections of their own department.
+        foreach (['ViewAny', 'View', 'ViewDepartment'] as $ability) {
+            Role::findByName('manager')->givePermissionTo(Permission::findOrCreate("{$ability}:MaintenanceInspectionResource", 'web'));
+        }
         Role::findByName('asset_admin')->givePermissionTo(['ViewAny:ArrivalReportResource', 'View:ArrivalReportResource', 'Create:ArrivalReportResource', 'Update:ArrivalReportResource']);
 
         $this->assetAdmin = $this->person('Ana', 'Admin', $operations, 'asset_admin');
@@ -279,8 +283,16 @@ class ArrivalReportTest extends AssetMovementTestCase
             $table->string('department_name')->nullable();
             $table->string('checklist_name')->nullable();
             $table->string('status')->nullable();
+            $table->string('requested_by')->nullable();
             $table->dateTime('requested_at')->nullable();
             $table->dateTime('closed_at')->nullable();
+        });
+
+        Schema::create('maintenance_inspection_assignments', function (Blueprint $table): void {
+            $table->id();
+            $table->unsignedBigInteger('maintenance_inspection_id');
+            $table->unsignedBigInteger('user_id');
+            $table->string('role', 12);
         });
     }
 

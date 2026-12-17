@@ -50,9 +50,9 @@
                                 Hello <strong>{{ $user->user_fname }}</strong>,
                             </p>
                             <p style="margin:0 0 24px;font-size:14px;color:#6b7280;line-height:1.6;">
-                                An administrator gave you access to {{ config('app.name') }}. Sign in with your company
-                                account: use this email address (<strong>{{ $user->user_email }}</strong>) and your usual
-                                password, or choose <strong>Sign in with Google</strong>.
+                                An administrator gave you access to {{ config('app.name') }}. Sign in with Google using
+                                this email address (<strong>{{ $user->user_email }}</strong>), or choose
+                                <strong>Forgot password</strong> on the login page to set a password for it.
                             </p>
 
                             <p style="margin:0 0 28px;text-align:center;">
@@ -63,8 +63,8 @@
                             </p>
 
                             <p style="margin:0;font-size:13px;color:#6b7280;line-height:1.6;">
-                                Forgot your password? Use <strong>Forgot password</strong> on the login page, and you can
-                                change it anytime from <strong>Change Password</strong> in your account menu.
+                                You can change your password anytime from <strong>Change Password</strong> in your
+                                account menu.
                             </p>
                         </td>
                     </tr>

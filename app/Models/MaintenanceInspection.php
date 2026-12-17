@@ -4,15 +4,15 @@ namespace App\Models;
 
 use Database\Factories\MaintenanceInspectionFactory;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
- * A maintenance inspection. Managers create and cancel it in EMS (it is then sent to AppSheet); technicians fill
- * in the checklist and verifiers approve it in AppSheet, and EMS reads that progress from the sheet every minute.
- * Inspections created in AppSheet before this came from the sheet only (push_state null).
+ * A maintenance inspection, done entirely in EMS: requested or created, answered by the technicians, approved by the
+ * verifiers. Inspections from before this came over from AppSheet and stay as they were.
  *
  * Department, equipment, checklist and people are also kept as text, so history survives those records changing.
  * Inspections have nothing to do with work orders.
@@ -22,13 +22,21 @@ class MaintenanceInspection extends Model
     /** @use HasFactory<MaintenanceInspectionFactory> */
     use HasFactory;
 
+    public const STATUS_PENDING_MANAGER = 'Pending - Manager Approval';
+
     public const STATUS_PENDING_TECH = 'Pending - Tech Submission';
+
+    public const STATUS_PENDING_VERIFIER = 'Pending - Verifier Approval';
+
+    public const STATUS_REJECTED = 'Rejected';
 
     public const STATUS_COMPLETED = 'Completed';
 
     public const STATUS_CANCELLED = 'Cancelled';
 
     /** AppSheet status ids (the "statuses" tab). */
+    public const CODE_PENDING_MANAGER = 'pim';
+
     public const CODE_PENDING_TECH = 'pitt';
 
     public const CODE_PENDING_VERIFIER = 'piv';
@@ -37,19 +45,16 @@ class MaintenanceInspection extends Model
 
     public const CODE_CANCELLED = 'cncld';
 
-    public const CLOSED_CODES = [self::CODE_COMPLETED, self::CODE_CANCELLED];
+    public const CODE_REJECTED = 'rej';
 
-    /** Sending an inspection created or cancelled in EMS to AppSheet. */
-    public const PUSH_PENDING = 'pending';
+    public const CLOSED_CODES = [self::CODE_COMPLETED, self::CODE_CANCELLED, self::CODE_REJECTED];
 
-    public const PUSH_SENT = 'sent';
-
-    public const PUSH_FAILED = 'failed';
+    /** Permissions are named "Ability:MaintenanceInspectionResource" and ticked per role in Roles & Permissions. */
+    public const RESOURCE = 'MaintenanceInspectionResource';
 
     public $timestamps = false;
 
     protected $fillable = [
-        'appsheet_id',
         'inspection_no',
         'status',
         'status_code',
@@ -77,13 +82,11 @@ class MaintenanceInspection extends Model
         'verifier_remarks',
         'cancel_remarks',
         'closed_at',
-        'sheet_hash',
-        'push_state',
-        'push_error',
-        'push_attempts',
-        'push_attempted_at',
-        'appsheet_created_at',
-        'appsheet_cancelled_at',
+        'request_attachments',
+        'tech_attachments',
+        'verifier_attachments',
+        'submitted_at',
+        'verified_at',
     ];
 
     protected function casts(): array
@@ -91,10 +94,11 @@ class MaintenanceInspection extends Model
         return [
             'requested_at' => 'datetime',
             'closed_at' => 'datetime',
-            'push_attempts' => 'integer',
-            'push_attempted_at' => 'datetime',
-            'appsheet_created_at' => 'datetime',
-            'appsheet_cancelled_at' => 'datetime',
+            'submitted_at' => 'datetime',
+            'verified_at' => 'datetime',
+            'request_attachments' => 'array',
+            'tech_attachments' => 'array',
+            'verifier_attachments' => 'array',
         ];
     }
 
@@ -134,7 +138,18 @@ class MaintenanceInspection extends Model
     }
 
     /**
-     * What a user may see: everything for a super admin, otherwise only their own department's inspections.
+     * Whether the user may do something with inspections: a super admin always, anyone else when the ability is ticked
+     * for one of their roles (Roles & Permissions). Who the inspection is for still applies on top of it.
+     */
+    public static function allows(?AppUser $user, string $ability): bool
+    {
+        return $user !== null
+            && ($user->hasRole('super_admin') || $user->can("{$ability}:".self::RESOURCE));
+    }
+
+    /**
+     * What a user may see: everything for a super admin; otherwise the inspections they are a technician or verifier of,
+     * the ones they requested, and (with "View Department" ticked) every inspection of their own department.
      *
      * @param  Builder<MaintenanceInspection>  $query
      * @return Builder<MaintenanceInspection>
@@ -151,20 +166,86 @@ class MaintenanceInspection extends Model
 
         $departmentCode = $user->department?->dep_code;
 
-        return $departmentCode === null
-            ? $query->whereRaw('1 = 0')
-            : $query->where('department_code', $departmentCode);
+        return $query->where(function (Builder $visible) use ($user, $departmentCode): void {
+            $visible->whereHas('assignments', fn (Builder $assignment) => $assignment->where('user_id', $user->user_id))
+                ->orWhereRaw('lower(requested_by) = ?', [strtolower((string) $user->user_email)]);
+
+            if ($departmentCode !== null && self::allows($user, 'ViewDepartment')) {
+                $visible->orWhere('department_code', $departmentCode);
+            }
+        });
     }
 
     /**
-     * Inspections EMS still has to send to AppSheet, or whose last attempt failed.
+     * What is waiting for the user to act on: inspections to answer (technician), to verify (verifier) and requests to
+     * approve (manager), as far as the matching permission is ticked.
      *
      * @param  Builder<MaintenanceInspection>  $query
      * @return Builder<MaintenanceInspection>
      */
-    public function scopeAwaitingPush(Builder $query): Builder
+    public function scopeWaitingFor(Builder $query, AppUser $user): Builder
     {
-        return $query->whereIn('push_state', [self::PUSH_PENDING, self::PUSH_FAILED]);
+        $isSuperAdmin = $user->hasRole('super_admin');
+        $departmentCode = $user->department?->dep_code;
+
+        return $query->where(function (Builder $waiting) use ($user, $isSuperAdmin, $departmentCode): void {
+            $waiting->whereRaw('1 = 0');
+
+            foreach ([
+                'Answer' => [self::CODE_PENDING_TECH, MaintenanceInspectionAssignment::TECHNICIAN],
+                'Verify' => [self::CODE_PENDING_VERIFIER, MaintenanceInspectionAssignment::VERIFIER],
+            ] as $ability => [$code, $role]) {
+                if (self::allows($user, $ability)) {
+                    $waiting->orWhere(fn (Builder $mine) => $mine->where('status_code', $code)
+                        ->whereHas('assignments', fn (Builder $assignment) => $assignment->where('user_id', $user->user_id)->where('role', $role)));
+                }
+            }
+
+            if (self::allows($user, 'Approve') && ($isSuperAdmin || $departmentCode !== null)) {
+                $waiting->orWhere(fn (Builder $requests) => $requests->where('status_code', self::CODE_PENDING_MANAGER)
+                    ->when(! $isSuperAdmin, fn (Builder $own) => $own->where('department_code', $departmentCode)));
+            }
+        });
+    }
+
+    public function isVisibleTo(?AppUser $user): bool
+    {
+        return self::query()->visibleTo($user)->whereKey($this->getKey())->exists();
+    }
+
+    /** Whether the user is in the same department as the inspection (a super admin is in every department). */
+    public function isInDepartmentOf(AppUser $user): bool
+    {
+        return $user->hasRole('super_admin')
+            || strcasecmp((string) $user->department?->dep_code, (string) $this->department_code) === 0;
+    }
+
+    public function isAssignedTo(AppUser $user, string $role): bool
+    {
+        return $this->assignments()->where('user_id', $user->user_id)->where('role', $role)->exists();
+    }
+
+    public function assignments(): HasMany
+    {
+        return $this->hasMany(MaintenanceInspectionAssignment::class);
+    }
+
+    /**
+     * The active people who are technicians (or verifiers) of this inspection.
+     *
+     * @return Collection<int, AppUser>
+     */
+    public function assignedUsers(string $role): Collection
+    {
+        return AppUser::query()
+            ->where('is_active', true)
+            ->whereIn('user_id', $this->assignments()->where('role', $role)->select('user_id'))
+            ->get();
+    }
+
+    public function isWaitingFor(string $statusCode): bool
+    {
+        return $this->status_code === $statusCode;
     }
 
     public function isClosed(): bool
@@ -180,18 +261,6 @@ class MaintenanceInspection extends Model
     public function isCancelled(): bool
     {
         return $this->status_code === self::CODE_CANCELLED || $this->status === self::STATUS_CANCELLED;
-    }
-
-    /** Created in EMS (as opposed to copied from AppSheet). */
-    public function isFromEms(): bool
-    {
-        return $this->push_state !== null;
-    }
-
-    /** Cancelled in EMS, but AppSheet does not know yet. */
-    public function hasUnsentCancel(): bool
-    {
-        return $this->isFromEms() && $this->isCancelled() && $this->appsheet_cancelled_at === null;
     }
 
     /**

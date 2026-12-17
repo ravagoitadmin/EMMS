@@ -6,15 +6,14 @@ namespace App\Policies;
 
 use App\Models\AppUser;
 use App\Models\MaintenanceInspection;
+use App\Models\MaintenanceInspectionAssignment;
 use Illuminate\Auth\Access\HandlesAuthorization;
 use Illuminate\Foundation\Auth\User as AuthUser;
 
 /**
- * Maintenance inspections are created and cancelled in EMS (sent to AppSheet); the rest happens in AppSheet and
- * comes back every minute, so they are never edited or deleted in EMS.
- *
- * Super admins see everything. A manager of a maintenance department (Mechanical, Electrical or Preventive) sees
- * that department's inspections. Any other role needs the Shield permission and is also limited to its own department.
+ * Every ability is ticked per role in Roles & Permissions (a super admin can do all). On top of the tick:
+ * technicians and verifiers act only on inspections they are assigned to, managers only on their own department's.
+ * Inspections are never edited or deleted by hand.
  */
 class MaintenanceInspectionPolicy
 {
@@ -22,45 +21,63 @@ class MaintenanceInspectionPolicy
 
     public function viewAny(AuthUser $authUser): bool
     {
-        return MaintenanceInspection::roleGrantsAccess($authUser)
-            || $authUser->can('ViewAny:MaintenanceInspectionResource');
+        return $authUser instanceof AppUser && MaintenanceInspection::allows($authUser, 'ViewAny');
     }
 
     public function view(AuthUser $authUser, MaintenanceInspection $maintenanceInspection): bool
     {
-        if ($authUser->hasRole('super_admin')) {
-            return true;
-        }
-
-        $allowed = MaintenanceInspection::roleGrantsAccess($authUser)
-            || $authUser->can('View:MaintenanceInspectionResource');
-
-        return $allowed && $authUser->department?->dep_code === $maintenanceInspection->department_code;
+        return $authUser instanceof AppUser
+            && MaintenanceInspection::allows($authUser, 'View')
+            && $maintenanceInspection->isVisibleTo($authUser);
     }
 
-    /**
-     * Super admins, and managers of a maintenance department (for their own department). Technicians and
-     * verifiers do their part in AppSheet.
-     */
+    /** A manager of a maintenance department makes an inspection straight away, with its technicians. */
     public function create(AuthUser $authUser): bool
     {
-        return $authUser instanceof AppUser && MaintenanceInspection::canManage($authUser);
+        return $authUser instanceof AppUser
+            && MaintenanceInspection::allows($authUser, 'Create')
+            && ($authUser->hasRole('super_admin') || (bool) $authUser->department?->is_maintenance);
     }
 
-    /** Only while it is still open; AppSheet keeps the row, marked Cancelled. */
+    /** An asset admin or asset manager asks a department's manager for an inspection. */
+    public function requestInspection(AuthUser $authUser): bool
+    {
+        return $authUser instanceof AppUser && MaintenanceInspection::allows($authUser, 'Request');
+    }
+
+    /** The manager of the department approves (and picks the people) or rejects a request. */
+    public function approve(AuthUser $authUser, MaintenanceInspection $maintenanceInspection): bool
+    {
+        return $authUser instanceof AppUser
+            && $maintenanceInspection->status_code === MaintenanceInspection::CODE_PENDING_MANAGER
+            && MaintenanceInspection::allows($authUser, 'Approve')
+            && $maintenanceInspection->isInDepartmentOf($authUser);
+    }
+
     public function cancel(AuthUser $authUser, MaintenanceInspection $maintenanceInspection): bool
     {
         return $authUser instanceof AppUser
             && ! $maintenanceInspection->isClosed()
-            && MaintenanceInspection::canManage($authUser, $maintenanceInspection->department_code);
+            && MaintenanceInspection::allows($authUser, 'Cancel')
+            && $maintenanceInspection->isInDepartmentOf($authUser);
     }
 
-    /** Sending a created or cancelled inspection to AppSheet again after it failed. */
-    public function resend(AuthUser $authUser, MaintenanceInspection $maintenanceInspection): bool
+    /** A technician of the inspection answers the checklist and submits it. */
+    public function answer(AuthUser $authUser, MaintenanceInspection $maintenanceInspection): bool
     {
         return $authUser instanceof AppUser
-            && $maintenanceInspection->isFromEms()
-            && MaintenanceInspection::canManage($authUser, $maintenanceInspection->department_code);
+            && $maintenanceInspection->status_code === MaintenanceInspection::CODE_PENDING_TECH
+            && MaintenanceInspection::allows($authUser, 'Answer')
+            && $maintenanceInspection->isAssignedTo($authUser, MaintenanceInspectionAssignment::TECHNICIAN);
+    }
+
+    /** A verifier of the inspection approves it, or sends it back to the technician. */
+    public function verify(AuthUser $authUser, MaintenanceInspection $maintenanceInspection): bool
+    {
+        return $authUser instanceof AppUser
+            && $maintenanceInspection->status_code === MaintenanceInspection::CODE_PENDING_VERIFIER
+            && MaintenanceInspection::allows($authUser, 'Verify')
+            && $maintenanceInspection->isAssignedTo($authUser, MaintenanceInspectionAssignment::VERIFIER);
     }
 
     public function update(AuthUser $authUser, MaintenanceInspection $maintenanceInspection): bool

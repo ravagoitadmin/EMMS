@@ -5,14 +5,16 @@ namespace App\Filament\Resources\MaintenanceInspections\Pages;
 use App\Filament\Concerns\HasDetailsTab;
 use App\Filament\Concerns\HasRecordNavigation;
 use App\Filament\Resources\MaintenanceInspections\MaintenanceInspectionResource;
-use App\Jobs\PushInspectionToAppSheet;
+use App\Filament\Resources\MaintenanceInspections\Schemas\MaintenanceInspectionForm;
 use App\Models\MaintenanceInspection;
 use App\Services\Inspections\InspectionManager;
+use Closure;
 use Filament\Actions\Action;
+use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\ViewRecord;
-use Illuminate\Contracts\View\View;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Validation\ValidationException;
 
 class ViewMaintenanceInspection extends ViewRecord
@@ -31,51 +33,102 @@ class ViewMaintenanceInspection extends ViewRecord
     }
 
     /**
-     * Sending runs in the background after the page has loaded, so while it is waiting or retrying the page checks
-     * the record again every few seconds until it is sent.
+     * What the person can do with this inspection right now. Each button shows only when they may use it.
      */
-    public function getFooter(): ?View
-    {
-        return view('filament.pages.inspection-appsheet-poll', [
-            'isWaitingForAppSheet' => $this->isWaitingForAppSheet(),
-        ]);
-    }
-
-    public function refreshAppSheetState(): void
-    {
-        $this->record->refresh();
-    }
-
-    public function isWaitingForAppSheet(): bool
-    {
-        return in_array($this->record->push_state, [MaintenanceInspection::PUSH_PENDING, MaintenanceInspection::PUSH_FAILED], true);
-    }
-
     protected function getHeaderActions(): array
     {
         return [
-            Action::make('resend')
-                ->label('Send to AppSheet again')
-                ->icon('heroicon-o-arrow-path')
-                ->color('warning')
-                ->visible(fn (MaintenanceInspection $record): bool => $record->push_state === MaintenanceInspection::PUSH_FAILED)
-                ->authorize(fn (MaintenanceInspection $record): bool => auth()->user()->can('resend', $record))
-                ->action(function (MaintenanceInspection $record): void {
-                    $record->forceFill(['push_state' => MaintenanceInspection::PUSH_PENDING, 'push_error' => null])->save();
-                    PushInspectionToAppSheet::dispatch($record->id);
+            Action::make('doInspection')
+                ->label('Do inspection')
+                ->icon('heroicon-o-clipboard-document-check')
+                ->size('lg')
+                ->visible(fn (MaintenanceInspection $record): bool => auth()->user()->can('answer', $record))
+                ->url(fn (MaintenanceInspection $record): string => MaintenanceInspectionResource::getUrl('answer', ['record' => $record])),
 
-                    Notification::make()->title('Sending to AppSheet')->body('The status updates in a moment.')->success()->send();
-                }),
+            Action::make('approveInspection')
+                ->label('Approve')
+                ->icon('heroicon-o-check-circle')
+                ->color('success')
+                ->size('lg')
+                ->visible(fn (MaintenanceInspection $record): bool => auth()->user()->can('verify', $record))
+                ->modalHeading('Approve this inspection?')
+                ->schema([
+                    Textarea::make('remarks')->label('Remarks (optional)')->rows(3)->maxLength(1000),
+                ])
+                ->action(fn (MaintenanceInspection $record, array $data) => $this->perform(
+                    fn (InspectionManager $inspections) => $inspections->verify($record, auth()->user(), true, $data['remarks'] ?? null, null),
+                    'Inspection approved',
+                )),
+
+            Action::make('sendBackInspection')
+                ->label('Send back')
+                ->icon('heroicon-o-arrow-uturn-left')
+                ->color('danger')
+                ->size('lg')
+                ->visible(fn (MaintenanceInspection $record): bool => auth()->user()->can('verify', $record))
+                ->modalHeading('Send back to the technician')
+                ->modalDescription('The technician sees your reason, fixes it and submits again.')
+                ->schema([
+                    Textarea::make('remarks')->label('What needs fixing')->required()->rows(3)->maxLength(1000),
+                ])
+                ->action(fn (MaintenanceInspection $record, array $data) => $this->perform(
+                    fn (InspectionManager $inspections) => $inspections->verify($record, auth()->user(), false, $data['remarks'], null),
+                    'Sent back to the technician',
+                )),
+
+            Action::make('approveRequest')
+                ->label('Approve request')
+                ->icon('heroicon-o-check-circle')
+                ->color('success')
+                ->size('lg')
+                ->visible(fn (MaintenanceInspection $record): bool => auth()->user()->can('approve', $record))
+                ->modalHeading('Approve this request')
+                ->modalDescription('Choose who does the inspection. They are told right away.')
+                ->schema(fn (MaintenanceInspection $record): array => [
+                    Select::make('technician_emails')
+                        ->label('Technicians')
+                        ->options(MaintenanceInspectionForm::people('technician', $record->department_code))
+                        ->multiple()
+                        ->required()
+                        ->native(false)
+                        ->searchable(),
+                    Select::make('verifier_emails')
+                        ->label('Verifiers')
+                        ->options(MaintenanceInspectionForm::people('verifier', $record->department_code))
+                        ->multiple()
+                        ->native(false)
+                        ->searchable()
+                        ->helperText('Optional. Without a verifier the inspection is completed when the technician submits.'),
+                    Textarea::make('remarks')->label('Remarks (optional)')->rows(2)->maxLength(1000),
+                ])
+                ->action(fn (MaintenanceInspection $record, array $data) => $this->perform(
+                    fn (InspectionManager $inspections) => $inspections->approveRequest($record, auth()->user(), array_values($data['technician_emails']), array_values($data['verifier_emails'] ?? []), $data['remarks'] ?? null),
+                    'Request approved and the technicians are told',
+                )),
+
+            Action::make('rejectRequest')
+                ->label('Reject request')
+                ->icon('heroicon-o-x-circle')
+                ->color('danger')
+                ->size('lg')
+                ->visible(fn (MaintenanceInspection $record): bool => auth()->user()->can('approve', $record))
+                ->modalHeading('Reject this request')
+                ->schema([
+                    Textarea::make('remarks')->label('Reason')->required()->rows(3)->maxLength(1000),
+                ])
+                ->action(fn (MaintenanceInspection $record, array $data) => $this->perform(
+                    fn (InspectionManager $inspections) => $inspections->rejectRequest($record, auth()->user(), $data['remarks']),
+                    'Request rejected',
+                )),
 
             Action::make('cancelInspection')
                 ->label('Cancel Inspection')
                 ->icon('heroicon-o-x-circle')
                 ->color('danger')
-                ->visible(fn (MaintenanceInspection $record): bool => ! $record->isClosed())
-                ->authorize(fn (MaintenanceInspection $record): bool => auth()->user()->can('cancel', $record))
+                ->visible(fn (MaintenanceInspection $record): bool => auth()->user()->can('cancel', $record))
                 ->requiresConfirmation()
                 ->modalHeading(fn (MaintenanceInspection $record): string => "Cancel inspection {$record->inspection_no}?")
-                ->modalDescription('It is marked Cancelled here and in AppSheet, with your reason in its log. Nothing is deleted.')
+                ->modalDescription('It is marked Cancelled with your reason in its log, and the people on it are told. Nothing is deleted.')
                 ->modalSubmitActionLabel('Yes, cancel it')
                 ->schema([
                     Textarea::make('remarks')
@@ -84,17 +137,36 @@ class ViewMaintenanceInspection extends ViewRecord
                         ->maxLength(1000)
                         ->rows(3),
                 ])
-                ->action(function (MaintenanceInspection $record, array $data, Action $action): void {
-                    try {
-                        app(InspectionManager::class)->cancel($record, $data['remarks'], auth()->user());
-                    } catch (ValidationException $exception) {
-                        Notification::make()->title('Not cancelled')->body(collect($exception->errors())->flatten()->first())->danger()->send();
-                        $action->halt();
-                    }
-
-                    Notification::make()->title('Inspection cancelled')->body('AppSheet is being updated.')->success()->send();
-                    $this->refreshFormData(['status', 'cancel_remarks', 'closed_at', 'push_state', 'push_error']);
-                }),
+                ->action(fn (MaintenanceInspection $record, array $data) => $this->perform(
+                    fn (InspectionManager $inspections) => $inspections->cancel($record, $data['remarks'], auth()->user()),
+                    'Inspection cancelled',
+                )),
         ];
+    }
+
+    /**
+     * Runs a step, then refreshes the page so the buttons match the new status.
+     *
+     * @param  Closure(InspectionManager): mixed  $step
+     */
+    private function perform(Closure $step, string $doneMessage): void
+    {
+        try {
+            $step(app(InspectionManager::class));
+        } catch (ValidationException $exception) {
+            Notification::make()->title('Not done')->body(collect($exception->errors())->flatten()->first())->danger()->send();
+
+            return;
+        } catch (AuthorizationException) {
+            Notification::make()->title('You can no longer do this')->body('The inspection has moved on.')->danger()->send();
+            $this->record->refresh();
+
+            return;
+        }
+
+        Notification::make()->title($doneMessage)->success()->send();
+        $this->record->refresh();
+        $this->refreshFormData(['status', 'status_code', 'closed_at', 'cancel_remarks']);
+        $this->dispatch('$refresh');
     }
 }

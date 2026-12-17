@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\MaintenanceInspections\Pages;
 
 use App\Filament\Resources\MaintenanceInspections\MaintenanceInspectionResource;
+use App\Filament\Resources\MaintenanceInspections\Schemas\MaintenanceInspectionForm;
 use App\Services\Inspections\InspectionManager;
 use Filament\Resources\Pages\CreateRecord;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -21,15 +22,27 @@ class CreateMaintenanceInspection extends CreateRecord
     protected function handleRecordCreation(array $data): Model
     {
         $user = auth()->user();
+        $inspections = app(InspectionManager::class);
 
         try {
-            return app(InspectionManager::class)->create([
+            if (MaintenanceInspectionForm::isRequestMode()) {
+                return $inspections->requestInspection([
+                    'department_code' => (string) $data['department_code'],
+                    'equipment_id' => $data['equipment_id'],
+                    'inspection_checklist_id' => $data['inspection_checklist_id'],
+                    'note' => $data['note'] ?? null,
+                    'attachments' => array_values((array) ($data['attachments'] ?? [])),
+                ], $user);
+            }
+
+            return $inspections->create([
                 'department_code' => (string) ($user->hasRole('super_admin') ? $data['department_code'] : $user->department?->dep_code),
                 'equipment_id' => $data['equipment_id'],
                 'inspection_checklist_id' => $data['inspection_checklist_id'],
                 'technician_emails' => array_values((array) $data['technician_emails']),
                 'verifier_emails' => array_values((array) ($data['verifier_emails'] ?? [])),
                 'note' => $data['note'] ?? null,
+                'attachments' => array_values((array) ($data['attachments'] ?? [])),
             ], $user);
         } catch (AuthorizationException $exception) {
             abort(403, $exception->getMessage());
@@ -43,7 +56,9 @@ class CreateMaintenanceInspection extends CreateRecord
 
     protected function getCreatedNotificationTitle(): ?string
     {
-        return 'Inspection created and being sent to AppSheet';
+        return MaintenanceInspectionForm::isRequestMode()
+            ? 'Request sent to the department manager'
+            : 'Inspection created and the technicians are told';
     }
 
     protected function getRedirectUrl(): string

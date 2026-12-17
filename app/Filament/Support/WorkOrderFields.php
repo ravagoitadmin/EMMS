@@ -36,7 +36,7 @@ class WorkOrderFields
             ->visibleOn('create');
     }
 
-    /** The note of a work order update; limited, as an emailed reply is (see GmailWorkOrderReplySyncService). */
+    /** The note of a work order update; limited in length. */
     public static function updateNote(): Textarea
     {
         return Textarea::make('wolu_update_note')

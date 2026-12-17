@@ -2,7 +2,6 @@
 
 namespace App\Mail;
 
-use App\Mail\Concerns\HasWorkOrderReplyTo;
 use App\Models\WorkOrder;
 use App\Models\WorkOrderLogUpdate;
 use App\Services\WorkOrders\WorkOrderThread;
@@ -11,7 +10,6 @@ use finfo;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Filesystem\Filesystem;
 use Illuminate\Mail\Mailable;
-use Illuminate\Mail\Mailables\Address;
 use Illuminate\Mail\Mailables\Attachment;
 use Illuminate\Mail\Mailables\Content;
 use Illuminate\Mail\Mailables\Envelope;
@@ -20,12 +18,12 @@ use Illuminate\Queue\SerializesModels;
 use Illuminate\Support\Facades\Storage;
 
 /**
- * An update of a work order, sent into the work order's email thread (see WorkOrderThread). Replying to it adds an
- * update to the work order, as replying to the assignment email does.
+ * An update of a work order, sent into the work order's email thread (see WorkOrderThread). The email links to EMS,
+ * where people add their own update.
  */
 class WorkOrderUpdateMail extends Mailable
 {
-    use HasWorkOrderReplyTo, Queueable, SerializesModels;
+    use Queueable, SerializesModels;
 
     public WorkOrder $workOrder;
 
@@ -36,11 +34,8 @@ class WorkOrderUpdateMail extends Mailable
 
     public function envelope(): Envelope
     {
-        $replyToAddress = $this->buildReplyToAddress();
-
         return new Envelope(
             subject: "Re: [WO:{$this->workOrder->wo_no}] Action Required",
-            replyTo: $replyToAddress ? [new Address($replyToAddress, config('app.name'))] : [],
         );
     }
 

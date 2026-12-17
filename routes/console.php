@@ -2,7 +2,6 @@
 
 use App\Console\Commands\CheckDueMaintenanceCommand;
 use App\Console\Commands\SendOverdueMaintenanceTaskNotifications;
-use App\Console\Commands\SyncGoogleWorkOrderReplies;
 use App\Console\Commands\SyncInspections;
 use App\Jobs\ProcessDueDateChecks;
 use App\Models\Activity;
@@ -31,32 +30,6 @@ Artisan::command('inspire', function () {
 // Schedule::command(SendOverdueMaintenanceTaskNotifications::class)
 //     ->daily()
 //     ->withoutOverlapping();
-
-Schedule::command(SyncGoogleWorkOrderReplies::class)
-    ->everyMinute()
-    ->withoutOverlapping();
-
-// Maintenance inspections: every inspection in the AppSheet sheet, open or closed, is added or updated every minute
-// (technician results, submit, verifier decision). EMS reads the sheet; nothing calls into EMS (no inbound ports).
-Schedule::command(SyncInspections::class, ['--only' => InspectionSyncRunner::MAINTENANCE])
-    ->everyMinute()
-    ->withoutOverlapping(10)
-    ->onOneServer();
-
-// Inspections created or cancelled in EMS are sent to AppSheet at once by a queued job; this retries the ones that
-// failed (AppSheet or network down) or whose job was lost. Does nothing until APPSHEET_PUSH_ENABLED=true.
-Schedule::command('inspections:push-pending')
-    ->everyMinute()
-    ->withoutOverlapping(10)
-    ->onOneServer();
-
-// EMS users and their roles are sent to the AppSheet users / roles / user_role tabs when they change; the whole list is
-// also compared every APPSHEET_MEMBERS_SYNC_MINUTES (1 to 60, default 2), which takes roles from people deleted or
-// deactivated in EMS and repairs failed sends. Does nothing until APPSHEET_PUSH_ENABLED=true.
-Schedule::command('appsheet:push-members')
-    ->cron('*/'.config('services.appsheet.members_sync_minutes').' * * * *')
-    ->withoutOverlapping(10)
-    ->onOneServer();
 
 // Lessees are sent to the AppSheet lessees tab when they change; this also picks up lessees added in AppSheet and
 // repairs failed sends. APPSHEET_LESSEES_SYNC_MINUTES sets how often (1 to 60, default 2). Does nothing until

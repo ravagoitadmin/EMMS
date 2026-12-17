@@ -2,7 +2,6 @@
 
 namespace App\Filament\Support;
 
-use App\Jobs\PushMemberToAppSheet;
 use App\Models\AppUser;
 use App\Support\UserRelatedRecords;
 use Filament\Actions\DeleteAction;
@@ -38,9 +37,7 @@ class UserDeleteActions
                     ->send();
 
                 $action->cancel();
-            })
-            // A deleted user loses their roles in AppSheet.
-            ->after(fn (AppUser $record) => PushMemberToAppSheet::dispatch([(string) $record->user_email]));
+            });
     }
 
     public static function bulkDelete(): DeleteBulkAction
@@ -63,8 +60,7 @@ class UserDeleteActions
                     ->send();
 
                 $action->cancel();
-            })
-            ->after(fn (Collection $records) => PushMemberToAppSheet::dispatch($records->map(fn (AppUser $user): string => (string) $user->user_email)->values()->all()));
+            });
     }
 
     /**

@@ -12,8 +12,8 @@ use Illuminate\Support\Str;
 
 /**
  * Keeps the emails of a work order in one thread. The assignment email starts it (its Message-ID is
- * rootMessageId()); every update added afterwards, in EMS or by replying to the email, is sent into it to the
- * people on the work order, who can reply in turn. Their replies are read back by work-orders:sync-google-replies.
+ * rootMessageId()); every update added afterwards in EMS is sent into it to the
+ * people on the work order.
  */
 class WorkOrderThread
 {
@@ -31,7 +31,7 @@ class WorkOrderThread
     /**
      * Who gets the updates: the active assigned technicians and the manager responsible for the work order (the
      * manager who created it or, for a requester's work order, the manager who assigned it), never the author of the
-     * update or the work order mailbox itself.
+     * update.
      *
      * @return Collection<int, AppUser>
      */
@@ -39,17 +39,10 @@ class WorkOrderThread
     {
         $workOrder->loadMissing(['workers', 'createdBy']);
 
-        $excludedEmails = collect([
-            $author?->user_email,
-            config('work_orders.gmail_account_email'),
-            config('work_orders.reply_to_address'),
-        ])->filter()->map(fn (string $email): string => Str::lower(trim($email)))->all();
-
         return collect($workOrder->workers->all())
             ->push($this->responsibleManager($workOrder))
             ->filter(fn (?AppUser $user): bool => $user !== null && $user->is_active && filled($user->user_email))
             ->reject(fn (AppUser $user): bool => $author !== null && $user->is($author))
-            ->reject(fn (AppUser $user): bool => in_array(Str::lower(trim($user->user_email)), $excludedEmails, true))
             ->unique(fn (AppUser $user): string => Str::lower(trim($user->user_email)))
             ->values();
     }

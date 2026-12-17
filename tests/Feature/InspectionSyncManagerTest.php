@@ -3,14 +3,11 @@
 namespace Tests\Feature;
 
 use App\Filament\Pages\AimsInspectionSyncManager;
-use App\Filament\Pages\InspectionSyncManager;
 use App\Models\AimsInspection;
 use App\Models\AppSetting;
 use App\Models\AppUser;
-use App\Models\MaintenanceInspection;
 use App\Services\Google\GoogleSheetReader;
 use App\Services\Inspections\AppSheetInspectionSync as Sync;
-use App\Services\Inspections\MaintenanceInspectionSync;
 use App\Support\InspectionSyncSettings;
 use Filament\Facades\Filament;
 use Illuminate\Database\Schema\Blueprint;
@@ -129,12 +126,6 @@ class InspectionSyncManagerTest extends TestCase
         $row = fn (array $columns, array $values): array => array_merge(array_fill_keys($columns, null), $values);
 
         return [
-            'insps' => [
-                $row(MaintenanceInspectionSync::INSPECTION_COLUMNS, ['insp_id' => 'a', 'insp_no' => 'IN-ME-1', 'insp_status_id' => 'clrd', 'insp_dep_id' => 'MECH', 'insp_eqm_id' => '5', 'insp_req_at' => '10/2/2026 11:52:40']),
-                $row(MaintenanceInspectionSync::INSPECTION_COLUMNS, ['insp_id' => 'b', 'insp_no' => 'IN-ME-2', 'insp_status_id' => 'pim']),
-            ],
-            'insp_items' => [],
-            'insp_logs' => [],
             'ainsps' => [
                 $row(Sync::AIMS_COLUMNS, ['ainsp_id' => 'x', 'ainsp_no' => 'IN-AI-1', 'ainsp_status_id' => 'cncld', 'ainsp_eqm_id' => '5']),
             ],
@@ -144,18 +135,6 @@ class InspectionSyncManagerTest extends TestCase
             'actions' => [],
             'checklists' => [],
         ];
-    }
-
-    public function test_only_super_admins_can_open_the_maintenance_inspection_sync_manager(): void
-    {
-        foreach (['super_admin' => true, 'asset_admin' => false, 'asset_manager' => false, 'manager' => false, 'technician' => false] as $role => $allowed) {
-            $this->actingAs($this->makeUser($role));
-
-            $this->assertSame($allowed, InspectionSyncManager::canAccess(), $role);
-        }
-
-        $this->actingAs($this->makeUser('asset_admin'));
-        Livewire::test(InspectionSyncManager::class)->assertForbidden();
     }
 
     public function test_asset_admins_asset_managers_and_super_admins_can_open_the_aims_sync_manager(): void
@@ -179,28 +158,6 @@ class InspectionSyncManagerTest extends TestCase
         $this->assertNull(AimsInspectionSyncManager::getNavigationGroup());
     }
 
-    public function test_sync_now_imports_open_and_closed_maintenance_inspections_and_logs_who_ran_it(): void
-    {
-        $this->bindSheets();
-        $user = $this->makeUser('super_admin');
-        $this->actingAs($user);
-
-        Livewire::test(InspectionSyncManager::class)
-            ->callAction('sync')
-            ->assertNotified('Sync Complete');
-
-        $this->assertSame(['IN-ME-1', 'IN-ME-2'], MaintenanceInspection::query()->orderBy('inspection_no')->pluck('inspection_no')->all());
-        $this->assertSame(0, AimsInspection::query()->count(), 'the maintenance sync must not touch AIMS inspections');
-
-        $log = Activity::query()->where('properties->task', 'Maintenance inspection sync')->sole();
-        $this->assertSame('Manual', $log->getExtraProperty('trigger'));
-        $this->assertSame('success', $log->getExtraProperty('status'));
-        $this->assertSame(2, $log->getExtraProperty('imported'));
-        $this->assertSame(1, $log->getExtraProperty('open'));
-        $this->assertSame($user->getKey(), $log->causer_id);
-        $this->assertStringContainsString('2 imported', $log->description);
-    }
-
     public function test_an_asset_manager_can_sync_aims_inspections_with_the_button(): void
     {
         $this->bindSheets();
@@ -212,28 +169,10 @@ class InspectionSyncManagerTest extends TestCase
             ->assertNotified('Sync Complete');
 
         $this->assertSame(['IN-AI-1'], AimsInspection::query()->pluck('inspection_no')->all());
-        $this->assertSame(0, MaintenanceInspection::query()->count());
 
         $log = Activity::query()->where('properties->task', 'AIMS inspection sync')->sole();
         $this->assertSame($user->getKey(), $log->causer_id);
         $this->assertSame('Manual', $log->getExtraProperty('trigger'));
-    }
-
-    public function test_syncing_an_unchanged_sheet_changes_nothing_and_a_manual_run_is_still_logged(): void
-    {
-        $this->bindSheets();
-        $this->actingAs($this->makeUser('super_admin'));
-
-        $page = Livewire::test(InspectionSyncManager::class);
-        $page->callAction('sync');
-        $page->callAction('sync');
-
-        $this->assertSame(2, MaintenanceInspection::query()->count());
-
-        $logs = Activity::query()->where('properties->task', 'Maintenance inspection sync')->orderBy('id')->get();
-        $this->assertSame([2, 0], $logs->map(fn (Activity $log) => $log->getExtraProperty('imported'))->all());
-        $this->assertSame([0, 0], $logs->map(fn (Activity $log) => $log->getExtraProperty('updated'))->all());
-        $this->assertSame([0, 2], $logs->map(fn (Activity $log) => $log->getExtraProperty('skipped'))->all());
     }
 
     public function test_a_failed_sync_shows_an_error_and_is_logged_as_failed(): void
@@ -241,14 +180,14 @@ class InspectionSyncManagerTest extends TestCase
         $this->bindUnreadableSheets();
         $this->actingAs($this->makeUser('super_admin'));
 
-        Livewire::test(InspectionSyncManager::class)
+        Livewire::test(AimsInspectionSyncManager::class)
             ->callAction('sync')
             ->assertNotified('Sync Failed');
 
-        $log = Activity::query()->where('properties->task', 'Maintenance inspection sync')->sole();
+        $log = Activity::query()->where('properties->task', 'AIMS inspection sync')->sole();
         $this->assertSame('failed', $log->getExtraProperty('status'));
         $this->assertStringContainsString('Google is down', (string) $log->getExtraProperty('error'));
-        $this->assertSame(0, MaintenanceInspection::query()->count());
+        $this->assertSame(0, AimsInspection::query()->count());
     }
 
     public function test_a_user_without_access_cannot_run_the_sync_at_all(): void
@@ -256,10 +195,8 @@ class InspectionSyncManagerTest extends TestCase
         $this->bindSheets();
         $this->actingAs($this->makeUser('manager'));
 
-        Livewire::test(InspectionSyncManager::class)->assertForbidden();
         Livewire::test(AimsInspectionSyncManager::class)->assertForbidden();
 
-        $this->assertSame(0, MaintenanceInspection::query()->count());
         $this->assertSame(0, AimsInspection::query()->count());
     }
 
@@ -282,19 +219,6 @@ class InspectionSyncManagerTest extends TestCase
         $this->assertSame('AIMS inspection sync', $change->getExtraProperty('task'));
         $this->assertSame('01:15 AM', $change->getExtraProperty('from'));
         $this->assertSame('03:30 AM', $change->getExtraProperty('to'));
-    }
-
-    public function test_the_maintenance_sync_runs_every_minute_and_has_no_daily_time_to_change(): void
-    {
-        $this->actingAs($this->makeUser('super_admin'));
-
-        Livewire::test(InspectionSyncManager::class)
-            ->assertSee('every minute')
-            ->call('saveSchedule')
-            ->assertStatus(404);
-
-        $this->assertNull(AppSetting::get('maintenance_inspection_sync_time'));
-        $this->assertSame(0, Activity::query()->where('event', 'schedule_changed')->count());
     }
 
     public function test_saving_the_same_time_again_does_not_log_a_change(): void
@@ -321,47 +245,16 @@ class InspectionSyncManagerTest extends TestCase
         $this->assertSame('01:15', InspectionSyncSettings::time('aims'));
     }
 
-    public function test_the_log_table_only_lists_its_own_syncs(): void
-    {
-        $this->bindSheets();
-        $this->actingAs($this->makeUser('super_admin'));
-
-        Livewire::test(InspectionSyncManager::class)->callAction('sync');
-        Livewire::test(AimsInspectionSyncManager::class)->callAction('sync');
-
-        $maintenanceLog = Activity::query()->where('properties->task', 'Maintenance inspection sync')->sole();
-        $aimsLog = Activity::query()->where('properties->task', 'AIMS inspection sync')->sole();
-
-        Livewire::test(InspectionSyncManager::class)
-            ->assertCanSeeTableRecords([$maintenanceLog])
-            ->assertCanNotSeeTableRecords([$aimsLog]);
-
-        Livewire::test(AimsInspectionSyncManager::class)
-            ->assertCanSeeTableRecords([$aimsLog])
-            ->assertCanNotSeeTableRecords([$maintenanceLog]);
-    }
-
     public function test_a_scheduled_run_is_logged_as_scheduled_without_a_person(): void
     {
         $this->bindSheets();
 
-        $this->artisan('inspections:sync', ['--only' => 'maintenance'])->assertSuccessful();
+        $this->artisan('inspections:sync', ['--only' => 'aims'])->assertSuccessful();
 
-        $log = Activity::query()->where('properties->task', 'Maintenance inspection sync')->sole();
+        $log = Activity::query()->where('properties->task', 'AIMS inspection sync')->sole();
         $this->assertSame('scheduled', $log->event);
         $this->assertSame('Scheduled', $log->getExtraProperty('trigger'));
         $this->assertNull($log->causer_id);
-    }
-
-    public function test_a_scheduled_maintenance_run_that_changed_nothing_is_not_logged(): void
-    {
-        $this->bindSheets();
-
-        $this->artisan('inspections:sync', ['--only' => 'maintenance'])->assertSuccessful();
-        $this->artisan('inspections:sync', ['--only' => 'maintenance'])->assertSuccessful();
-
-        $this->assertSame(1, Activity::query()->where('properties->task', 'Maintenance inspection sync')->count());
-        $this->assertSame(1, DB::table('sync_audit_logs')->where('sheet_name', 'insps')->count());
     }
 
     public function test_a_run_from_the_command_line_can_be_marked_manual(): void

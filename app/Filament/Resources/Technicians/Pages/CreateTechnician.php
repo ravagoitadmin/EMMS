@@ -3,9 +3,10 @@
 namespace App\Filament\Resources\Technicians\Pages;
 
 use App\Filament\Resources\Technicians\TechnicianResource;
-use App\Jobs\PushMemberToAppSheet;
+use App\Mail\EmmsAccessGrantedMail;
 use App\Models\Department;
 use Filament\Resources\Pages\CreateRecord;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Validation\ValidationException;
 
 class CreateTechnician extends CreateRecord
@@ -26,9 +27,11 @@ class CreateTechnician extends CreateRecord
         return $data;
     }
 
-    /** Technicians and verifiers use AppSheet: send their roles, department and name there. */
+    /** Tells the new member how to sign in (Google, or Forgot password to set one). */
     protected function afterCreate(): void
     {
-        PushMemberToAppSheet::dispatch([(string) $this->record->user_email])->afterCommit();
+        if ($this->record->is_active && filled($this->record->user_email)) {
+            Mail::to($this->record->user_email)->queue(new EmmsAccessGrantedMail($this->record));
+        }
     }
 }

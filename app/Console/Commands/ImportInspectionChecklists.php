@@ -69,9 +69,6 @@ class ImportInspectionChecklists extends Command
                         'name' => $row['chk_name'],
                         'type' => array_key_exists((string) $row['chk_type'], InspectionChecklist::TYPES) ? $row['chk_type'] : 'poi',
                         'department_code' => strtoupper($row['chk_dep_code']),
-                        // It came from AppSheet, so AppSheet already has it.
-                        'push_state' => InspectionChecklist::PUSH_SENT,
-                        'pushed_at' => now(),
                     ],
                 );
 

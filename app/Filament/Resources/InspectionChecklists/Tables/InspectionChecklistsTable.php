@@ -3,7 +3,6 @@
 namespace App\Filament\Resources\InspectionChecklists\Tables;
 
 use App\Filament\Resources\InspectionChecklists\InspectionChecklistResource;
-use App\Filament\Resources\InspectionChecklists\Schemas\InspectionChecklistInfolist;
 use App\Models\InspectionChecklist;
 use Filament\Actions\EditAction;
 use Filament\Actions\ViewAction;
@@ -35,11 +34,6 @@ class InspectionChecklistsTable
                 TextColumn::make('items_count')
                     ->label('Items')
                     ->sortable(),
-                TextColumn::make('push_state')
-                    ->label('AppSheet')
-                    ->badge()
-                    ->formatStateUsing(fn (?string $state): string => InspectionChecklistInfolist::pushLabel($state))
-                    ->color(fn (?string $state): string => InspectionChecklistInfolist::pushColor($state)),
                 TextColumn::make('updated_at')
                     ->label('Last Changed')
                     ->since()

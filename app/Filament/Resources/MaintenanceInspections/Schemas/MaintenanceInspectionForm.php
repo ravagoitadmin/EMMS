@@ -6,6 +6,9 @@ use App\Models\AppUser;
 use App\Models\Department;
 use App\Models\Equipment;
 use App\Models\InspectionChecklist;
+use App\Models\MaintenanceInspection;
+use App\Support\Media\UpdateAttachments;
+use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Schemas\Components\Section;
@@ -14,15 +17,30 @@ use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
 
 /**
- * Creating a maintenance inspection in EMS. It is sent to AppSheet, where the technicians fill in the checklist and
- * the verifiers approve it. It has nothing to do with work orders.
+ * Creating a maintenance inspection in EMS. A manager picks the technicians (and optional verifiers) and they are told at
+ * once. An asset admin or asset manager only asks (request mode): the department's manager then approves it and picks the
+ * people. It has nothing to do with work orders.
  */
 class MaintenanceInspectionForm
 {
-    /** The department the inspection is for: chosen by a super admin, otherwise the manager's own. */
+    /** Someone who may only ask for an inspection (cannot make one themselves). */
+    public static function isRequestMode(): bool
+    {
+        $user = auth()->user();
+
+        return $user !== null && ! $user->can('create', MaintenanceInspection::class) && $user->can('requestInspection', MaintenanceInspection::class);
+    }
+
+    /** Whether the person picks the department: a super admin, or someone asking for an inspection. */
+    public static function choosesDepartment(): bool
+    {
+        return (auth()->user()?->hasRole('super_admin') ?? false) || static::isRequestMode();
+    }
+
+    /** The department the inspection is for: chosen by a super admin or requester, otherwise the manager's own. */
     public static function departmentCode(Get $get): ?string
     {
-        return auth()->user()?->hasRole('super_admin')
+        return static::choosesDepartment()
             ? $get('department_code')
             : auth()->user()?->department?->dep_code;
     }
@@ -83,9 +101,11 @@ class MaintenanceInspectionForm
     {
         return $schema
             ->components([
-                Section::make('New Inspection')
-                    ->description('Saved in EMS and sent to AppSheet at once. Technicians see it in AppSheet as Pending - Tech Submission.')
-                    ->columns(2)
+                Section::make(fn (): string => static::isRequestMode() ? 'Request an Inspection' : 'New Inspection')
+                    ->description(fn (): string => static::isRequestMode()
+                        ? 'The manager of the department approves it and chooses who does it. You are told when they decide.'
+                        : 'The technicians are told at once and do it in EMS.')
+                    ->columns(['default' => 1, 'md' => 2])
                     ->columnSpanFull()
                     ->schema([
                         Select::make('department_code')
@@ -99,7 +119,7 @@ class MaintenanceInspectionForm
                                 $set('technician_emails', []);
                                 $set('verifier_emails', []);
                             })
-                            ->visible(fn (): bool => auth()->user()?->hasRole('super_admin') ?? false)
+                            ->visible(fn (): bool => static::choosesDepartment())
                             ->columnSpanFull(),
                         Select::make('equipment_id')
                             ->label('Equipment')
@@ -133,7 +153,8 @@ class MaintenanceInspectionForm
                             ->label('Technicians')
                             ->options(fn (Get $get): array => static::people('technician', static::departmentCode($get)))
                             ->multiple()
-                            ->required()
+                            ->required(fn (): bool => ! static::isRequestMode())
+                            ->visible(fn (): bool => ! static::isRequestMode())
                             ->native(false)
                             ->searchable(),
                         Select::make('verifier_emails')
@@ -142,11 +163,24 @@ class MaintenanceInspectionForm
                             ->multiple()
                             ->native(false)
                             ->searchable()
+                            ->visible(fn (): bool => ! static::isRequestMode())
                             ->helperText('Optional. Users with the Verifier role in this department.'),
                         Textarea::make('note')
-                            ->label('Note for the technicians')
+                            ->label(fn (): string => static::isRequestMode() ? 'Why is it needed?' : 'Note for the technicians')
                             ->rows(3)
                             ->maxLength(1000)
+                            ->columnSpanFull(),
+                        FileUpload::make('attachments')
+                            ->label('Photos')
+                            ->helperText('Optional. Up to '.UpdateAttachments::description().' (JPG, PNG, WebP or GIF).')
+                            ->multiple()
+                            ->nullable()
+                            ->image()
+                            ->directory('maintenance-inspections')
+                            ->maxFiles(UpdateAttachments::MAX_FILES)
+                            ->maxSize(UpdateAttachments::MAX_FILE_KB)
+                            ->acceptedFileTypes(UpdateAttachments::mimeTypes())
+                            ->preventFilePathTampering()
                             ->columnSpanFull(),
                     ]),
             ]);

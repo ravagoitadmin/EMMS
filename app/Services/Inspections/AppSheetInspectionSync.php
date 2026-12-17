@@ -17,7 +17,7 @@ use Throwable;
  * Turns closed AIMS inspections from AppSheet into plain-text rows: only Completed and Cancelled inspections are
  * kept, every code is replaced by its text, and nothing refers to another table. The planning methods are pure
  * (sheet rows in, rows to insert out); persist*() writes them and never touches an inspection twice. Also holds the
- * lookups and date parsing shared with the maintenance sync ({@see MaintenanceInspectionSync}).
+ * lookups and date parsing it needs.
  *
  * @phpstan-type Lookups array{
  *     statuses: array<string, string>,

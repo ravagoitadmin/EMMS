@@ -1,8 +1,7 @@
 <?php
 
-namespace App\Services\AppSheet;
+namespace App\Services\Members;
 
-use App\Jobs\PushMemberToAppSheet;
 use App\Models\AppUser;
 use App\Models\Technician;
 use App\Policies\TechnicianPolicy;
@@ -10,10 +9,13 @@ use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Turns the technician or verifier role of a department member on or off, then sends the change to AppSheet.
+ * Turns the technician or verifier role of a department member on or off.
  */
 class MemberRoles
 {
+    /** The roles a department manager gives to the members of their department. */
+    public const ROLES = ['technician', 'verifier'];
+
     public function __construct(private readonly TechnicianPolicy $policy) {}
 
     /**
@@ -26,7 +28,7 @@ class MemberRoles
             throw new AuthorizationException('You may only change the technicians and verifiers of your own maintenance department.');
         }
 
-        if (! in_array($role, AppSheetMemberPusher::ROLES, true)) {
+        if (! in_array($role, self::ROLES, true)) {
             throw ValidationException::withMessages(['role' => 'Only the Technician and Verifier roles can be changed here.']);
         }
 
@@ -34,7 +36,7 @@ class MemberRoles
             return;
         }
 
-        if (! $granted && $member->roles->pluck('name')->intersect(AppSheetMemberPusher::ROLES)->count() <= 1) {
+        if (! $granted && $member->roles->pluck('name')->intersect(self::ROLES)->count() <= 1) {
             throw ValidationException::withMessages(['role' => 'A member needs at least one role. Deactivate the account instead.']);
         }
 
@@ -46,7 +48,5 @@ class MemberRoles
             ->event('updated')
             ->withProperties(['role' => $role, 'granted' => $granted])
             ->log(($granted ? 'Gave ' : 'Took away ')."the {$role} role ".($granted ? 'to ' : 'from ')."{$member->user_email}");
-
-        PushMemberToAppSheet::dispatch([(string) $member->user_email])->afterCommit();
     }
 }

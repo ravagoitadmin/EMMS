@@ -2,7 +2,7 @@
 
 namespace App\Filament\Resources\Technicians\Schemas;
 
-use App\Services\AppSheet\AppSheetMemberPusher;
+use App\Services\Members\MemberRoles;
 use Filament\Forms\Components\CheckboxList;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
@@ -52,7 +52,7 @@ class TechnicianForm
                     ]),
 
                 Section::make('Department and Roles')
-                    ->description('Technicians and verifiers are sent to AppSheet, where they do and approve inspections.')
+                    ->description('Technicians do inspections and verifiers approve them in EMS. They sign in with their own password or Google.')
                     ->columns(2)
                     ->columnSpanFull()
                     ->schema([
@@ -66,13 +66,13 @@ class TechnicianForm
                             ->columnSpanFull(),
                         CheckboxList::make('roles')
                             ->label('Roles')
-                            ->relationship('roles', 'display_name', fn (Builder $query): Builder => $query->whereIn('name', AppSheetMemberPusher::ROLES))
+                            ->relationship('roles', 'display_name', fn (Builder $query): Builder => $query->whereIn('name', MemberRoles::ROLES))
                             ->required()
                             ->columns(2)
                             ->columnSpanFull(),
                         Toggle::make('is_active')
                             ->label('Active')
-                            ->helperText('An inactive member is taken off AppSheet.')
+                            ->helperText('An inactive member can no longer sign in.')
                             ->default(true)
                             ->columnSpanFull(),
                     ]),

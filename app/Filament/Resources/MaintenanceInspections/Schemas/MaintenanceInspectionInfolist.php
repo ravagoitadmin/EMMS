@@ -4,7 +4,9 @@ namespace App\Filament\Resources\MaintenanceInspections\Schemas;
 
 use App\Filament\Resources\Equipment\EquipmentResource;
 use App\Models\MaintenanceInspection;
+use Filament\Infolists\Components\ImageEntry;
 use Filament\Infolists\Components\TextEntry;
+use Filament\Schemas\Components\Callout;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
 use Filament\Support\Enums\IconPosition;
@@ -16,28 +18,9 @@ class MaintenanceInspectionInfolist
         return match ($status) {
             MaintenanceInspection::STATUS_COMPLETED => 'success',
             MaintenanceInspection::STATUS_CANCELLED => 'gray',
+            MaintenanceInspection::STATUS_REJECTED => 'danger',
             MaintenanceInspection::STATUS_PENDING_TECH => 'info',
             default => 'warning',
-        };
-    }
-
-    public static function pushLabel(?string $state): string
-    {
-        return match ($state) {
-            MaintenanceInspection::PUSH_SENT => 'Sent',
-            MaintenanceInspection::PUSH_PENDING => 'Waiting to send',
-            MaintenanceInspection::PUSH_FAILED => 'Send failed (retrying)',
-            default => '—',
-        };
-    }
-
-    public static function pushColor(?string $state): string
-    {
-        return match ($state) {
-            MaintenanceInspection::PUSH_SENT => 'success',
-            MaintenanceInspection::PUSH_PENDING => 'warning',
-            MaintenanceInspection::PUSH_FAILED => 'danger',
-            default => 'gray',
         };
     }
 
@@ -45,6 +28,11 @@ class MaintenanceInspectionInfolist
     {
         return $schema
             ->components([
+                Callout::make('Sent back by the verifier')
+                    ->description(fn (MaintenanceInspection $record): ?string => $record->verifier_remarks)
+                    ->danger()
+                    ->visible(fn (MaintenanceInspection $record): bool => $record->status_code === MaintenanceInspection::CODE_PENDING_TECH && $record->verifier_action === 'Rejected'),
+
                 Section::make('Inspection Details')
                     ->icon('heroicon-o-clipboard-document-check')
                     ->inlineLabel()
@@ -54,14 +42,6 @@ class MaintenanceInspectionInfolist
                         TextEntry::make('status')
                             ->badge()
                             ->color(fn (string $state): string => self::statusColor($state)),
-                        TextEntry::make('push_state')
-                            ->label('AppSheet')
-                            ->badge()
-                            ->formatStateUsing(fn (?string $state): string => self::pushLabel($state))
-                            ->color(fn (?string $state): string => self::pushColor($state))
-                            ->helperText(fn (MaintenanceInspection $record): ?string => $record->push_error)
-                            // Only inspections created or cancelled in EMS are sent to AppSheet.
-                            ->visible(fn (MaintenanceInspection $record): bool => $record->isFromEms()),
                         TextEntry::make('department_name')
                             ->label('Department')
                             ->placeholder('—'),
@@ -98,17 +78,21 @@ class MaintenanceInspectionInfolist
                     ->collapsed()
                     ->schema([
                         TextEntry::make('asset_admin_manager_note')->label('Request Note')->placeholder('—'),
+                        ImageEntry::make('request_attachments')->label('Request Photos')->imageHeight(80)->visible(fn (MaintenanceInspection $record): bool => filled($record->request_attachments)),
                         TextEntry::make('manager_action')->label('Manager Decision')->placeholder('—'),
                         TextEntry::make('manager_action_by')->label('Decided By')->placeholder('—'),
                         TextEntry::make('manager_remarks')->label('Manager Remarks')->placeholder('—'),
                         TextEntry::make('technicians')->label('Technicians')->placeholder('—'),
                         TextEntry::make('tech_action')->label('Technician Action')->placeholder('—'),
                         TextEntry::make('tech_action_by')->label('Submitted By')->placeholder('—'),
+                        TextEntry::make('submitted_at')->label('Submitted On')->dateTime('M d, Y | h:i A')->placeholder('—'),
                         TextEntry::make('tech_remarks')->label('Technician Remarks')->placeholder('—'),
+                        ImageEntry::make('tech_attachments')->label('Technician Photos')->imageHeight(80)->visible(fn (MaintenanceInspection $record): bool => filled($record->tech_attachments)),
                         TextEntry::make('verifiers')->label('Verifiers')->placeholder('—'),
                         TextEntry::make('verifier_action')->label('Verifier Decision')->placeholder('—'),
                         TextEntry::make('verifier_action_by')->label('Verified By')->placeholder('—'),
                         TextEntry::make('verifier_remarks')->label('Verifier Remarks')->placeholder('—'),
+                        ImageEntry::make('verifier_attachments')->label('Verifier Photos')->imageHeight(80)->visible(fn (MaintenanceInspection $record): bool => filled($record->verifier_attachments)),
                     ]),
             ]);
     }

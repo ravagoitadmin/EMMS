@@ -22,11 +22,13 @@ class UserRelatedRecords
     /** Columns that hold a user id without a database foreign key. */
     private const UNCONSTRAINED_REFERENCES = [
         'equipment_task_checklist_templates' => ['etct_created_by'],
+        'maintenance_inspection_assignments' => ['user_id'],
     ];
 
     /** Readable names for tables whose name doesn't read well on its own (singular). */
     private const LABELS = [
         'equipment_tasks_schedules' => 'equipment task schedule',
+        'maintenance_inspection_assignments' => 'inspection assignment',
     ];
 
     /** @var array<string, list<string>>|null */

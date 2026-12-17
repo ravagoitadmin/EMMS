@@ -109,14 +109,14 @@ class ActivityLogging
     /** The task name stored on the activity rows (and used to filter the sync manager's log table). */
     public static function inspectionSyncTask(string $kind): string
     {
-        return $kind === 'aims' ? 'AIMS inspection sync' : 'Maintenance inspection sync';
+        return 'AIMS inspection sync';
     }
 
     /**
      * One row per inspection sync run, whoever started it: the daily schedule or a person pressing "Sync Now".
      * Manual runs are credited to the logged-in user.
      *
-     * @param  'maintenance'|'aims'  $kind
+     * @param  'aims'  $kind
      * @param  'Manual'|'Scheduled'  $trigger
      * @param  'success'|'failed'  $status
      * @param  array{rows?: int, open?: int, closed?: int, skipped?: int, imported?: int, updated?: int, unresolved_equipment?: int, failed?: int}  $counts
