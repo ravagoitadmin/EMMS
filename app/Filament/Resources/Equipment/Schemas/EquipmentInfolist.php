@@ -94,7 +94,7 @@ class EquipmentInfolist
                             TextEntry::make('lessee')
                                 ->label('Lessee')
                                 ->state(fn (Equipment $record): ?string => $record->currentLesseeName())
-                                ->visible(fn (Equipment $record): bool => $record->isMovementTracked())
+                                ->visible(fn (Equipment $record): bool => $record->isEquipmentAsset())
                                 ->placeholder('—'),
                             TextEntry::make('parent.eqm_name')
                                 ->label('Allocated to')

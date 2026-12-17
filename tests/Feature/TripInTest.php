@@ -21,6 +21,7 @@ use App\Services\Rfid\MovementRecorder;
 use Carbon\Carbon;
 use DomainException;
 use Filament\Actions\Testing\TestAction;
+use Filament\Facades\Filament;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Livewire\Livewire;
@@ -294,6 +295,29 @@ class TripInTest extends TripStatusTestCase
 
         $this->assertSame($this->yard->id, $vehicle->refresh()->location_id);
         $this->assertSame('idle', $vehicle->lifecycle_status_id);
+    }
+
+    public function test_a_service_vehicle_is_deployed_without_a_lessee_but_equipment_still_needs_one(): void
+    {
+        $this->actingAsPageUser(['Deploy:EquipmentResource', 'ViewServiceVehicleList:EquipmentResource']);
+        $site = Location::create(['name' => 'Subic Site']);
+
+        Filament::setCurrentResourceConfigurationKey('service-vehicles');
+        $vehicle = Equipment::factory()->serviceVehicle()->create(['lifecycle_status_id' => 'idle', 'location_id' => $this->yard->id]);
+        Livewire::test(ViewEquipment::class, ['record' => $vehicle->getKey()])
+            ->callAction('deploy', ['location_id' => $site->id])
+            ->assertHasNoFormErrors();
+
+        $this->assertSame('dep', $vehicle->refresh()->lifecycle_status_id);
+        $this->assertNull(LifecycleLog::query()->where('asset_id', $vehicle->eqm_id)->sole()->lessee_id);
+
+        Filament::setCurrentResourceConfigurationKey('equipment');
+        $unit = Equipment::factory()->equipment()->create(['lifecycle_status_id' => 'idle', 'location_id' => $this->yard->id]);
+        Livewire::test(ViewEquipment::class, ['record' => $unit->getKey()])
+            ->callAction('deploy', ['location_id' => $site->id])
+            ->assertHasFormErrors(['lessee_id' => 'required']);
+
+        $this->assertSame('idle', $unit->refresh()->lifecycle_status_id);
     }
     // ---- verify / reject ------------------------------------------------------------------------------
 

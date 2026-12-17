@@ -121,6 +121,8 @@ class ViewEquipment extends ViewRecord
                             ->options(fn (): array => Lessee::query()->where('is_active', true)->orderBy('company_name')->pluck('company_name', 'id')->all())
                             ->searchable()
                             ->preload()
+                            // A service vehicle has no lessee; only equipment is leased out.
+                            ->visible(fn (): bool => ! $record->isServiceVehicle())
                             ->required()
                             ->createOptionForm(LesseeResource::fields())
                             ->createOptionUsing(fn (array $data): int => Lessee::query()->create($data)->getKey())
