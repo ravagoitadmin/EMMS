@@ -132,6 +132,8 @@ class InspectionScreensTest extends InspectionTestCase
 
         $this->assertTrue($previous->isIconButton());
         $this->assertTrue($next->isIconButton());
+        $this->assertStringContainsString('background-color', $previous->getExtraAttributes()['style']);
+        $this->assertStringContainsString('background-color', $next->getExtraAttributes()['style']);
         $this->assertInstanceOf(ActionGroup::class, $menu);
         $this->assertSame('Actions', $menu->getLabel());
         $this->assertContains('cancelInspection', array_keys($menu->getFlatActions()));
