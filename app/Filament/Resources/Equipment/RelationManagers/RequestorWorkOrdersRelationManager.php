@@ -106,10 +106,11 @@ class RequestorWorkOrdersRelationManager extends RelationManager
                                 WorkOrderFields::requestedAt(),
                                 FileUpload::make('wo_attachments')
                                     ->preventFilePathTampering()
-                                    ->label('Attachments')
+                                    ->label('Photos or Files')
                                     ->multiple()
                                     ->nullable()
                                     ->columnSpanFull()
+                                    ->helperText('Up to 10 files, 5 MB each.')
                                     ->maxFiles(10)
                                     ->maxParallelUploads(5)
                                     ->panelLayout('grid')
@@ -118,7 +119,7 @@ class RequestorWorkOrdersRelationManager extends RelationManager
                                     ->openable()
                                     ->downloadable()
                                     ->previewable()
-                                    ->maxSize(10240)
+                                    ->maxSize(5120)
                                     ->imageEditor(),
                             ]),
                     ])

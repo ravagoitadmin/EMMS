@@ -34,14 +34,16 @@ return [
 
     /**
      * What each maintenance department may choose, by department code (departments.dep_code). A department that is
-     * not listed here (or has no record yet) sees every code. The lists are the department's own work only.
+     * not listed here (or has no record yet) sees every code. default_work_type is chosen for a new work order. The lists are the department's own work only.
      */
     'departments' => [
         'MECH' => [
+            'default_work_type' => '1',
             'work_types' => ['1', '3'],
             'failure_codes' => ['ARLK', 'ALRM', 'BRNG', 'CALB', 'DIRT', 'ADJS', 'XLUB', 'NOIS', 'VIBR', 'LLUB', 'ALIN', 'NAIR', 'OLLK', 'XHOT', 'BROK', 'OTHERS'],
         ],
         'ELEC' => [
+            'default_work_type' => '2',
             'work_types' => ['2', '3'],
             'failure_codes' => ['ALRM', 'CALB', 'DIRT', 'ADJS', 'NOIS', 'VIBR', 'WIRE', 'NPWR', 'XHOT', 'BROK', 'SHRT', 'OTHERS'],
         ],

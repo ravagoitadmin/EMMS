@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\WorkOrders\Pages;
 
 use App\Filament\Resources\WorkOrders\WorkOrderResource;
+use App\Filament\Support\WorkOrderFields;
 use App\Mail\WorkOrderAssignedMail;
 use App\Mail\WorkOrderConfirmationMail;
 use App\Models\AppUser;
@@ -49,10 +50,14 @@ class CreateWorkOrder extends CreateRecord
 
         $report = $this->arrivalReport();
 
-        $this->form->fill($report === null ? [] : [
+        // A mechanical manager starts with Mechanical and an electrical one with Electrical (a super admin picks the
+        // department first, and the type follows it).
+        $this->form->fill([
+            'wo_work_type' => auth()->user()->hasRole('super_admin') ? null : WorkOrderFields::defaultWorkType(auth()->user()->user_dep_id),
+        ] + ($report === null ? [] : [
             'wo_eqm_id' => $report->asset_id,
             'wo_desc' => $this->describe($report),
-        ]);
+        ]));
 
         $this->callHook('afterFill');
     }

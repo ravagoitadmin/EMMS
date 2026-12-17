@@ -56,7 +56,7 @@ class WorkOrderForm
                             ->required()
                             ->native(false)
                             ->live()
-                            ->afterStateUpdated(fn (Set $set) => $set('wo_work_type', null))
+                            ->afterStateUpdated(fn (Set $set, mixed $state) => $set('wo_work_type', WorkOrderFields::defaultWorkType(filled($state) ? (int) $state : null)))
                             ->visible(fn () => auth()->user()->hasRole('super_admin')),
                         Select::make('wo_prio_id')
                             ->label('Priority')
@@ -106,6 +106,7 @@ class WorkOrderForm
                             ->multiple()
                             ->nullable()
                             ->columnSpanFull()
+                            ->helperText('Up to 10 files, 5 MB each.')
                             ->maxFiles(10)
                             ->maxParallelUploads(5)
                             ->panelLayout('grid')
@@ -114,7 +115,7 @@ class WorkOrderForm
                             ->openable()
                             ->downloadable()
                             ->previewable()
-                            ->maxSize(10240) // 10MB per file
+                            ->maxSize(5120) // 5MB per file
                             // ->acceptedFileTypes([
                             //     'image/*',
                             //     'application/pdf',

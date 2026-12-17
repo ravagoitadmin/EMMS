@@ -6,6 +6,7 @@ use App\Filament\Resources\TechnicianWorkOrders\Pages\ViewTechnicianWorkOrder;
 use App\Filament\Resources\WorkOrders\Pages\CreateWorkOrder;
 use App\Filament\Resources\WorkOrders\Pages\ViewWorkOrder;
 use App\Filament\Support\WorkOrderFields;
+use App\Mail\WorkOrderAssignedMail;
 use App\Models\AppUser;
 use App\Models\AssetType;
 use App\Models\Equipment;
@@ -117,6 +118,8 @@ class WorkOrderCompletionFlowTest extends TestCase
             $table->unsignedBigInteger('wo_mt_id')->nullable();
             $table->string('wo_status_id')->nullable();
             $table->text('wo_desc')->nullable();
+            $table->timestamp('wo_requested_dt')->nullable();
+            $table->json('wo_attachments')->nullable();
             $table->text('wo_root_cause')->nullable();
             $table->text('wo_corrective_action')->nullable();
             $table->string('wo_work_type', 2)->nullable();
@@ -413,6 +416,30 @@ class WorkOrderCompletionFlowTest extends TestCase
         $this->assertArrayNotHasKey('SHRT', WorkOrderFields::failureCodeOptions(1));
     }
 
+    public function test_mechanical_and_electrical_work_orders_start_with_their_own_type_of_work(): void
+    {
+        DB::table('departments')->insert([
+            ['dep_id' => 2, 'dep_code' => 'ELEC', 'dep_name' => 'Electrical'],
+            ['dep_id' => 3, 'dep_code' => 'PREV', 'dep_name' => 'Preventive'],
+        ]);
+
+        $this->assertSame('1', WorkOrderFields::defaultWorkType(1));
+        $this->assertSame('2', WorkOrderFields::defaultWorkType(2));
+        $this->assertNull(WorkOrderFields::defaultWorkType(3), 'Preventive has six types, so nothing is chosen for them.');
+        $this->assertNull(WorkOrderFields::defaultWorkType(null));
+    }
+
+    public function test_a_mechanical_manager_opens_the_create_form_with_mechanical_already_chosen(): void
+    {
+        Role::findByName('manager')->givePermissionTo(Permission::create(['name' => 'Create:WorkOrderResource', 'guard_name' => 'web']));
+        app(PermissionRegistrar::class)->forgetCachedPermissions();
+        $this->actingAs($this->manager);
+
+        $component = Livewire::test(CreateWorkOrder::class);
+
+        $this->assertEquals('1', $component->get('data.wo_work_type'));
+    }
+
     public function test_the_type_of_work_choices_follow_the_department_of_the_work_order(): void
     {
         $workType = WorkOrderFields::typeFields(fn (): ?int => 1)[0];
@@ -452,6 +479,36 @@ class WorkOrderCompletionFlowTest extends TestCase
             ->all();
 
         $this->assertLessThan(array_search('wo_attachments', $names, true), array_search('worker_ids', $names, true), 'Assigned Technicians come before Photos or Files.');
+
+        $page->assertSee('Up to 10 files, 5 MB each.');
+
+        $upload = collect($page->instance()->getSchema('form')->getFlatComponents())
+            ->first(fn ($component): bool => method_exists($component, 'getName') && $component->getName() === 'wo_attachments');
+        $this->assertSame(5120, $upload->getMaxSize());
+    }
+
+    public function test_the_assigned_technicians_get_the_action_required_email_when_the_work_order_is_created(): void
+    {
+        Mail::fake();
+        DB::table('actions')->insert(['a_id' => 'create', 'a_name' => 'Create', 'a_past_tense' => 'Created']);
+        DB::table('priorities')->insert(['prio_id' => 1, 'prio_name' => 'High']);
+        Role::findByName('manager')->givePermissionTo(Permission::create(['name' => 'Create:WorkOrderResource', 'guard_name' => 'web']));
+        app(PermissionRegistrar::class)->forgetCachedPermissions();
+        $this->actingAs($this->manager);
+
+        Livewire::test(CreateWorkOrder::class)
+            ->fillForm([
+                'wo_eqm_id' => $this->equipment->eqm_id,
+                'wo_prio_id' => 1,
+                'wo_desc' => 'Hydraulic hose is leaking',
+                'worker_ids' => [$this->firstTechnician->user_id, $this->secondTechnician->user_id],
+            ])
+            ->call('create')
+            ->assertHasNoFormErrors();
+
+        Mail::assertQueued(WorkOrderAssignedMail::class, fn (WorkOrderAssignedMail $mail): bool => $mail->hasTo($this->firstTechnician->user_email)
+            && $mail->hasCc($this->secondTechnician->user_email)
+            && str_contains($mail->envelope()->subject, 'Action Required'));
     }
 
     public function test_the_work_cannot_end_before_it_began(): void

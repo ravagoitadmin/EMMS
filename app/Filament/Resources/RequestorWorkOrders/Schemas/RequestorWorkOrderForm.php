@@ -79,6 +79,7 @@ class RequestorWorkOrderForm
                             ->multiple()
                             ->nullable()
                             ->columnSpanFull()
+                            ->helperText('Up to 10 files, 5 MB each.')
                             ->maxFiles(10)
                             ->maxParallelUploads(5)
                             ->panelLayout('grid')
@@ -87,7 +88,7 @@ class RequestorWorkOrderForm
                             ->openable()
                             ->downloadable()
                             ->previewable()
-                            ->maxSize(10240)
+                            ->maxSize(5120)
                             ->imageEditor(),
 
                     ])

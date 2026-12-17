@@ -125,6 +125,17 @@ class WorkOrderFields
     }
 
     /**
+     * The type of work a new work order starts with: Mechanical for the mechanical department, Electrical for the
+     * electrical one, nothing for departments with several types (the manager picks).
+     */
+    public static function defaultWorkType(?int $departmentId): ?string
+    {
+        $code = $departmentId === null ? null : Department::query()->whereKey($departmentId)->value('dep_code');
+
+        return $code === null ? null : config("work_orders.departments.{$code}.default_work_type");
+    }
+
+    /**
      * The failure codes a department may choose, as "CODE - Description". Codes already saved on the work order stay
      * selectable so a returned work order can be fixed without the form refusing its own earlier answer.
      *
@@ -172,6 +183,7 @@ class WorkOrderFields
             Select::make('wo_work_type')
                 ->label('Type of Work')
                 ->options(fn (Select $component): array => static::workTypeOptions($component->evaluate($departmentId)))
+                ->default(fn (Select $component): ?string => static::defaultWorkType($component->evaluate($departmentId)))
                 ->native(false)
                 ->placeholder('Not set'),
             Select::make('wo_critical_type')
