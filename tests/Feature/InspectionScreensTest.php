@@ -143,32 +143,6 @@ class InspectionScreensTest extends InspectionTestCase
         $this->assertSame(MaintenanceInspection::CODE_CANCELLED, $second->refresh()->status_code);
     }
 
-    public function test_swiping_left_goes_to_the_next_record_and_swiping_right_to_the_previous_one(): void
-    {
-        $first = $this->create();
-        $second = $this->create();
-        $third = $this->create();
-        $this->actingAs($this->manager);
-
-        $url = fn (MaintenanceInspection $inspection): string => MaintenanceInspectionResource::getUrl('view', ['record' => $inspection]);
-
-        $page = Livewire::test(ViewMaintenanceInspection::class, ['record' => $second->id])->instance();
-        $next = $page->getCachedHeaderActions()[1];
-        $script = (string) ($next->getExtraAttributes()['x-data'] ?? '');
-
-        $this->assertStringContainsString('touchstart', $script);
-        $this->assertStringContainsString('touchend', $script);
-        $this->assertStringContainsString(json_encode(['previous' => $url($third), 'next' => $url($first)], JSON_UNESCAPED_SLASHES), str_replace('\/', '/', $this->urlsOf($script)));
-    }
-
-    /** The "urls: {...}" part of the swipe component. */
-    private function urlsOf(string $script): string
-    {
-        preg_match('/urls: (\{.*?\}),/s', $script, $matches);
-
-        return $matches[1] ?? '';
-    }
-
     public function test_a_technician_who_is_not_on_the_inspection_cannot_even_find_it(): void
     {
         $inspection = $this->create();

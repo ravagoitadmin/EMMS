@@ -9,8 +9,7 @@ use Illuminate\Database\Eloquent\Builder;
 
 /**
  * Adds Previous / Next buttons to a ViewRecord page header, and tucks the page's other header buttons into one
- * "Actions" menu so the header stays tidy. The Previous / Next buttons show only an icon; on a touch screen a swipe
- * to the left goes to the next record and a swipe to the right to the previous one.
+ * "Actions" menu so the header stays tidy. The Previous / Next buttons show only an icon.
  *
  * Neighbours are found with the resource's own query (so role/department scoping
  * and nested-resource parents are respected) using keyset pagination: one small
@@ -103,7 +102,7 @@ trait HasRecordNavigation
         $isNext = $direction === 'next';
         $key = $this->getAdjacentRecordKey($direction);
 
-        $action = Action::make($direction.'Record')
+        return Action::make($direction.'Record')
             ->label($isNext ? 'Next' : 'Previous')
             ->tooltip($isNext ? 'Go to the next record' : 'Go to the previous record')
             ->icon($isNext ? Heroicon::OutlinedChevronRight : Heroicon::OutlinedChevronLeft)
@@ -111,55 +110,11 @@ trait HasRecordNavigation
             ->color('gray')
             ->url($key === null ? null : $this->getRecordNavigationUrl($key))
             ->disabled($key === null);
-
-        // One of the two buttons carries the swipe listener for the whole page.
-        return $isNext ? $action->extraAttributes(['x-data' => $this->getRecordSwipeScript()]) : $action;
     }
 
     protected function getRecordNavigationUrl(string|int $key): string
     {
         return static::getResource()::getUrl('view', ['record' => $key], shouldGuessMissingParameters: true);
-    }
-
-    /**
-     * Alpine component for the swipe: left = next record, right = previous record. It ignores swipes that start in a
-     * form field, a scrolling table or a modal, and anything that is not a quick, mostly horizontal movement.
-     */
-    protected function getRecordSwipeScript(): string
-    {
-        $previous = $this->getAdjacentRecordKey('previous');
-        $next = $this->getAdjacentRecordKey('next');
-
-        $urls = json_encode([
-            'previous' => $previous === null ? null : $this->getRecordNavigationUrl($previous),
-            'next' => $next === null ? null : $this->getRecordNavigationUrl($next),
-        ], JSON_UNESCAPED_SLASHES);
-
-        return '{ urls: '.$urls.', x: 0, y: 0, at: 0, ok: false, onStart: null, onEnd: null,
-            start(e) {
-                const t = e.touches[0];
-                this.x = t.clientX; this.y = t.clientY; this.at = Date.now();
-                this.ok = e.touches.length === 1
-                    && ! e.target.closest(\'input, textarea, select, [contenteditable], .fi-modal, .fi-ta-content, .overflow-x-auto, [data-no-swipe]\');
-            },
-            end(e) {
-                if (! this.ok) { return; }
-                this.ok = false;
-                const t = e.changedTouches[0], dx = t.clientX - this.x, dy = t.clientY - this.y;
-                if (Date.now() - this.at > 700 || Math.abs(dx) < 80 || Math.abs(dx) < Math.abs(dy) * 2) { return; }
-                const url = dx < 0 ? this.urls.next : this.urls.previous;
-                if (! url) { return; }
-                window.Livewire && window.Livewire.navigate ? window.Livewire.navigate(url) : window.location.assign(url);
-            },
-            init() {
-                this.onStart = (e) => this.start(e); this.onEnd = (e) => this.end(e);
-                document.addEventListener(\'touchstart\', this.onStart, { passive: true });
-                document.addEventListener(\'touchend\', this.onEnd, { passive: true });
-            },
-            destroy() {
-                document.removeEventListener(\'touchstart\', this.onStart);
-                document.removeEventListener(\'touchend\', this.onEnd);
-            } }';
     }
 
     /**
