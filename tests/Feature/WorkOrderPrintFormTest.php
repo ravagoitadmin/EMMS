@@ -115,21 +115,42 @@ class WorkOrderPrintFormTest extends TestCase
         $this->assertSame([], $printForm->fit(null, [5], $measure));
     }
 
-    public function test_it_prints_on_one_page_even_with_very_long_text(): void
+    public function test_wrapped_text_is_never_cut_and_a_list_starts_each_entry_on_a_new_line(): void
     {
+        $measure = fn (string $text): float => mb_strlen($text);
+        $printForm = app(WorkOrderPrintForm::class);
+
+        $this->assertSame(['one two', 'three', 'four'], $printForm->wrapLines('one two three four', 7, $measure));
+        $this->assertSame(['abcde', 'fgh'], $printForm->wrapLines('abcdefgh', 5, $measure));
+        $this->assertSame(['one', 'two three', 'four'], $printForm->wrapLines(['one', 'two three four'], 9, $measure));
+        $this->assertSame([], $printForm->wrapLines(null, 5, $measure));
+
+        $long = trim(str_repeat('word ', 300));
+        $lines = $printForm->wrapLines($long, 20, $measure);
+
+        $this->assertGreaterThan(50, count($lines));
+        $this->assertSame($long, implode(' ', $lines));
+        $this->assertStringNotContainsString('…', implode('', $lines));
+    }
+
+    public function test_a_normal_work_order_prints_on_one_page_and_a_very_long_one_continues_on_more_pages(): void
+    {
+        $normal = app(WorkOrderPrintForm::class)->pdf($this->workOrder());
+        $normal->output();
+
+        $this->assertSame(1, $normal->getDomPDF()->getCanvas()->get_page_count());
+
         $long = str_repeat('Replaced the damaged hydraulic hose and checked every fitting. ', 80);
-        $workOrder = $this->workOrder([
+        $pdf = app(WorkOrderPrintForm::class)->pdf($this->workOrder([
             'wo_req_desc' => $long,
             'wo_desc' => $long,
             'wo_corrective_action' => $long,
             'wo_root_cause' => $long,
-        ]);
-
-        $pdf = app(WorkOrderPrintForm::class)->pdf($workOrder);
+        ]));
         $output = $pdf->output();
 
         $this->assertStringStartsWith('%PDF', $output);
-        $this->assertSame(1, $pdf->getDomPDF()->getCanvas()->get_page_count());
+        $this->assertGreaterThan(1, $pdf->getDomPDF()->getCanvas()->get_page_count());
     }
 
     /**

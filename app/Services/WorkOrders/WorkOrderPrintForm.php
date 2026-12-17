@@ -13,13 +13,17 @@ use Illuminate\Support\Facades\Log;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
- * The printable work order: the company's paper form (Doc ID MINT-WO-NCrn, rev. 1) on one Letter page, filled in
- * with what EMS knows. Everything else on the form is left blank to be written by hand.
+ * The printable work order: the company's paper form (Doc ID MINT-WO-NCrn, rev. 1) on Letter paper, filled in
+ * with what EMS knows. Everything else on the form is left blank to be written by hand. Written-in values are never
+ * cut: their boxes grow, and the form continues on a second page when it has to.
  */
 class WorkOrderPrintForm
 {
     /** Size of the written-in text, in points. */
     public const FONT_SIZE = 8;
+
+    /** Safety limit on the lines of one value, so that a runaway text cannot make an endless PDF. */
+    private const MAX_LINES = 400;
 
     /** The form's coordinates are pixels of the 300 dpi paper form; a PDF is measured in points. */
     private const POINTS_PER_PIXEL = 0.24;
@@ -66,11 +70,7 @@ class WorkOrderPrintForm
         $pdf->loadView('reports.work-order-report', [
             'workOrder' => $workOrder,
             'form' => $form,
-            'fit' => function (string|array|null $text, array $widths) use ($measure): array {
-                $points = array_map(fn (int $pixels): float => $pixels * self::POINTS_PER_PIXEL, $widths);
-
-                return is_array($text) ? $this->fitEntries($text, $points, $measure) : $this->fit($text, $points, $measure);
-            },
+            'wrap' => fn (string|array|null $text, float $width): array => $this->wrapLines($text, $width, $measure),
             'logo' => 'data:image/png;base64,'.base64_encode((string) file_get_contents(resource_path('images/work-order-logo.png'))),
         ]);
 
@@ -180,6 +180,22 @@ class WorkOrderPrintForm
             $completion?->wol_note,
             ...$updates->values()->all(),
         ], filled(...)));
+    }
+
+    /**
+     * Word-wraps text to a width, with no limit on the number of lines: the box it goes into grows with it. A list
+     * starts each of its entries on a new line.
+     *
+     * @param  string|list<string>|null  $text
+     * @param  float  $width  Points.
+     * @param  callable(string): float  $measure
+     * @return list<string>
+     */
+    public function wrapLines(string|array|null $text, float $width, callable $measure): array
+    {
+        $widths = array_fill(0, self::MAX_LINES, $width);
+
+        return is_array($text) ? $this->fitEntries($text, $widths, $measure) : $this->fit($text, $widths, $measure);
     }
 
     /**

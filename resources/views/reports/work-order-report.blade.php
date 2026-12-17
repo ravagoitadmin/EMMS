@@ -1,35 +1,51 @@
 @php
-    // The paper form, redrawn. Every x and y below is a pixel of the 300 dpi Letter-size original (2550 x 3300).
-    $pt = fn (float $pixels): string => round($pixels * 0.24, 2).'pt';
+    /*
+     * The company's paper work order form (Doc ID MINT-WO-NCrn, rev. 1) on Letter paper, filled in with what EMS knows.
+     * Nothing has a fixed height: every written-in value is word-wrapped (see WorkOrderPrintForm::wrapLines) and its box
+     * grows with it, so long text is never cut and the form continues on a second page when it has to.
+     * DomPDF has no grid or flex, so the layout is made of tables.
+     */
+    $mainWidth = 392;   // points: width of the left column
+    $sideWidth = 168;   // points: width of the right column
+    $pad = 6;           // points: left and right padding of a box
 
-    $rect = fn (float $x, float $y, float $width, float $height, string $color = '#000') => '<div style="position:absolute;left:'.$pt($x).';top:'.$pt($y).';width:'.$pt($width).';height:'.$pt($height).';background:'.$color.'"></div>';
-    $across = fn (float $x1, float $x2, float $y, float $weight = 3) => $rect($x1, $y - $weight / 2, $x2 - $x1, $weight);
-    $down = fn (float $x, float $y1, float $y2, float $weight = 3) => $rect($x - $weight / 2, $y1, $weight, $y2 - $y1);
-    $box = fn (float $x, float $y, float $size = 62) => $across($x, $x + $size, $y, 5).$across($x, $x + $size, $y + $size, 5).$down($x, $y, $y + $size, 5).$down($x + $size, $y, $y + $size, 5);
-
-    // Text centred on the height $y, starting at $x, or centred in $width when one is given.
-    $text = function (float $x, float $y, float $size, string $content, string $style = '', ?float $width = null) use ($pt): string {
-        $position = 'position:absolute;white-space:nowrap;left:'.$pt($x).';top:'.round($y * 0.24 - $size * 0.56, 2).'pt;font-size:'.$size.'pt;line-height:'.$size.'pt;';
-
-        return '<div style="'.$position.($width === null ? '' : 'width:'.$pt($width).';text-align:center;').$style.'">'.e($content).'</div>';
-    };
-
-    $bold = 'font-weight:bold;';
-    $italic = 'font-style:italic;';
-    $hint = 'font-family:Times;font-weight:bold;font-style:italic;';
-
-    // Written-in values: one wrapped line of text on each ruled line of a box.
-    // A list starts each of its entries on a new line.
-    $write = function (string|array|null $value, array $slots) use ($fit, $text): string {
-        $lines = $fit($value, array_column($slots, 2));
+    // Written-in text on ruled lines: one div per wrapped line, at least $min lines so the form still has room to write by hand.
+    $ruled = function (string|array|null $value, float $width, int $min = 1) use ($wrap, $pad): string {
+        $lines = $wrap($value, $width - 2 * $pad);
         $html = '';
 
-        foreach ($lines as $index => $line) {
-            $html .= $text($slots[$index][0], $slots[$index][1], \App\Services\WorkOrders\WorkOrderPrintForm::FONT_SIZE, $line);
+        for ($i = 0; $i < max($min, count($lines)); $i++) {
+            $html .= '<div class="rule">'.(isset($lines[$i]) ? e($lines[$i]) : '&nbsp;').'</div>';
         }
 
         return $html;
     };
+
+    // Written-in text in a plain box (right column): the wrapped lines, or nothing.
+    $plain = function (string|array|null $value, float $width) use ($wrap, $pad): string {
+        $html = '';
+
+        foreach ($wrap($value, $width - 2 * $pad) as $line) {
+            $html .= '<div class="plain">'.e($line).'</div>';
+        }
+
+        return $html ?: '<div class="plain">&nbsp;</div>';
+    };
+
+    $requested = array_values($form['requested']);
+    $requestedRows = max(4, count($requested));
+    $workWidth = $mainWidth - 24 - 3 * 26;
+    $workers = $form['workers'];
+
+    $priorityCodes = [['10-Month (October)', 'Emergency'], ['22- Year (2022)', 'Urgent'], ['0001-Sequence no. (0001-0099)', 'Normal'], ['Sample: <b>1022-0001</b>', 'Programmed']];
+    $failureCodes = [
+        'ARLK' => 'Air Leak', 'ALRM' => 'Alarm or Problem Indicator', 'BRNG' => 'Bearing Problem', 'CALB' => 'Calibration Problem',
+        'DIRT' => 'Dirt or Foreign Matter Problem', 'ADJS' => 'Equipment Adjustment Required', 'XLUB' => 'Excessive Lubrication',
+        'NOIS' => 'Excessive Noise', 'VIBR' => 'Excessive Vibration', 'LLUB' => 'Lack of Lubrication',
+        'WIRE' => 'Loose or Broken Connection or Wire', 'ALIN' => 'Misalignment', 'NAIR' => 'No Air', 'NPWR' => 'No Power',
+        'OLLK' => 'Oil Leak', 'XHOT' => 'Overheating or Smoking', 'BROK' => 'Part of Equipment is Physically Broken',
+        'SHRT' => 'Short Circuit', 'OTHERS' => '',
+    ];
 @endphp
 <!DOCTYPE html>
 <html lang="en">
@@ -38,231 +54,189 @@
     <meta charset="UTF-8">
     <title>Work Order - {{ $workOrder->wo_no }}</title>
     <style>
-        @page {
-            margin: 0;
-        }
+        @page { margin: 22pt 24pt 20pt 24pt; }
 
-        body {
-            margin: 0;
-            font-family: Helvetica, Arial, sans-serif;
-            color: #000;
-        }
+        body { margin: 0; font-family: Helvetica, Arial, sans-serif; font-size: 8pt; color: #000; }
+
+        table { border-collapse: collapse; }
+        td, th { vertical-align: top; }
+        .form tr, .side tr { page-break-inside: avoid; }
+
+        .frame { width: 100%; table-layout: fixed; }
+        .frame > tbody > tr > td { padding: 0; }
+
+        .form { width: {{ $mainWidth }}pt; table-layout: fixed; }
+        .form td, .form th { border: 0.8pt solid #000; padding: 0; }
+        .form th { font-weight: normal; font-size: 9pt; padding: 3pt 2pt; text-align: center; }
+        .form th small { font-family: Times, serif; font-style: italic; font-weight: bold; font-size: 6pt; }
+
+        .cell { padding: 2pt {{ $pad }}pt; }
+        .num { text-align: center; padding-top: 3pt; }
+        .label { font-size: 10pt; padding: 3pt {{ $pad }}pt 0; }
+        .label i { display: block; font-family: Times, serif; font-weight: bold; font-size: 6.5pt; }
+
+        /* One written-in line: the ruled line is its bottom border */
+        .rule { height: 14pt; line-height: 14pt; padding: 0 {{ $pad }}pt; border-bottom: 0.5pt solid #888; white-space: nowrap; overflow: hidden; font-size: 8pt; }
+        .plain { padding: 0 {{ $pad }}pt; line-height: 10pt; white-space: nowrap; overflow: hidden; font-size: 8pt; }
+
+        .tick { display: inline-block; width: 9pt; height: 9pt; border: 0.8pt solid #000; vertical-align: middle; }
+        .checks { padding: 6pt {{ $pad }}pt; font-size: 10pt; }
+        .checks span { margin-right: 14pt; }
+
+        .side { width: {{ $sideWidth }}pt; table-layout: fixed; }
+        .side td, .side th { border: 0.8pt solid #000; padding: 0; }
+        .caption { font-size: 7.5pt; padding: 3pt {{ $pad }}pt 1pt; }
+        .gap td { border: 0; height: 6pt; }
+
+        .ref { width: {{ $sideWidth }}pt; font-size: 5pt; margin-bottom: 4pt; table-layout: fixed; }
+        .ref td, .ref th { border: 0.5pt solid #000; padding: 0.4pt 3pt; line-height: 6.4pt; text-align: left; font-weight: normal; }
+        .ref th { font-weight: bold; }
+        .center { text-align: center; }
     </style>
 </head>
 
 <body>
     {{-- Heading --}}
-    <img src="{{ $logo }}" style="position: absolute; left: {{ $pt(50) }}; top: {{ $pt(47) }}; width: {{ $pt(134) }}; height: {{ $pt(125) }};">
-    {!! $text(190, 158, 6.4, 'RAVAGO EQUIPMENT RENTALS INC.') !!}
-    {!! $text(967, 128, 19, 'Work Order', '', 400) !!}
+    <table style="width: 100%; margin-bottom: 4pt;">
+        <tr>
+            <td style="width: 150pt; vertical-align: bottom;">
+                <img src="{{ $logo }}" style="width: 32pt; height: 30pt;">
+                <span style="font-size: 6.4pt; font-weight: bold; color: #444;">RAVAGO EQUIPMENT RENTALS INC.</span>
+            </td>
+            <td style="font-size: 19pt; vertical-align: bottom; padding-left: 40pt;">Work Order</td>
+        </tr>
+    </table>
 
-    {{-- Work requested and time --}}
-    @foreach ([176, 260, 354, 449, 544, 637] as $y)
-        {!! $across(49, 1908, $y, 5) !!}
-    @endforeach
-    {!! $down(51, 176, 2721) !!}
-    {!! $down(1905, 176, 2721) !!}
-    {!! $down(156, 176, 640, 5) !!}
-    {!! $down(1615, 176, 640, 5) !!}
-    {!! $down(1710, 260, 640, 5) !!}
-    {!! $down(1804, 260, 640, 5) !!}
-    {!! $text(51, 202, 7.6, 'No.', '', 105) !!}
-    {!! $text(156, 202, 7.6, 'Work Requested:', '', 1459) !!}
-    {!! $text(156, 245, 6, 'Ano ang nilapit na problema ng driver/operator/checker?', $hint, 1459) !!}
-    {!! $text(1615, 202, 7.6, 'TIME', '', 290) !!}
-    {!! $text(1615, 242, 6.4, 'Begin End Total', '', 290) !!}
+    <table class="frame">
+        <tr>
+            {{-- ============ Left: the form ============ --}}
+            <td style="width: {{ $mainWidth }}pt;">
+                <table class="form">
+                    <colgroup><col style="width: 24pt;"><col><col style="width: 26pt;"><col style="width: 26pt;"><col style="width: 26pt;"></colgroup>
+                    <tr>
+                        <th>No.</th>
+                        <th>Work Requested:<br><small>Ano ang nilapit na problema ng driver/operator/checker?</small></th>
+                        <th colspan="3">TIME<br><span style="font-size: 6pt;">Begin&nbsp;&nbsp;End&nbsp;&nbsp;Total</span></th>
+                    </tr>
+                    @for ($i = 0; $i < $requestedRows; $i++)
+                        <tr>
+                            <td class="num">{{ isset($requested[$i]) ? $i + 1 : '' }}</td>
+                            <td>@php $lines = $wrap($requested[$i] ?? null, $workWidth - 2 * $pad); @endphp
+                                @for ($l = 0; $l < max(2, count($lines)); $l++)
+                                    <div class="plain" style="height: 14pt; line-height: 14pt;">{{ $lines[$l] ?? '' }}&nbsp;</div>
+                                @endfor
+                            </td>
+                            <td></td><td></td><td></td>
+                        </tr>
+                    @endfor
 
-    @foreach ($form['requested'] as $index => $request)
-        @php($top = [260, 354, 449, 544][$index])
-        {!! $text(51, $top + 47, 8, (string) ($index + 1), '', 105) !!}
-        {!! $write($request, [[175, $top + 28, 1420], [175, $top + 66, 1420]]) !!}
-    @endforeach
+                    <tr><td colspan="5"><div class="label">Ano ang nakitang problema:<i>(Saang parte ng equipment? Paki detalye.)</i></div>{!! $ruled($form['problem'], $mainWidth, 2) !!}</td></tr>
+                    <tr><td colspan="5"><div class="label">Solusyon:</div>{!! $ruled($form['solution'], $mainWidth, 8) !!}</td></tr>
+                    <tr><td colspan="5"><div class="label">Dahilan ng Sira:</div>{!! $ruled($form['cause'], $mainWidth, 2) !!}</td></tr>
+                    <tr>
+                        <td colspan="5">
+                            <div class="checks"><span>May sira bang pyesa?</span><span><i class="tick"></i> None</span><span><i class="tick"></i> Yes:</span></div>
+                            <div class="label">Part Number/Pyesa na Pinalitan:<i>(Pakilagay ang PN o details ng pyesa)</i></div>
+                            {!! $ruled(null, $mainWidth, 2) !!}
+                        </td>
+                    </tr>
+                    <tr>
+                        <td colspan="5">
+                            <div class="label">Remarks/Testing:</div>
+                            {!! $ruled($form['remarks'], $mainWidth, 4) !!}
+                            <div class="checks">Defective Parts: <span style="margin-left: 6pt;"><i class="tick"></i> None</span><span><i class="tick"></i> Returned to: ____________</span></div>
+                        </td>
+                    </tr>
+                    <tr>
+                        <td colspan="5" style="padding: 0;">
+                            <table style="width: 100%; table-layout: fixed;">
+                                <tr>
+                                    <td style="width: 50%; border: 0; border-right: 0.8pt solid #000; padding: 3pt {{ $pad }}pt; font-size: 10pt;">Location{!! $plain($form['location'], $mainWidth / 2) !!}</td>
+                                    <td style="width: 50%; border: 0; padding: 3pt {{ $pad }}pt; font-size: 10pt;">Failure Code<div style="font-size: 9pt; padding-top: 3pt;">1. &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; 2. &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; 3. &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; 4.</div></td>
+                                </tr>
+                                <tr>
+                                    <td style="border: 0; border-top: 0.8pt solid #000; border-right: 0.8pt solid #000; padding: 3pt {{ $pad }}pt; font-size: 10pt;">Completion Approval{!! $plain($form['approved_by'], $mainWidth / 2) !!}</td>
+                                    <td style="border: 0; border-top: 0.8pt solid #000; padding: 3pt {{ $pad }}pt; font-size: 10pt;">Date Completed{!! $plain($form['date_completed'], $mainWidth / 2) !!}</td>
+                                </tr>
+                            </table>
+                        </td>
+                    </tr>
+                </table>
 
-    {{-- Problem, solution, cause, parts and remarks --}}
-    @foreach ([735, 825, 921, 1012, 1107, 1203, 1314, 1417, 1509, 1601, 1693, 1786, 1878, 2023, 2144, 2237, 2329, 2421, 2514, 2606] as $y)
-        {!! $across(51, 1907, $y) !!}
-    @endforeach
+                <div style="font-family: Times, serif; font-style: italic; font-size: 6pt; margin-top: 4pt;">*Ang pumirma ng <b><u>COMPLETION APPROVAL</u></b> ang magiging responsable kung may kulang o maling detalye na nilagay ang nagsulat ng <b>WORK ORDER</b> na ito.</div>
+                <div style="font-size: 9pt; margin-top: 12pt;"><i class="tick" style="width: 12pt; height: 12pt;"></i> Controlled Copy &nbsp;&nbsp;<i class="tick" style="width: 12pt; height: 12pt; text-align: center; line-height: 12pt; color: #d00; border-color: #d00;">X</i> Uncontrolled Copy &nbsp;&nbsp;<span style="font-size: 8pt;">Rev. 1 Doc ID. MINT-WO-NCrn July 26,2022</span></div>
+            </td>
 
-    {!! $text(75, 668, 7.6, 'Ano ang nakitang problema:') !!}
-    {!! $text(72, 717, 6.2, '(Saang parte ng equipment? Paki detalye.)', $hint) !!}
-    {!! $write($form['problem'], [[620, 668, 1270], [75, 780, 1810]]) !!}
+            <td style="width: 8pt;"></td>
 
-    {!! $text(75, 848, 7.6, 'Solusyon:') !!}
-    {!! $write($form['solution'], [[260, 873, 1630], [75, 966, 1810], [75, 1060, 1810], [75, 1155, 1810], [75, 1258, 1810], [75, 1366, 1810], [75, 1463, 1810], [75, 1555, 1810]]) !!}
+            {{-- ============ Right: details ============ --}}
+            <td style="width: {{ $sideWidth }}pt;">
+                <table class="side">
+                    <tr><td><div class="caption">Work Order No.</div>{!! $plain($workOrder->wo_no, $sideWidth) !!}<div style="height: 3pt;"></div></td></tr>
+                    <tr>
+                        <td style="padding: 0;">
+                            <table style="width: 100%; table-layout: fixed;">
+                                <tr>
+                                    <td style="border: 0; border-right: 0.8pt solid #000; width: 106pt;"><div class="caption">Machine Description</div>{!! $plain($form['machine'], 106) !!}<div style="height: 3pt;"></div></td>
+                                    <td style="border: 0; padding: 3pt 4pt; font-size: 7pt;">Critical Type<br>A1 <i class="tick" style="width: 7pt; height: 7pt;"></i> A2 <i class="tick" style="width: 7pt; height: 7pt;"></i></td>
+                                </tr>
+                            </table>
+                        </td>
+                    </tr>
+                    <tr><td><div class="caption">Date Requested</div>{!! $plain($form['date_requested'], $sideWidth) !!}<div style="height: 3pt;"></div></td></tr>
+                    <tr><td><div class="caption">Requested and Reviewed By</div>{!! $plain($form['requested_by'], $sideWidth) !!}<div style="height: 3pt;"></div></td></tr>
+                    <tr><td><div class="caption">Priority</div>{!! $plain($form['priority'], $sideWidth) !!}<div style="height: 3pt;"></div></td></tr>
+                    <tr><td><div class="caption">Work Type Code</div><div class="plain">&nbsp;</div><div style="height: 3pt;"></div></td></tr>
+                    <tr class="gap"><td></td></tr>
+                    <tr><td style="border-bottom: 0;"><div class="caption" style="font-weight: bold; font-size: 8pt;">Name of Worker</div></td></tr>
+                    @for ($w = 0; $w < max(5, count($workers)); $w++)
+                        @php $nameLines = $wrap($workers[$w] ?? null, $sideWidth - 2 * $pad - 12); @endphp
+                        <tr>
+                            <td style="border-top: 0; {{ $w < max(5, count($workers)) - 1 ? 'border-bottom: 0.4pt solid #000;' : '' }} padding: 3pt 0;">
+                                <div class="plain" style="height: 11pt;"><span style="display: inline-block; width: 12pt; font-size: 9pt;">{{ $w + 1 }}</span>{{ $nameLines[0] ?? '' }}&nbsp;</div>
+                                @foreach (array_slice($nameLines, 1) as $more)
+                                    <div class="plain" style="padding-left: {{ $pad + 12 }}pt;">{{ $more }}</div>
+                                @endforeach
+                            </td>
+                        </tr>
+                    @endfor
+                </table>
 
-    {!! $text(75, 1627, 7.6, 'Dahilan ng Sira:') !!}
-    {!! $write($form['cause'], [[370, 1647, 1520], [75, 1740, 1810]]) !!}
+                <div style="height: 6pt;"></div>
 
-    {!! $text(75, 1843, 7.6, 'May sira bang pyesa?') !!}
-    {!! $box(444, 1825, 50) !!}
-    {!! $text(514, 1843, 7.6, 'None') !!}
-    {!! $box(698, 1825, 50) !!}
-    {!! $text(790, 1843, 7.6, 'Yes:') !!}
+                <table class="ref">
+                    <tr><th>WORK ORDER NO.</th><th>PRIORITY</th></tr>
+                    @foreach ($priorityCodes as [$left, $right])
+                        <tr><td>{!! $left !!}</td><td>{{ $right }}</td></tr>
+                    @endforeach
+                </table>
 
-    {!! $text(75, 1950, 7.6, 'Part Number/Pyesa na Pinalitan:') !!}
-    {!! $text(75, 1990, 5.8, '(Pakilagay ang PN o details ng pyesa)', $italic) !!}
+                <table class="ref">
+                    <tr><th colspan="2">CRITICAL TYPES</th></tr>
+                    <tr><td class="center" style="width: 14pt;">A1</td><td>Equipment failure will cause a catastrophe and critical production equipment for which there is few back-ups (at least 2) or substitute whose downtime may result in loss of sales.</td></tr>
+                    <tr><td class="center">A2</td><td>Equipment failure will cause a catastrophe.</td></tr>
+                </table>
 
-    {!! $text(75, 2170, 7.6, 'Remarks/Testing:') !!}
-    {{-- Two lines of text on each ruled line, so more updates fit. --}}
-    {!! $write($form['remarks'], [[390, 2190, 1500], [75, 2264, 1810], [75, 2303, 1810], [75, 2356, 1810], [75, 2395, 1810], [75, 2448, 1810], [75, 2487, 1810]]) !!}
+                <table class="ref">
+                    <tr><th colspan="4">WORK TYPE CODES</th></tr>
+                    <tr><th colspan="4">Repairs &amp; Maintenance</th></tr>
+                    <tr><td class="center" style="width: 10pt;">1</td><td>Mechanical</td><td class="center" style="width: 10pt;">3</td><td>Welding <i>(HOT WORK PERMIT NEEDED)</i></td></tr>
+                    <tr><td class="center">2</td><td>Electrical</td><td></td><td></td></tr>
+                    <tr><th colspan="4">Preventive Maintenance</th></tr>
+                    <tr><td class="center">4</td><td>Battery</td><td class="center">7</td><td>Tire</td></tr>
+                    <tr><td class="center">5</td><td>Lubrication</td><td class="center">8</td><td>Washing</td></tr>
+                    <tr><td class="center">6</td><td>Painting</td><td class="center">9</td><td>Others</td></tr>
+                </table>
 
-    {!! $text(70, 2549, 8, 'Defective Parts:') !!}
-    {!! $box(355, 2532, 50) !!}
-    {!! $text(423, 2549, 8, 'None') !!}
-    {!! $box(569, 2532, 50) !!}
-    {!! $text(626, 2549, 8, 'Returned to: ___________') !!}
-
-    {{-- Location, failure code and completion --}}
-    @foreach ([2729, 2845, 2957] as $y)
-        {!! $across(48, 1910, $y, 5) !!}
-    @endforeach
-    @foreach ([50, 996, 1908] as $x)
-        {!! $down($x, 2729, 2960, 5) !!}
-    @endforeach
-    {!! $text(78, 2758, 7.4, 'Location') !!}
-    {!! $write($form['location'], [[260, 2758, 715], [75, 2808, 900]]) !!}
-    {!! $text(1058, 2758, 7.4, 'Failure Code') !!}
-    {!! $text(1058, 2804, 7.4, '1.') !!}
-    {!! $text(1283, 2804, 7.4, '2.') !!}
-    {!! $text(1482, 2804, 7.4, '3.') !!}
-    {!! $text(1700, 2804, 7.4, '4.') !!}
-    {!! $text(78, 2872, 7.4, 'Completion Approval') !!}
-    {!! $write($form['approved_by'], [[75, 2922, 900]]) !!}
-    {!! $text(1058, 2872, 7.4, 'Date Completed') !!}
-    {!! $write($form['date_completed'], [[1058, 2922, 830]]) !!}
-
-    {!! $text(51, 3006, 5.5, '*Ang pumirma ng COMPLETION APPROVAL ang magiging responsable kung may kulang o maling detalye na nilagay ang nagsulat ng WORK ORDER na ito.', $hint) !!}
-
-    {{-- Copy control --}}
-    {!! $box(68, 3130) !!}
-    {!! $text(145, 3153, 8, 'Controlled Copy') !!}
-    {!! $box(448, 3123) !!}
-    {!! $text(450, 3154, 18, 'X', 'color:#d40000;', 62) !!}
-    {!! $text(533, 3153, 8, 'Uncontrolled Copy') !!}
-    {!! $text(877, 3153, 8, 'Rev. 1  Doc ID. MINT-WO-NCrn   July 26,2022') !!}
-
-    {{-- Side panel: work order details --}}
-    @foreach ([177, 283, 386, 490, 594, 696, 802] as $y)
-        {!! $across(1924, 2509, $y) !!}
-    @endforeach
-    {!! $down(1925, 177, 803) !!}
-    {!! $down(2508, 177, 803) !!}
-    {!! $down(2263, 283, 388) !!}
-    {!! $text(1947, 200, 7, 'Work Order No.') !!}
-    {!! $text(1947, 250, 10, $workOrder->wo_no, $bold) !!}
-    {!! $text(1947, 305, 7, 'Machine Description') !!}
-    {!! $write($form['machine'], [[1940, 336, 315], [1940, 366, 315]]) !!}
-    {!! $text(2288, 305, 7, 'Critical Type') !!}
-    {!! $text(2288, 347, 7, 'A1') !!}
-    {!! $box(2333, 332, 32) !!}
-    {!! $text(2385, 347, 7, 'A2') !!}
-    {!! $box(2429, 332, 32) !!}
-    {!! $text(1947, 409, 7, 'Date Requested') !!}
-    {!! $write($form['date_requested'], [[1947, 457, 550]]) !!}
-    {!! $text(1947, 512, 7, 'Requested and Reviewed By') !!}
-    @foreach ($form['requested_by'] as $index => $name)
-        {!! $write($name, [[1947, [544, 574][$index], 550]]) !!}
-    @endforeach
-    {!! $text(1947, 616, 7, 'Priority') !!}
-    {!! $write($form['priority'], [[1947, 662, 550]]) !!}
-    {!! $text(1947, 719, 7, 'Work Type Code') !!}
-
-    {{-- Side panel: workers (the form has room for five) --}}
-    @foreach ([845, 951, 1054, 1158, 1262, 1366] as $y)
-        {!! $across(1924, 2512, $y) !!}
-    @endforeach
-    {!! $down(1925, 845, 1368) !!}
-    {!! $down(2511, 845, 1368) !!}
-    {!! $text(1947, 869, 7, 'Name of Worker', $bold) !!}
-    @foreach ([915, 1030, 1133, 1237, 1341] as $index => $y)
-        {!! $text(1947, $y, 8.4, (string) ($index + 1)) !!}
-        @php($name = $index === 4 && count($form['workers']) > 5 ? $form['workers'][4].' +'.(count($form['workers']) - 5).' more' : ($form['workers'][$index] ?? null))
-        {!! $write($name, [[1995, $y, 505]]) !!}
-    @endforeach
-
-    {{-- Side panel: work order number and priority guide --}}
-    @foreach ([1446, 1490, 1532, 1573, 1615] as $y)
-        {!! $across(1923, 2515, $y, 5) !!}
-    @endforeach
-    {!! $across(1923, 2336, 1678, 5) !!}
-    {!! $down(1925, 1446, 1681, 5) !!}
-    {!! $down(2333, 1446, 1681, 5) !!}
-    {!! $down(2513, 1446, 1678, 5) !!}
-    {!! $text(1948, 1468, 5.2, 'WORK ORDER NO.', $bold) !!}
-    {!! $text(2356, 1468, 5.2, 'PRIORITY', $bold) !!}
-    @foreach (['10-Month (October)' => 'Emergency', '22- Year (2022)' => 'Urgent', '0001-Sequence no. (0001-0099)' => 'Normal'] as $number => $priority)
-        {!! $text(1948, [1511, 1553, 1594][$loop->index], 5.4, $number) !!}
-        {!! $text(2356, [1511, 1553, 1594][$loop->index], 5.4, $priority) !!}
-    @endforeach
-    {!! $text(1948, 1636, 5.4, 'Sample:') !!}
-    {!! $text(2036, 1636, 5.4, '1022-0001', $bold) !!}
-    {!! $text(2356, 1636, 5.4, 'Programmed') !!}
-
-    {{-- Side panel: critical types --}}
-    @foreach ([1754, 1795, 1950, 1996] as $y)
-        {!! $across(1923, 2513, $y) !!}
-    @endforeach
-    {!! $down(1924, 1754, 1998) !!}
-    {!! $down(2511, 1754, 1998) !!}
-    {!! $down(1999, 1795, 1998) !!}
-    {!! $text(1947, 1771, 5.4, 'CRITICAL TYPES', $bold) !!}
-    {!! $text(1947, 1818, 5.4, 'A1') !!}
-    @foreach (['Equipment failure will cause a catastrophe', 'and critical production equipment for which', 'there is few back-ups (at least 2) or', 'substitute whose downtime may result in', 'loss of sales.'] as $line)
-        {!! $text(2018, 1818 + $loop->index * 29.5, 5.4, $line) !!}
-    @endforeach
-    {!! $text(1947, 1969, 5.4, 'A2') !!}
-    {!! $text(2018, 1969, 5.4, 'Equipment failure will cause a catastrophe.') !!}
-
-    {{-- Side panel: work type codes --}}
-    @foreach ([2034, 2066, 2099, 2193, 2225, 2258, 2290, 2324] as $y)
-        {!! $across(1927, 2516, $y) !!}
-    @endforeach
-    {!! $across(1927, 2231, 2131) !!}
-    {!! $down(1928, 2034, 2325) !!}
-    {!! $down(2514, 2034, 2325) !!}
-    @foreach ([2070, 2232, 2307] as $x)
-        {!! $down($x, 2099, 2193, 4) !!}
-        {!! $down($x, 2225, 2325, 4) !!}
-    @endforeach
-    {!! $text(1950, 2051, 5.4, 'WORK TYPE CODES', $bold) !!}
-    {!! $text(1950, 2084, 5.4, 'Repairs & Maintenance', $bold) !!}
-    {!! $text(1927, 2117, 5.4, '1', '', 143) !!}
-    {!! $text(2092, 2117, 5.4, 'Mechanical') !!}
-    {!! $text(1927, 2149, 5.4, '2', '', 143) !!}
-    {!! $text(2092, 2149, 5.4, 'Electrical') !!}
-    {!! $text(2232, 2117, 5.4, '3', '', 75) !!}
-    {!! $text(2325, 2117, 5.4, 'Welding (HOT', $italic) !!}
-    {!! $text(2325, 2149, 5.4, 'WORK PERMIT', $italic) !!}
-    {!! $text(2325, 2178, 5.4, 'NEEDED)', $italic) !!}
-    {!! $text(1950, 2210, 5.4, 'Preventive Maintenance', $bold) !!}
-    @foreach ([[4, 'Battery', 7, 'Tire'], [5, 'Lubrication', 8, 'Washing'], [6, 'Painting', 9, 'Others']] as [$code, $type, $secondCode, $secondType])
-        @php($y = [2243, 2275, 2308][$loop->index])
-        {!! $text(1927, $y, 5.4, (string) $code, '', 143) !!}
-        {!! $text(2092, $y, 5.4, $type) !!}
-        {!! $text(2232, $y, 5.4, (string) $secondCode, '', 75) !!}
-        {!! $text(2325, $y, 5.4, $secondType) !!}
-    @endforeach
-
-    {{-- Side panel: failure codes --}}
-    @php($failureCodes = [
-        'ARLK' => 'Air Leak', 'ALRM' => 'Alarm or Problem Indicator', 'BRNG' => 'Bearing Problem', 'CALB' => 'Calibration Problem',
-        'DIRT' => 'Dirt or Foreign Matter Problem', 'ADJS' => 'Equipment Adjustment Required', 'XLUB' => 'Excessive Lubrication',
-        'NOIS' => 'Excessive Noise', 'VIBR' => 'Excessive Vibration', 'LLUB' => 'Lack of Lubrication', 'WIRE' => 'Loose or Broken Connection or Wire',
-        'ALIN' => 'Misalignment', 'NAIR' => 'No Air', 'NPWR' => 'No Power', 'OLLK' => 'Oil Leak', 'XHOT' => 'Overheating or Smoking',
-        'BROK' => 'Part of Equipment is Physically Broken', 'SHRT' => 'Short Circuit', 'OTHERS' => '',
-    ])
-    @for ($row = 0; $row <= 20; $row++)
-        {!! $across(1927, 2518, 2355 + $row * 32.65, 4) !!}
-    @endfor
-    @foreach ([1929, 2070, 2516] as $x)
-        {!! $down($x, $x === 2070 ? 2388 : 2355, 3010, 4) !!}
-    @endforeach
-    {!! $text(1952, 2372, 5.4, 'FAILURE CODES AND DESCRIPTION', $bold) !!}
-    @foreach ($failureCodes as $code => $description)
-        @php($y = 2405 + $loop->index * 32.65)
-        {!! $text(1929, $y, 5.4, $code, '', 141) !!}
-        {!! $text(2092, $y, 5.4, $description) !!}
-    @endforeach
+                <table class="ref">
+                    <tr><th colspan="2">FAILURE CODES AND DESCRIPTION</th></tr>
+                    @foreach ($failureCodes as $code => $description)
+                        <tr><td style="width: 26pt;">{{ $code }}</td><td>{{ $description }}&nbsp;</td></tr>
+                    @endforeach
+                </table>
+            </td>
+        </tr>
+    </table>
 </body>
 
 </html>

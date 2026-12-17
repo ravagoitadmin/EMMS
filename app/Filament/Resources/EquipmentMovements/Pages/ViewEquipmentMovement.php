@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\EquipmentMovements\Pages;
 
+use App\Filament\Concerns\HasRecordNavigation;
 use App\Filament\Resources\AssetMovements\AssetMovementResource;
 use App\Filament\Resources\Equipment\Actions\TripInActions;
 use App\Filament\Resources\Equipment\Actions\TripOutActions;
@@ -14,6 +15,8 @@ use Illuminate\Support\Facades\Auth;
 
 class ViewEquipmentMovement extends ViewRecord
 {
+    use HasRecordNavigation;
+
     protected static string $resource = EquipmentMovementResource::class;
 
     protected function getHeaderActions(): array
