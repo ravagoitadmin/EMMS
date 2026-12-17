@@ -198,9 +198,9 @@ class DashboardStatsOverview extends StatsOverviewWidget
             }
 
             $requests = $user->workOrders()->where('wo_status_id', 'pca')->count();
-            $stats[] = Stat::make('Completion Requests', $requests)
+            $stats[] = Stat::make('Submitted Work Orders', $requests)
                 ->icon(Heroicon::Clock)
-                ->description('Pending manager review')
+                ->description('Waiting for the manager to approve')
                 ->color($requests > 0 ? 'warning' : 'gray')
                 ->url(TechnicianWorkOrderResource::getUrl('index', ['tableFilters[wo_status_id][value]' => 'pca', 'tab' => 'pca']));
 

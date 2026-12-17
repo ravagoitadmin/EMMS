@@ -14,6 +14,7 @@ use App\Models\Location;
 use App\Models\Status;
 use App\Policies\EquipmentPolicy;
 use Filament\Actions\ActionGroup;
+use Filament\Facades\Filament;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -251,6 +252,23 @@ class RetireAndDisposeAssetsTest extends TestCase
 
         $log = LifecycleLog::query()->where('asset_id', $asset->eqm_id)->sole();
         $this->assertSame(['retire', 'ret', 'Too old', $this->user->getKey()], [$log->action_id, $log->status_id, $log->remarks, $log->performed_by]);
+    }
+
+    public function test_an_out_of_date_page_cannot_retire_an_asset_that_was_already_disposed(): void
+    {
+        Filament::setCurrentPanel('admin');
+        $asset = Equipment::factory()->equipment()->create(['lifecycle_status_id' => 'idle']);
+
+        // This page loaded the asset while it was idle; meanwhile someone disposed of it.
+        $stalePage = new ViewEquipment;
+        $stalePage->record = $asset->fresh();
+        Equipment::query()->whereKey($asset->getKey())->update(['lifecycle_status_id' => 'dsp']);
+
+        (new ReflectionMethod($stalePage, 'saveOutOfServiceTransition'))
+            ->invoke($stalePage, ModelsAction::query()->findOrFail('retire'), LifecycleStatus::Retired, ['remarks' => 'Too old']);
+
+        $this->assertSame('dsp', $asset->fresh()->lifecycle_status_id);
+        $this->assertSame(0, LifecycleLog::query()->where('asset_id', $asset->eqm_id)->count());
     }
 
     public function test_disposing_an_allocated_accessory_unallocates_it_where_its_equipment_is(): void

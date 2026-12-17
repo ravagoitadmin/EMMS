@@ -32,6 +32,9 @@
         return $html ?: '<div class="plain">&nbsp;</div>';
     };
 
+    // A box on the form, with a cross in it when the answer is yes.
+    $tick = fn (?bool $on, string $style = ''): string => '<i class="tick" style="'.$style.'">'.($on ? 'X' : '').'</i>';
+
     $requested = array_values($form['requested']);
     $requestedRows = max(4, count($requested));
     $workWidth = $mainWidth - 24 - 3 * 26;
@@ -72,6 +75,7 @@
 
         .cell { padding: 2pt {{ $pad }}pt; }
         .num { text-align: center; padding-top: 3pt; }
+        .time { text-align: center; font-size: 6pt; padding-top: 4pt; }
         .label { font-size: 10pt; padding: 3pt {{ $pad }}pt 0; }
         .label i { display: block; font-family: Times, serif; font-weight: bold; font-size: 6.5pt; }
 
@@ -79,7 +83,7 @@
         .rule { height: 14pt; line-height: 14pt; padding: 0 {{ $pad }}pt; border-bottom: 0.5pt solid #888; white-space: nowrap; overflow: hidden; font-size: 8pt; }
         .plain { padding: 0 {{ $pad }}pt; line-height: 10pt; white-space: nowrap; overflow: hidden; font-size: 8pt; }
 
-        .tick { display: inline-block; width: 9pt; height: 9pt; border: 0.8pt solid #000; vertical-align: middle; }
+        .tick { display: inline-block; width: 9pt; height: 9pt; border: 0.8pt solid #000; vertical-align: middle; text-align: center; font-style: normal; font-weight: bold; font-size: 8pt; line-height: 9pt; }
         .checks { padding: 6pt {{ $pad }}pt; font-size: 10pt; }
         .checks span { margin-right: 14pt; }
 
@@ -126,7 +130,7 @@
                                     <div class="plain" style="height: 14pt; line-height: 14pt;">{{ $lines[$l] ?? '' }}&nbsp;</div>
                                 @endfor
                             </td>
-                            <td></td><td></td><td></td>
+                            <td class="time">{{ $i === 0 ? $form['time_begin'] : '' }}</td><td class="time">{{ $i === 0 ? $form['time_end'] : '' }}</td><td class="time">{{ $i === 0 ? $form['time_total'] : '' }}</td>
                         </tr>
                     @endfor
 
@@ -135,16 +139,16 @@
                     <tr><td colspan="5"><div class="label">Dahilan ng Sira:</div>{!! $ruled($form['cause'], $mainWidth, 2) !!}</td></tr>
                     <tr>
                         <td colspan="5">
-                            <div class="checks"><span>May sira bang pyesa?</span><span><i class="tick"></i> None</span><span><i class="tick"></i> Yes:</span></div>
+                            <div class="checks"><span>May sira bang pyesa?</span><span>{!! $tick($form['parts_replaced'] === false) !!} None</span><span>{!! $tick($form['parts_replaced'] === true) !!} Yes:</span></div>
                             <div class="label">Part Number/Pyesa na Pinalitan:<i>(Pakilagay ang PN o details ng pyesa)</i></div>
-                            {!! $ruled(null, $mainWidth, 2) !!}
+                            {!! $ruled($form['parts_details'], $mainWidth, 2) !!}
                         </td>
                     </tr>
                     <tr>
                         <td colspan="5">
                             <div class="label">Remarks/Testing:</div>
                             {!! $ruled($form['remarks'], $mainWidth, 4) !!}
-                            <div class="checks">Defective Parts: <span style="margin-left: 6pt;"><i class="tick"></i> None</span><span><i class="tick"></i> Returned to: ____________</span></div>
+                            <div class="checks">Defective Parts: <span style="margin-left: 6pt;">{!! $tick($form['defective_parts'] === false) !!} None</span><span>{!! $tick($form['defective_parts'] === true) !!} Returned to: <u>{{ $form['defective_returned_to'] ?: '____________' }}</u></span></div>
                         </td>
                     </tr>
                     <tr>
@@ -152,7 +156,7 @@
                             <table style="width: 100%; table-layout: fixed;">
                                 <tr>
                                     <td style="width: 50%; border: 0; border-right: 0.8pt solid #000; padding: 3pt {{ $pad }}pt; font-size: 10pt;">Location{!! $plain($form['location'], $mainWidth / 2) !!}</td>
-                                    <td style="width: 50%; border: 0; padding: 3pt {{ $pad }}pt; font-size: 10pt;">Failure Code<div style="font-size: 9pt; padding-top: 3pt;">1. &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; 2. &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; 3. &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; 4.</div></td>
+                                    <td style="width: 50%; border: 0; padding: 3pt {{ $pad }}pt; font-size: 10pt;">Failure Code<div style="font-size: 9pt; padding-top: 3pt;">@foreach ([0, 1, 2, 3] as $n)<span style="margin-right: 8pt;">{{ $n + 1 }}. {{ $form['failure_codes'][$n] ?? '' }}</span>@endforeach</div></td>
                                 </tr>
                                 <tr>
                                     <td style="border: 0; border-top: 0.8pt solid #000; border-right: 0.8pt solid #000; padding: 3pt {{ $pad }}pt; font-size: 10pt;">Completion Approval{!! $plain($form['approved_by'], $mainWidth / 2) !!}</td>
@@ -178,7 +182,7 @@
                             <table style="width: 100%; table-layout: fixed;">
                                 <tr>
                                     <td style="border: 0; border-right: 0.8pt solid #000; width: 106pt;"><div class="caption">Machine Description</div>{!! $plain($form['machine'], 106) !!}<div style="height: 3pt;"></div></td>
-                                    <td style="border: 0; padding: 3pt 4pt; font-size: 7pt;">Critical Type<br>A1 <i class="tick" style="width: 7pt; height: 7pt;"></i> A2 <i class="tick" style="width: 7pt; height: 7pt;"></i></td>
+                                    <td style="border: 0; padding: 3pt 4pt; font-size: 7pt;">Critical Type<br>A1 {!! $tick($form['critical_type'] === 'A1', 'width: 7pt; height: 7pt; line-height: 7pt; font-size: 6pt;') !!} A2 {!! $tick($form['critical_type'] === 'A2', 'width: 7pt; height: 7pt; line-height: 7pt; font-size: 6pt;') !!}</td>
                                 </tr>
                             </table>
                         </td>
@@ -186,7 +190,7 @@
                     <tr><td><div class="caption">Date Requested</div>{!! $plain($form['date_requested'], $sideWidth) !!}<div style="height: 3pt;"></div></td></tr>
                     <tr><td><div class="caption">Requested and Reviewed By</div>{!! $plain($form['requested_by'], $sideWidth) !!}<div style="height: 3pt;"></div></td></tr>
                     <tr><td><div class="caption">Priority</div>{!! $plain($form['priority'], $sideWidth) !!}<div style="height: 3pt;"></div></td></tr>
-                    <tr><td><div class="caption">Work Type Code</div><div class="plain">&nbsp;</div><div style="height: 3pt;"></div></td></tr>
+                    <tr><td><div class="caption">Work Type Code</div>{!! $plain($form['work_type'], $sideWidth) !!}<div style="height: 3pt;"></div></td></tr>
                     <tr class="gap"><td></td></tr>
                     <tr><td style="border-bottom: 0;"><div class="caption" style="font-weight: bold; font-size: 8pt;">Name of Worker</div></td></tr>
                     @for ($w = 0; $w < max(5, count($workers)); $w++)

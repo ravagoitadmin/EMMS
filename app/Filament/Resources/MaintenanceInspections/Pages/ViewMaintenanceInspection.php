@@ -39,14 +39,14 @@ class ViewMaintenanceInspection extends ViewRecord
     {
         return [
             Action::make('doInspection')
-                ->label('Do inspection')
+                ->label('Answer Inspection')
                 ->icon('heroicon-o-clipboard-document-check')
                 ->size('lg')
                 ->visible(fn (MaintenanceInspection $record): bool => auth()->user()->can('answer', $record))
                 ->url(fn (MaintenanceInspection $record): string => MaintenanceInspectionResource::getUrl('answer', ['record' => $record])),
 
             Action::make('approveInspection')
-                ->label('Approve')
+                ->label('Approve Inspection')
                 ->icon('heroicon-o-check-circle')
                 ->color('success')
                 ->size('lg')
@@ -61,7 +61,7 @@ class ViewMaintenanceInspection extends ViewRecord
                 )),
 
             Action::make('sendBackInspection')
-                ->label('Send back')
+                ->label('Send Back to Technician')
                 ->icon('heroicon-o-arrow-uturn-left')
                 ->color('danger')
                 ->size('lg')
@@ -77,23 +77,23 @@ class ViewMaintenanceInspection extends ViewRecord
                 )),
 
             Action::make('approveRequest')
-                ->label('Approve request')
+                ->label('Approve & Assign Technicians')
                 ->icon('heroicon-o-check-circle')
                 ->color('success')
                 ->size('lg')
                 ->visible(fn (MaintenanceInspection $record): bool => auth()->user()->can('approve', $record))
-                ->modalHeading('Approve this request')
+                ->modalHeading('Approve & Assign Technicians')
                 ->modalDescription('Choose who does the inspection. They are told right away.')
                 ->schema(fn (MaintenanceInspection $record): array => [
                     Select::make('technician_emails')
-                        ->label('Technicians')
+                        ->label('Assigned Technicians')
                         ->options(MaintenanceInspectionForm::people('technician', $record->department_code))
                         ->multiple()
                         ->required()
                         ->native(false)
                         ->searchable(),
                     Select::make('verifier_emails')
-                        ->label('Verifiers')
+                        ->label('Assigned Verifiers')
                         ->options(MaintenanceInspectionForm::people('verifier', $record->department_code))
                         ->multiple()
                         ->native(false)
@@ -107,12 +107,12 @@ class ViewMaintenanceInspection extends ViewRecord
                 )),
 
             Action::make('rejectRequest')
-                ->label('Reject request')
+                ->label('Decline Request')
                 ->icon('heroicon-o-x-circle')
                 ->color('danger')
                 ->size('lg')
                 ->visible(fn (MaintenanceInspection $record): bool => auth()->user()->can('approve', $record))
-                ->modalHeading('Reject this request')
+                ->modalHeading('Decline Request')
                 ->schema([
                     Textarea::make('remarks')->label('Reason')->required()->rows(3)->maxLength(1000),
                 ])

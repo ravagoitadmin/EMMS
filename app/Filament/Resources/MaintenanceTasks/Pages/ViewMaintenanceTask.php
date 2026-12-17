@@ -148,7 +148,7 @@ class ViewMaintenanceTask extends ViewRecord
                                 ->icon('heroicon-o-users')
                                 ->schema([
                                     Select::make('worker_ids')
-                                        ->label('Assigned Workers')
+                                        ->label('Assigned Technicians')
                                         ->options(function (Get $get) {
                                             $depId = Auth::user()->hasRole('super_admin')
                                                 ? $get('wo_dep_id')
@@ -342,6 +342,12 @@ class ViewMaintenanceTask extends ViewRecord
                             DB::transaction(function () use ($data, $record) {
                                 $now = Carbon::now();
 
+                                $locked = MaintenanceTask::query()->whereKey($record->mt_id)->lockForUpdate()->first();
+
+                                if (! $locked || ! in_array($locked->mt_status_id, ['pnd'], true)) {
+                                    throw new \Exception('This task is no longer pending, so it cannot be snoozed. Please refresh the page.');
+                                }
+
                                 $record->update([
                                     'mt_status_id' => 'snz',
                                     'mt_due_dt' => $data['mtl_due_dt'],
@@ -411,6 +417,12 @@ class ViewMaintenanceTask extends ViewRecord
                         try {
                             DB::transaction(function () use ($data, $record) {
                                 $now = Carbon::now();
+
+                                $locked = MaintenanceTask::query()->whereKey($record->mt_id)->lockForUpdate()->first();
+
+                                if (! $locked || ! in_array($locked->mt_status_id, ['snz', 'pnd'], true)) {
+                                    throw new \Exception('This task is no longer pending or snoozed, so it cannot be marked complete. Please refresh the page.');
+                                }
 
                                 $record->update([
                                     'mt_status_id' => 'cmp',

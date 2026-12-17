@@ -98,6 +98,7 @@ class WorkOrderForm
                                 ->preload()
                                 ->required()
                                 ->native(false),
+                            ...WorkOrderFields::typeFields(),
                             WorkOrderFields::requestedAt(),
                             // TextInput::make('wo_title')
                             //     ->label('Subject')
@@ -141,7 +142,7 @@ class WorkOrderForm
                         ->icon('heroicon-o-users')
                         ->schema([
                             Select::make('worker_ids')
-                                ->label('Assigned Workers')
+                                ->label('Assigned Technicians')
                                 ->relationship(
                                     name: 'workers',
                                     titleAttribute: 'user_fname',

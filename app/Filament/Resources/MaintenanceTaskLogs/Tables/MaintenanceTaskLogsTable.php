@@ -41,7 +41,7 @@ class MaintenanceTaskLogsTable
                     ->placeholder('—')
                     ->sortable(),
                 TextColumn::make('workOrder.wo_no')
-                    ->label('WO #')
+                    ->label('Work Order No.')
                     ->searchable()
                     ->sortable()
                     ->placeholder('—')

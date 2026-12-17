@@ -182,7 +182,7 @@ class RequestorWorkOrdersRelationManager extends RelationManager
             ])
             ->columns([
                 TextColumn::make('wo_no')
-                    ->label('WO No.')
+                    ->label('Work Order No.')
                     ->searchable()
                     ->sortable(),
                 TextColumn::make('wo_title')

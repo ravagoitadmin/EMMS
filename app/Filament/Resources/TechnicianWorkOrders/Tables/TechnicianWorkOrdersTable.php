@@ -24,7 +24,7 @@ class TechnicianWorkOrdersTable
             ->defaultSort('wo_created_at', 'desc')
             ->columns([
                 TextColumn::make('wo_no')
-                    ->label('WO No.')
+                    ->label('Work Order No.')
                     ->searchable()
                     ->sortable(),
                 TextColumn::make('equipment.eqm_name')

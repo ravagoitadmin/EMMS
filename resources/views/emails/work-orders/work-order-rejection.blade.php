@@ -62,15 +62,15 @@
                     <tr>
                         <td class="email-header" style="background-color:{{ $recipientType === 'manager' ? '#16a34a' : '#dc2626' }};padding:30px 40px;">
                             @if ($recipientType === 'manager')
-                                <h1 style="margin:0;color:#ffffff;font-size:20px;font-weight:700;">✅ Rejection Confirmed
+                                <h1 style="margin:0;color:#ffffff;font-size:20px;font-weight:700;">✅ Sent Back Confirmed
                                 </h1>
-                                <p style="margin:6px 0 0;color:#bbf7d0;font-size:13px;">You have successfully rejected
-                                    the completion request for this work order.</p>
+                                <p style="margin:6px 0 0;color:#bbf7d0;font-size:13px;">You have sent the completed work
+                                    back to the technicians.</p>
                             @else
-                                <h1 style="margin:0;color:#ffffff;font-size:20px;font-weight:700;">❌ Completion Request
-                                    Rejected</h1>
-                                <p style="margin:6px 0 0;color:#fecaca;font-size:13px;">The completion request for this
-                                    work order has been rejected.</p>
+                                <h1 style="margin:0;color:#ffffff;font-size:20px;font-weight:700;">❌ Completed Work
+                                    Sent Back</h1>
+                                <p style="margin:6px 0 0;color:#fecaca;font-size:13px;">The manager sent the completed work
+                                    back to you. Please fix what was asked and submit it again.</p>
                             @endif
                         </td>
                     </tr>

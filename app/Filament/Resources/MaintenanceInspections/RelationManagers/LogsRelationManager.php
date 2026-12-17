@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\MaintenanceInspections\RelationManagers;
 
+use App\Models\MaintenanceInspection;
 use Filament\Resources\RelationManagers\RelationManager;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
@@ -31,6 +32,7 @@ class LogsRelationManager extends RelationManager
                     ->placeholder('—'),
                 TextColumn::make('status')
                     ->label('Status')
+                    ->formatStateUsing(fn (?string $state): ?string => MaintenanceInspection::statusLabel($state))
                     ->badge()
                     ->placeholder('—'),
                 TextColumn::make('performed_by')

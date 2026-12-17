@@ -48,7 +48,7 @@ class ListWorkOrders extends ListRecords
             'all' => Tab::make('All')
                 ->badge(fn () => $this->getBaseQuery()->count()),
 
-            'pndwor' => Tab::make('Pending WO Review')
+            'pndwor' => Tab::make('New Request - Waiting for Manager')
                 ->badge(fn () => $this->getBaseQuery()->where('wo_status_id', 'pndwor')->count())
                 ->modifyQueryUsing(fn (Builder $query) => $query->where('wo_status_id', 'pndwor')),
 

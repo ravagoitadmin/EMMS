@@ -53,6 +53,56 @@ class WorkOrderPrintFormTest extends TestCase
         $this->assertSame('Dec 07, 2026 04:40 PM', $form['date_completed']);
     }
 
+    public function test_what_the_technician_submitted_fills_the_rest_of_the_form(): void
+    {
+        $form = app(WorkOrderPrintForm::class)->fields($this->workOrder([
+            'wo_work_type' => '1',
+            'wo_critical_type' => 'A2',
+            'wo_problem_found' => 'Hose cracked near the fitting',
+            'wo_parts_replaced' => true,
+            'wo_parts_details' => 'Hose 1/2 inch, part no. H-120',
+            'wo_defective_parts' => true,
+            'wo_defective_returned_to' => 'Warehouse',
+            'wo_failure_codes' => ['ARLK', 'BRNG'],
+            'wo_work_started_at' => '2026-12-07 08:00:00',
+            'wo_work_ended_at' => '2026-12-07 10:30:00',
+            'wo_completion_remarks' => 'Tested for 10 minutes, no leak',
+        ]));
+
+        $this->assertSame('1 - Mechanical', $form['work_type']);
+        $this->assertSame('A2', $form['critical_type']);
+        $this->assertSame('Hose cracked near the fitting', $form['problem']);
+        $this->assertTrue($form['parts_replaced']);
+        $this->assertSame('Hose 1/2 inch, part no. H-120', $form['parts_details']);
+        $this->assertTrue($form['defective_parts']);
+        $this->assertSame('Warehouse', $form['defective_returned_to']);
+        $this->assertSame(['ARLK', 'BRNG'], $form['failure_codes']);
+        $this->assertSame(['08:00', '10:30', '2:30'], [$form['time_begin'], $form['time_end'], $form['time_total']]);
+        $this->assertSame('Tested for 10 minutes, no leak', $form['remarks'][0]);
+
+        $pdf = app(WorkOrderPrintForm::class)->pdf($this->workOrder([
+            'wo_critical_type' => 'A1',
+            'wo_parts_replaced' => false,
+            'wo_defective_parts' => false,
+            'wo_failure_codes' => ['ARLK', 'BRNG', 'CALB', 'DIRT'],
+            'wo_work_started_at' => '2026-12-07 08:00:00',
+            'wo_work_ended_at' => '2026-12-07 10:30:00',
+        ]));
+        $this->assertStringStartsWith('%PDF', $pdf->output());
+        $this->assertSame(1, $pdf->getDomPDF()->getCanvas()->get_page_count());
+    }
+
+    public function test_the_time_fields_stay_empty_until_the_technician_gives_them(): void
+    {
+        $form = app(WorkOrderPrintForm::class)->fields($this->workOrder());
+
+        $this->assertNull($form['time_begin']);
+        $this->assertNull($form['time_end']);
+        $this->assertNull($form['time_total']);
+        $this->assertSame([], $form['failure_codes']);
+        $this->assertNull($form['parts_replaced']);
+    }
+
     public function test_a_managers_own_work_order_names_them_once_and_leaves_the_problem_found_blank(): void
     {
         $manager = $this->user('Mia', 'Manager');

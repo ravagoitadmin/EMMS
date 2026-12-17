@@ -40,6 +40,7 @@ class MaintenanceInspectionInfolist
                         TextEntry::make('inspection_no')
                             ->label('Inspection #'),
                         TextEntry::make('status')
+                            ->formatStateUsing(fn (?string $state): ?string => MaintenanceInspection::statusLabel($state))
                             ->badge()
                             ->color(fn (string $state): string => self::statusColor($state)),
                         TextEntry::make('department_name')
@@ -75,21 +76,20 @@ class MaintenanceInspectionInfolist
                 Section::make('Approval & Submission')
                     ->icon('heroicon-o-check-badge')
                     ->inlineLabel()
-                    ->collapsed()
                     ->schema([
                         TextEntry::make('asset_admin_manager_note')->label('Request Note')->placeholder('—'),
                         ImageEntry::make('request_attachments')->label('Request Photos')->imageHeight(80)->visible(fn (MaintenanceInspection $record): bool => filled($record->request_attachments)),
                         TextEntry::make('manager_action')->label('Manager Decision')->placeholder('—'),
                         TextEntry::make('manager_action_by')->label('Decided By')->placeholder('—'),
                         TextEntry::make('manager_remarks')->label('Manager Remarks')->placeholder('—'),
-                        TextEntry::make('technicians')->label('Technicians')->placeholder('—'),
-                        TextEntry::make('tech_action')->label('Technician Action')->placeholder('—'),
+                        TextEntry::make('technicians')->label('Assigned Technicians')->placeholder('—'),
+                        TextEntry::make('tech_action')->label("Technician's Answers")->placeholder('—'),
                         TextEntry::make('tech_action_by')->label('Submitted By')->placeholder('—'),
                         TextEntry::make('submitted_at')->label('Submitted On')->dateTime('M d, Y | h:i A')->placeholder('—'),
                         TextEntry::make('tech_remarks')->label('Technician Remarks')->placeholder('—'),
                         ImageEntry::make('tech_attachments')->label('Technician Photos')->imageHeight(80)->visible(fn (MaintenanceInspection $record): bool => filled($record->tech_attachments)),
-                        TextEntry::make('verifiers')->label('Verifiers')->placeholder('—'),
-                        TextEntry::make('verifier_action')->label('Verifier Decision')->placeholder('—'),
+                        TextEntry::make('verifiers')->label('Assigned Verifiers')->placeholder('—'),
+                        TextEntry::make('verifier_action')->label("Verifier's Decision")->placeholder('—'),
                         TextEntry::make('verifier_action_by')->label('Verified By')->placeholder('—'),
                         TextEntry::make('verifier_remarks')->label('Verifier Remarks')->placeholder('—'),
                         ImageEntry::make('verifier_attachments')->label('Verifier Photos')->imageHeight(80)->visible(fn (MaintenanceInspection $record): bool => filled($record->verifier_attachments)),

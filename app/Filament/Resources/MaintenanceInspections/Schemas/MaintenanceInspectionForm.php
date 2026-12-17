@@ -150,7 +150,7 @@ class MaintenanceInspectionForm
                             ->helperText('Templates are kept under Inspection Templates.')
                             ->columnSpanFull(),
                         Select::make('technician_emails')
-                            ->label('Technicians')
+                            ->label('Assigned Technicians')
                             ->options(fn (Get $get): array => static::people('technician', static::departmentCode($get)))
                             ->multiple()
                             ->required(fn (): bool => ! static::isRequestMode())
@@ -158,7 +158,7 @@ class MaintenanceInspectionForm
                             ->native(false)
                             ->searchable(),
                         Select::make('verifier_emails')
-                            ->label('Verifiers')
+                            ->label('Assigned Verifiers')
                             ->options(fn (Get $get): array => static::people('verifier', static::departmentCode($get)))
                             ->multiple()
                             ->native(false)

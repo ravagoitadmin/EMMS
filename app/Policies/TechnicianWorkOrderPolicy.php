@@ -84,28 +84,27 @@ class TechnicianWorkOrderPolicy
 
     public function addUpdate(AuthUser $authUser, TechnicianWorkOrder $technicianWorkOrder): bool
     {
-        if ($technicianWorkOrder->wo_status_id === 'inprog') {
-            return $authUser->can('AddUpdate:TechnicianWorkOrderResource');
-        }
-
-        return false;
+        return $this->isWorkingOn($authUser, $technicianWorkOrder)
+            && $authUser->can('AddUpdate:TechnicianWorkOrderResource');
     }
 
     public function addReport(AuthUser $authUser, TechnicianWorkOrder $technicianWorkOrder): bool
     {
-        if ($technicianWorkOrder->wo_status_id === 'inprog') {
-            return $authUser->can('AddReport:TechnicianWorkOrderResource');
-        }
-
-        return false;
+        return $this->isWorkingOn($authUser, $technicianWorkOrder)
+            && $authUser->can('AddReport:TechnicianWorkOrderResource');
     }
 
+    /** Sending the finished work in for the manager's approval: one of the assigned technicians, while it is open to them. */
     public function requestCompletion(AuthUser $authUser, TechnicianWorkOrder $technicianWorkOrder): bool
     {
-        if ($technicianWorkOrder->wo_status_id === 'inprog') {
-            return $authUser->can('RequestCompletion:TechnicianWorkOrderResource');
-        }
+        return $this->isWorkingOn($authUser, $technicianWorkOrder)
+            && $authUser->can('RequestCompletion:TechnicianWorkOrderResource');
+    }
 
-        return false;
+    /** The work order is in progress (or sent back) and the user is one of its assigned technicians. */
+    private function isWorkingOn(AuthUser $authUser, TechnicianWorkOrder $technicianWorkOrder): bool
+    {
+        return $technicianWorkOrder->isBeingWorkedOn()
+            && $technicianWorkOrder->workers()->where('user_id', $authUser->getKey())->exists();
     }
 }

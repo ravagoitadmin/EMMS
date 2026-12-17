@@ -21,7 +21,7 @@ class WorkOrderExporter extends Exporter
     {
         return [
             ExportColumn::make('wo_no')
-                ->label('WO No.')
+                ->label('Work Order No.')
                 ->preventFormulaInjection(),
             ExportColumn::make('status.status_title')
                 ->label('Status'),
@@ -55,7 +55,7 @@ class WorkOrderExporter extends Exporter
                 ->preventFormulaInjection()
                 ->enabledByDefault(false),
             ExportColumn::make('wo_req_desc')
-                ->label('Requestor Problem Description')
+                ->label('Problem Reported')
                 ->preventFormulaInjection()
                 ->enabledByDefault(false),
             ExportColumn::make('wo_desc')

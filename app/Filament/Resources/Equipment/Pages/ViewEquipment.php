@@ -294,6 +294,14 @@ class ViewEquipment extends ViewRecord
                     ->lockForUpdate()
                     ->findOrFail($this->record->getKey());
 
+                // Another user may have changed the asset after this request began: if the action was allowed on the record as loaded
+                // but is not any more on the locked, saved one, stop.
+                $ability = ['alc' => 'allocate', 'dep' => 'deploy', 'sidle' => 'setToIdle', 'smt' => 'setToMaintenance', 'retire' => 'retire', 'dispose' => 'dispose'][$action->a_id] ?? null;
+
+                if ($ability && auth()->user()->can($ability, $this->record) && ! auth()->user()->can($ability, $record)) {
+                    throw new \DomainException('stale');
+                }
+
                 $formerParentId = $record->parent_id;
                 $formerLocationId = $record->effectiveLocation()?->getKey();
 
@@ -356,6 +364,14 @@ class ViewEquipment extends ViewRecord
                 ->title("Marked as {$action->a_present_tense}")
                 ->success()
                 ->send();
+        } catch (\DomainException) {
+            Notification::make()
+                ->title('This asset was changed by someone else')
+                ->body('That action is no longer allowed for its current status. The page was refreshed; please check and try again.')
+                ->warning()
+                ->send();
+
+            $this->redirect(EquipmentResource::getUrl('view', ['record' => $this->record->eqm_id]), navigate: true);
         } catch (\Throwable $e) {
             report($e);
 

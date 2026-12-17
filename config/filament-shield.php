@@ -273,7 +273,6 @@ return [
                 'rejectCompletion',
                 'approveCompletion',
                 'cancelWorkOrder',
-                'completeWorkOrder',
             ],
             TechnicianWorkOrderResource::class => [
                 'addUpdate',

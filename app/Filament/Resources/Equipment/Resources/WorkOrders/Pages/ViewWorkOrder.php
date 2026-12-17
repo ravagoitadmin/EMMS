@@ -62,11 +62,11 @@ class ViewWorkOrder extends ViewRecord
                 ->action(fn (WorkOrder $record) => app(WorkOrderPrintForm::class)->download($record)),
             ActionGroup::make([
                 Action::make('addUpdate')
-                    ->label('Add Update')
+                    ->label('Add Progress Update')
                     ->visible(fn () => Auth::user()->can('addUpdate', $this->record))
                     ->icon('heroicon-o-chat-bubble-left-ellipsis')
                     ->color('info')
-                    ->modalHeading('Add Work Order Update')
+                    ->modalHeading('Add Progress Update')
                     ->modalWidth(Width::TwoExtraLarge)
                     ->closeModalByClickingAway(false)
                     ->modalCloseButton(false)
@@ -86,7 +86,7 @@ class ViewWorkOrder extends ViewRecord
                         $recipients = app(WorkOrderThread::class)->share($update);
 
                         Notification::make()
-                            ->title('Update added successfully.')
+                            ->title('Progress update added.')
                             ->body($recipients->isEmpty() ? null : 'Emailed to '.WorkOrderThread::names($recipients).'.')
                             ->success()
                             ->send();
@@ -94,17 +94,17 @@ class ViewWorkOrder extends ViewRecord
                         $this->js('Livewire.dispatch("refreshRelationManager")');
                     }),
                 Action::make('reject')
-                    ->label('Reject Completion Request')
+                    ->label('Send Back to Technician')
                     ->visible(fn () => Auth::user()->can('rejectCompletion', $this->record))
                     ->icon('heroicon-o-x-circle')
                     ->color('danger')
-                    ->modalHeading('Reject Completion Request')
+                    ->modalHeading('Send Back to Technician')
                     ->modalWidth(Width::Large)
                     ->closeModalByClickingAway(false)
                     ->modalCloseButton(false)
                     ->schema([
                         Textarea::make('wol_note')
-                            ->label('Reason for Rejection')
+                            ->label('What Needs to Be Fixed')
                             ->required()
                             ->rows(4),
                     ])
@@ -118,7 +118,7 @@ class ViewWorkOrder extends ViewRecord
                                     ->first();
 
                                 if ($workOrder->wo_status_id !== 'pca') {
-                                    throw new \Exception('Work order is not pending completion approval.');
+                                    throw new \Exception('This work order is not waiting for the manager\'s approval.');
                                 }
 
                                 $action = ModelsAction::firstWhere('a_id', 'reject');
@@ -162,7 +162,6 @@ class ViewWorkOrder extends ViewRecord
 
                                 $workOrder->update([
                                     'wo_status_id' => $status->status_id,
-                                    'wo_closed_dt' => $now,
                                 ]);
 
                                 activity()
@@ -204,25 +203,25 @@ class ViewWorkOrder extends ViewRecord
                             }
 
                             Notification::make()
-                                ->title('Completion request rejected.')
+                                ->title('Sent back to the technician.')
                                 ->success()
                                 ->send();
 
                             $this->redirect(WorkOrderResource::getUrl('view', ['record' => $record->wo_id]), navigate: true);
                         } catch (\Throwable $e) {
                             Notification::make()
-                                ->title('Failed to reject completion request.')
+                                ->title('Could not send it back to the technician.')
                                 ->body(UserFacingError::from($e))
                                 ->danger()
                                 ->send();
                         }
                     }),
                 Action::make('approve')
-                    ->label('Approve Completion Request')
+                    ->label('Approve & Complete')
                     ->visible(fn () => Auth::user()->can('approveCompletion', $this->record))
                     ->icon('heroicon-o-check-badge')
                     ->color('success')
-                    ->modalHeading('Approve Completion Request')
+                    ->modalHeading('Approve & Complete Work Order')
                     ->modalWidth(Width::Large)
                     ->closeModalByClickingAway(false)
                     ->modalCloseButton(false)
@@ -241,7 +240,7 @@ class ViewWorkOrder extends ViewRecord
                                     ->first();
 
                                 if ($workOrder->wo_status_id !== 'pca') {
-                                    throw new \Exception('Work order is not pending completion approval.');
+                                    throw new \Exception('This work order is not waiting for the manager\'s approval.');
                                 }
 
                                 $action = ModelsAction::find('approve');
@@ -325,14 +324,14 @@ class ViewWorkOrder extends ViewRecord
                             }
 
                             Notification::make()
-                                ->title('Completion approved successfully.')
+                                ->title('Approved. The work order is completed.')
                                 ->success()
                                 ->send();
 
                             $this->redirect(WorkOrderResource::getUrl('view', ['record' => $record->wo_id]), navigate: true);
                         } catch (\Throwable $e) {
                             Notification::make()
-                                ->title('Failed to approve completion request.')
+                                ->title('Could not approve the completion.')
                                 ->body(UserFacingError::from($e))
                                 ->danger()
                                 ->send();
@@ -361,7 +360,7 @@ class ViewWorkOrder extends ViewRecord
                                     ->lockForUpdate()
                                     ->first();
 
-                                if (! in_array($workOrder->wo_status_id, ['inprog', 'pca'])) {
+                                if (! in_array($workOrder->wo_status_id, ['inprog', 'pca', 'rca'])) {
                                     throw new \Exception('Work order cannot be cancelled at its current status.');
                                 }
 
@@ -467,131 +466,12 @@ class ViewWorkOrder extends ViewRecord
                                 ->send();
                         }
                     }),
-                Action::make('completeWorkOrder')
-                    ->label('Complete Work Order')
-                    ->visible(fn () => Auth::user()->can('completeWorkOrder', $this->record))
-                    ->icon('heroicon-o-check-circle')
-                    ->color('success')
-                    ->modalHeading('Complete Work Order')
-                    ->modalWidth(Width::Large)
-                    ->closeModalByClickingAway(false)
-                    ->modalCloseButton(false)
-                    ->schema([
-                        Textarea::make('wo_root_cause')
-                            ->label('Root Cause')
-                            ->required()
-                            ->rows(4)
-                            ->autosize(),
-                        Textarea::make('wo_corrective_action')
-                            ->label('Corrective Action')
-                            ->required()
-                            ->rows(4)
-                            ->autosize(),
-                        Textarea::make('wol_note')
-                            ->label('Note')
-                            ->rows(4)
-                            ->autosize(),
-                    ])
-                    ->action(function (array $data, WorkOrder $record) {
-                        try {
-                            DB::transaction(function () use ($data, $record) {
-                                $now = now();
-                                $workOrder = WorkOrder::where('wo_id', $record->wo_id)
-                                    ->lockForUpdate()
-                                    ->first();
-
-                                if (! in_array($workOrder->wo_status_id, ['inprog'])) {
-                                    throw new \Exception('Work order cannot be completed at its current status.');
-                                }
-
-                                $action = ModelsAction::find('cwo');
-                                $status = Status::find('cmp');
-
-                                WorkOrderLog::create([
-                                    'wol_wo_id' => $workOrder->wo_id,
-                                    'wol_a_id' => $action->a_id,
-                                    'wol_status_id' => $status->status_id,
-                                    'wol_a_log' => $action->a_past_tense,
-                                    'wol_status_log' => $status->status_title,
-                                    'wol_note' => filled($data['wol_note'] ?? null) ? $data['wol_note'] : null,
-                                    'wol_by' => auth()->id(),
-                                    'wol_dt' => $now,
-                                ]);
-
-                                $workOrder->update([
-                                    'wo_root_cause' => $data['wo_root_cause'],
-                                    'wo_corrective_action' => $data['wo_corrective_action'],
-                                    'wo_status_id' => $status->status_id,
-                                    'wo_closed_dt' => $now,
-                                ]);
-
-                                activity()
-                                    ->performedOn($workOrder)
-                                    ->useLog('WorkOrder')
-                                    ->event($action->a_id)
-                                    ->withProperties([
-                                        'action_id' => $action->a_id,
-                                        'status_id' => $status->status_id,
-                                        'note' => $data['wol_note'] ?? ($data['wo_desc'] ?? null),
-                                    ])
-                                    ->log($action->a_past_tense);
-                            });
-
-                            $record->load(['workers', 'createdBy', 'priority']);
-                            $completer = auth()->user();
-                            $note = filled($data['wol_note'] ?? null) ? $data['wol_note'] : null;
-
-                            // 1. Notify manager (completer) — Confirmation
-                            if ($completer->user_email) {
-                                Mail::to($completer->user_email)
-                                    ->queue(new WorkOrderApprovalMail(
-                                        workOrder: $record,
-                                        approver: $completer,
-                                        note: $note,
-                                        recipientType: 'manager',
-                                    ));
-                            }
-
-                            // 2. Notify all assigned technicians — Update
-                            $technicianEmails = $record->workers
-                                ->pluck('user_email')
-                                ->filter()
-                                ->unique()
-                                ->all();
-
-                            if (! empty($technicianEmails)) {
-                                Mail::bcc($technicianEmails)
-                                    ->queue(new WorkOrderApprovalMail(
-                                        workOrder: $record,
-                                        approver: $completer,
-                                        note: $note,
-                                        recipientType: 'technician',
-                                    ));
-                            }
-
-                            Notification::make()
-                                ->title('Work order completed.')
-                                ->success()
-                                ->send();
-
-                            $this->redirect(WorkOrderResource::getUrl('view', [
-                                'record' => $record->wo_id,
-                                'equipment' => $record->equipment->eqm_id ?? request()->route('equipment'),
-                            ]), navigate: true);
-                        } catch (\Throwable $e) {
-                            Notification::make()
-                                ->title('Failed to complete work order.')
-                                ->body(UserFacingError::from($e))
-                                ->danger()
-                                ->send();
-                        }
-                    }),
                 Action::make('assignWorkOrder')
-                    ->label('Assign Work Order')
+                    ->label('Approve & Assign Technicians')
                     ->visible(fn () => Auth::user()->can('assignWorkOrder', $this->record))
                     ->icon('heroicon-o-user-plus')
                     ->color('success')
-                    ->modalHeading('Assign Work Order')
+                    ->modalHeading('Approve & Assign Technicians')
                     ->modalWidth(Width::TwoExtraLarge)
                     ->closeModalByClickingAway(false)
                     ->modalCloseButton(false)
@@ -620,6 +500,7 @@ class ViewWorkOrder extends ViewRecord
                             ->label('Note')
                             ->required()
                             ->rows(4),
+                        ...WorkOrderFields::typeFields(),
                     ])
                     ->action(function (array $data, WorkOrder $record) {
                         $assignAction = ModelsAction::find('as');
@@ -651,6 +532,8 @@ class ViewWorkOrder extends ViewRecord
                                 $workOrder->update([
                                     'wo_status_id' => $inprogStatus->status_id,
                                     'wo_desc' => $data['wo_desc'],
+                                    'wo_work_type' => $data['wo_work_type'] ?? null,
+                                    'wo_critical_type' => $data['wo_critical_type'] ?? null,
                                 ]);
 
                                 // Sync technicians
@@ -711,17 +594,17 @@ class ViewWorkOrder extends ViewRecord
                         }
                     }),
                 Action::make('rejectWorkOrder')
-                    ->label('Reject Work Order')
+                    ->label('Decline Request')
                     ->visible(fn () => Auth::user()->can('rejectWorkOrder', $this->record))
                     ->icon('heroicon-o-x-circle')
                     ->color('danger')
-                    ->modalHeading('Reject Work Order')
+                    ->modalHeading('Decline Request')
                     ->modalWidth(Width::Large)
                     ->closeModalByClickingAway(false)
                     ->modalCloseButton(false)
                     ->schema([
                         Textarea::make('wol_note')
-                            ->label('Reason for Rejection')
+                            ->label('What Needs to Be Fixed')
                             ->required()
                             ->rows(4),
                     ])

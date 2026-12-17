@@ -27,7 +27,7 @@ class ListRequestorWorkOrders extends ListRecords
                 ->label('All')
                 ->modifyQueryUsing(fn (Builder $query) => $query),
             'pndwor' => Tab::make()
-                ->label('Pending WO Review')
+                ->label('New Request - Waiting for Manager')
                 ->badge(fn () => RequestorWorkOrderResource::getEloquentQuery()->where('wo_status_id', 'pndwor')->count())
                 ->modifyQueryUsing(fn (Builder $query) => $query->where('wo_status_id', 'pndwor')),
             // 'approved' => Tab::make()

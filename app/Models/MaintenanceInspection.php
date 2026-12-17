@@ -30,6 +30,18 @@ class MaintenanceInspection extends Model
 
     public const STATUS_REJECTED = 'Rejected';
 
+    /** What the screens show for the stored statuses that read like system codes. */
+    public const STATUS_LABELS = [
+        self::STATUS_PENDING_MANAGER => 'Waiting for Manager',
+        self::STATUS_PENDING_TECH => 'Waiting for Technician',
+        self::STATUS_PENDING_VERIFIER => 'Waiting for Verifier',
+    ];
+
+    public static function statusLabel(?string $status): ?string
+    {
+        return self::STATUS_LABELS[$status] ?? $status;
+    }
+
     public const STATUS_COMPLETED = 'Completed';
 
     public const STATUS_CANCELLED = 'Cancelled';

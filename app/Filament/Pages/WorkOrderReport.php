@@ -50,7 +50,7 @@ class WorkOrderReport extends ReportPage
             ))
             ->columns([
                 TextColumn::make('wo_no')
-                    ->label('WO No.')
+                    ->label('Work Order No.')
                     ->searchable()
                     ->sortable(),
                 TextColumn::make('status.status_title')
@@ -71,7 +71,7 @@ class WorkOrderReport extends ReportPage
                     ->badge()
                     ->sortable(),
                 TextColumn::make('workers')
-                    ->label('Technicians')
+                    ->label('Assigned Technicians')
                     ->badge()
                     ->listWithLineBreaks()
                     ->state(fn (WorkOrder $record): array => $record->workers

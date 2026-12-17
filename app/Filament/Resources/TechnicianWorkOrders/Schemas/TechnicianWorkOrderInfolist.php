@@ -19,12 +19,13 @@ class TechnicianWorkOrderInfolist
     {
         return $schema
             ->components([
+                WorkOrderFields::sentBackCallout()->columnSpanFull(),
                 Section::make('Work Order Details')
                     ->columnSpan(2)
                     ->inlineLabel()
                     ->schema([
                         TextEntry::make('wo_no')
-                            ->label('WO Number')
+                            ->label('Work Order No.')
                             ->weight('bold'),
                         TextEntry::make('equipment.eqm_name')
                             ->label('Equipment')
@@ -40,6 +41,7 @@ class TechnicianWorkOrderInfolist
                         TextEntry::make('priority.prio_name')
                             ->label('Priority')
                             ->badge(),
+                        ...WorkOrderFields::typeEntries(),
                         TextEntry::make('wo_title')
                             ->label('Title')
                             ->inlineLabel(),
@@ -63,7 +65,7 @@ class TechnicianWorkOrderInfolist
                             ->icon('heroicon-o-arrow-top-right-on-square')
                             ->iconPosition(IconPosition::After),
                         TextEntry::make('workers')
-                            ->label('Assigned Tech.')
+                            ->label('Assigned Technicians')
                             ->listWithLineBreaks()
                             ->badge()
                             ->icon('heroicon-o-user-circle')
@@ -122,6 +124,7 @@ class TechnicianWorkOrderInfolist
                             }),
                     ]),
 
+                WorkOrderFields::completionSection(),
             ])
             ->columns(3);
     }

@@ -878,6 +878,8 @@ class ArrivalReportTest extends AssetMovementTestCase
             $table->unsignedBigInteger('wo_prio_id')->nullable();
             $table->unsignedBigInteger('wo_created_by')->nullable();
             $table->dateTime('wo_requested_dt')->nullable();
+            $table->string('wo_work_type', 2)->nullable();
+            $table->string('wo_critical_type', 2)->nullable();
             $table->text('wo_attachments')->nullable();
         });
     }

@@ -43,7 +43,7 @@ class MaintenanceTaskLogInfolist
                             ->placeholder('Not specified'),
 
                         TextEntry::make('workOrder.wo_no')
-                            ->label('WO #')
+                            ->label('Work Order No.')
                             ->color('info')
                             ->icon('heroicon-o-arrow-top-right-on-square')
                             ->iconPosition('after')

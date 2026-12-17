@@ -209,8 +209,8 @@ class ExportAndReportsTest extends TestCase
 
         $this->assertSame(1, $preview['total']);
         $this->assertSame(1, $preview['shown']);
-        $this->assertContains('WO No.', $preview['headers']);
-        $this->assertSame('WO-OWN', $preview['rows'][0][array_search('WO No.', $preview['headers'], true)]);
+        $this->assertContains('Work Order No.', $preview['headers']);
+        $this->assertSame('WO-OWN', $preview['rows'][0][array_search('Work Order No.', $preview['headers'], true)]);
     }
 
     public function test_preview_modal_describes_the_filtered_rows(): void

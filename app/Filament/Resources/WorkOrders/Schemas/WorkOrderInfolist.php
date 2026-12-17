@@ -23,13 +23,14 @@ class WorkOrderInfolist
     {
         return $schema
             ->components([
+                WorkOrderFields::sentBackCallout()->columnSpanFull(),
                 Section::make('Work Order Details')
                     // ->columnStart(1)
                     ->columnSpan(3)
                     ->inlineLabel()
                     ->schema([
                         TextEntry::make('wo_no')
-                            ->label('WO Number')
+                            ->label('Work Order No.')
                             ->size(TextSize::Large)
                             ->weight('bold'),
                         // TextEntry::make('status.status_title')
@@ -56,11 +57,12 @@ class WorkOrderInfolist
                         TextEntry::make('priority.prio_name')
                             ->label('Priority')
                             ->badge(),
+                        ...WorkOrderFields::typeEntries(),
                         // TextEntry::make('wo_title')
                         //     ->label('Title')
                         //     ->inlineLabel(),
                         TextEntry::make('wo_req_desc')
-                            ->label('Requestor - Problem Description')
+                            ->label('Problem Reported')
                             ->visible(fn ($record) => filled($record->wo_req_desc)),
                         TextEntry::make('wo_desc')
                             ->label(fn ($record) => filled($record->wo_req_desc) ? 'Manager - Problem Description' : 'Problem Description')
@@ -83,7 +85,7 @@ class WorkOrderInfolist
                         //     ->icon('heroicon-o-arrow-top-right-on-square')
                         //     ->iconPosition(IconPosition::After),
                         TextEntry::make('workers')
-                            ->label('Assigned Tech.')
+                            ->label('Assigned Technicians')
                             ->listWithLineBreaks()
                             ->badge()
                             ->icon('heroicon-o-user-circle')
@@ -154,17 +156,7 @@ class WorkOrderInfolist
                                     }),
                             ]),
                     ]),
-                Section::make('Post Mortem')
-                    // ->columnStart(1)
-                    ->columnSpan(3)
-                    ->inlineLabel()
-                    ->visible(fn ($record) => filled($record->wo_root_cause))
-                    ->schema([
-                        TextEntry::make('wo_root_cause')
-                            ->label('Root Cause'),
-                        TextEntry::make('wo_corrective_action')
-                            ->label('Corrective Action'),
-                    ]),
+                WorkOrderFields::completionSection(),
             ])
             ->columns(4);
     }

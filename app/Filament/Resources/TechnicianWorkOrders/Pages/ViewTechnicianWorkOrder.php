@@ -23,7 +23,6 @@ use Filament\Actions\Action;
 use Filament\Actions\EditAction;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Select;
-use Filament\Forms\Components\Textarea;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\ViewRecord;
 use Filament\Schemas\Components\Utilities\Get;
@@ -58,11 +57,11 @@ class ViewTechnicianWorkOrder extends ViewRecord
         return [
             EditAction::make(),
             Action::make('addUpdate')
-                ->label('Add Update')
+                ->label('Add Progress Update')
                 ->visible(fn () => Auth::user()->can('addUpdate', $this->record))
                 ->icon('heroicon-o-chat-bubble-left-ellipsis')
                 ->color('info')
-                ->modalHeading('Add Work Order Update')
+                ->modalHeading('Add Progress Update')
                 ->modalWidth(Width::TwoExtraLarge)
                 ->closeModalByClickingAway(false)
                 ->modalCloseButton(false)
@@ -77,8 +76,8 @@ class ViewTechnicianWorkOrder extends ViewRecord
                                 ->lockForUpdate()
                                 ->first();
 
-                            if ($workOrder->wo_status_id !== 'inprog') {
-                                throw new \Exception('Work order status is not In-Progress.');
+                            if (! $workOrder->isBeingWorkedOn()) {
+                                throw new \Exception('This work order is no longer open for updates.');
                             }
                             $update = WorkOrderLogUpdate::create([
                                 'wolu_wo_id' => $record->wo_id,
@@ -92,7 +91,7 @@ class ViewTechnicianWorkOrder extends ViewRecord
                             $recipients = app(WorkOrderThread::class)->share($update);
 
                             Notification::make()
-                                ->title('Update added successfully.')
+                                ->title('Progress update added.')
                                 ->body($recipients->isEmpty() ? null : 'Emailed to '.WorkOrderThread::names($recipients).'.')
                                 ->success()
                                 ->send();
@@ -108,11 +107,11 @@ class ViewTechnicianWorkOrder extends ViewRecord
                     }
                 }),
             Action::make('addReport')
-                ->label('Add Report')
+                ->label('Add Daily Work Report')
                 ->visible(fn () => Auth::user()->can('addReport', $this->record))
                 ->icon('heroicon-o-document-text')
                 ->color('success')
-                ->modalHeading('Add Work Order Report')
+                ->modalHeading('Add Daily Work Report')
                 ->modalWidth(Width::Large)
                 ->closeModalByClickingAway(false)
                 ->modalCloseButton(false)
@@ -138,7 +137,7 @@ class ViewTechnicianWorkOrder extends ViewRecord
                         })
                         ->hintColor('warning'),
                     Select::make('rs_worker_ids')
-                        ->label('Workers')
+                        ->label('Assigned Technicians')
                         ->options(function (Get $get) {
                             return AppUser::whereHas('roles', fn ($q) => $q->where('name', 'technician'))
                                 ->where('user_dep_id', auth()->user()->user_dep_id)
@@ -161,8 +160,8 @@ class ViewTechnicianWorkOrder extends ViewRecord
                                 ->lockForUpdate()
                                 ->first();
 
-                            if ($workOrder->wo_status_id !== 'inprog') {
-                                throw new \Exception('Work order status is not In-Progress.');
+                            if (! $workOrder->isBeingWorkedOn()) {
+                                throw new \Exception('This work order is no longer open for reports.');
                             }
 
                             $report = ReportSubmission::create([
@@ -190,19 +189,18 @@ class ViewTechnicianWorkOrder extends ViewRecord
                     }
                 }),
             Action::make('requestCompletion')
-                ->label('Request Completion')
+                ->label('Submit Completed Work')
                 ->visible(fn () => Auth::user()->can('requestCompletion', $this->record))
                 ->icon('heroicon-o-check-circle')
                 ->color('warning')
-                ->modalHeading('Request Completion')
+                ->modalHeading('Submit Completed Work')
                 ->modalWidth(Width::Large)
+                ->modalDescription('Fill in what is left of the work order form. Only one of the assigned technicians needs to submit it; the manager will approve it or send it back.')
+                ->modalSubmitActionLabel('Submit for Approval')
                 ->closeModalByClickingAway(false)
                 ->modalCloseButton(false)
-                ->schema([
-                    Textarea::make('wol_note')
-                        ->label('Note')
-                        ->rows(4),
-                ])
+                ->fillForm(fn (WorkOrder $record): array => WorkOrderFields::completionValues($record))
+                ->schema(WorkOrderFields::completionFields())
                 ->action(function (array $data, WorkOrder $record) {
                     try {
                         DB::transaction(function () use ($data, $record) {
@@ -210,8 +208,14 @@ class ViewTechnicianWorkOrder extends ViewRecord
                                 ->lockForUpdate()
                                 ->first();
 
-                            if ($workOrder->wo_status_id !== 'inprog') {
-                                throw new \Exception('Work order status is not In-Progress.');
+                            if ($workOrder->wo_status_id === 'pca') {
+                                $by = $workOrder->completionRequestedBy?->full_name;
+
+                                throw new \Exception($by ? "Already submitted by {$by}. It is waiting for the manager's approval." : 'Already submitted. It is waiting for the manager\'s approval.');
+                            }
+
+                            if (! $workOrder->isBeingWorkedOn()) {
+                                throw new \Exception('This work order is not open for completion.');
                             }
 
                             $action = ModelsAction::find('reqcom');
@@ -223,20 +227,23 @@ class ViewTechnicianWorkOrder extends ViewRecord
                                 'wol_status_id' => $status->status_id,
                                 'wol_a_log' => $action->a_past_tense,
                                 'wol_status_log' => $status->status_title,
-                                'wol_note' => $data['wol_note'] ?? null,
+                                'wol_note' => $data['wo_completion_remarks'] ?? null,
                                 'wol_by' => auth()->id(),
                                 'wol_dt' => now(),
                             ]);
 
                             $workOrder->update([
+                                ...WorkOrderFields::completionAttributes($data),
                                 'wo_status_id' => $status->status_id,
+                                'wo_completion_requested_by' => auth()->id(),
+                                'wo_completion_requested_dt' => now(),
                             ]);
                         });
 
                         // Load relationships needed for emails
                         $record->load(['workers', 'createdBy', 'priority']);
                         $requestor = auth()->user();
-                        $note = $data['wol_note'] ?? null;
+                        $note = $data['wo_completion_remarks'] ?? null;
                         $woUrl = config('app.url').'/technician-work-orders/'.$record->wo_id; // adjust panel path as needed
 
                         $sharedData = [
@@ -253,8 +260,8 @@ class ViewTechnicianWorkOrder extends ViewRecord
                                     'headerColor' => '#16a34a',
                                     'headerSubColor' => '#bbf7d0',
                                     'headerIcon' => '✅',
-                                    'headerTitle' => 'Completion Request Submitted',
-                                    'headerSubtitle' => 'Your completion request has been submitted and is awaiting approval.',
+                                    'headerTitle' => 'Completed Work Submitted',
+                                    'headerSubtitle' => 'Your completed work has been submitted and is waiting for the manager\'s approval.',
                                     'bodyMessage' => 'Your request to complete the following work order has been successfully submitted. You will be notified once it has been reviewed.',
                                     'ctaLabel' => 'View Work Order',
                                 ])));
@@ -300,14 +307,14 @@ class ViewTechnicianWorkOrder extends ViewRecord
                         }
 
                         Notification::make()
-                            ->title('Completion requested successfully.')
+                            ->title('Sent to the manager for approval.')
                             ->success()
                             ->send();
 
                         $this->redirect(TechnicianWorkOrderResource::getUrl('view', ['record' => $record->wo_id]), navigate: true);
                     } catch (\Throwable $e) {
                         Notification::make()
-                            ->title('Failed to request completion.')
+                            ->title('Could not submit the completed work.')
                             ->body(UserFacingError::from($e))
                             ->danger()
                             ->send();

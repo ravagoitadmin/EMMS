@@ -4,6 +4,7 @@ namespace App\Filament\Concerns;
 
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
+use Filament\Notifications\Notification;
 use Filament\Support\Icons\Heroicon;
 use Illuminate\Database\Eloquent\Builder;
 
@@ -170,5 +171,32 @@ trait HasRecordNavigation
             ...$this->recordNavigationActions,
             ...parent::getCachedHeaderActions(),
         ];
+    }
+
+    /**
+     * Guards every button on a view page against an out-of-date page. The record is read from the database again on
+     * each request, so when someone else (or another tab) already moved it on and the button no longer applies, the
+     * action is not run: the user is told what happened and the page is reloaded with the current status.
+     *
+     * @param  array<string, mixed>  $arguments
+     */
+    public function callMountedAction(array $arguments = []): mixed
+    {
+        $action = $this->getMountedAction();
+
+        if ($action && $action->isHidden()) {
+            Notification::make()
+                ->title('This page was out of date')
+                ->body('Someone else (or another tab of yours) already changed this record, so that action is no longer available. The page is reloading with its current status.')
+                ->warning()
+                ->send();
+
+            $this->unmountAction();
+            $this->redirect(url()->previous());
+
+            return null;
+        }
+
+        return parent::callMountedAction($arguments);
     }
 }

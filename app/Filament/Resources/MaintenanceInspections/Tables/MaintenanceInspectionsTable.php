@@ -32,9 +32,9 @@ class MaintenanceInspectionsTable
                             ->state(fn (MaintenanceInspection $record): string => $record->inspection_no)
                             ->weight(FontWeight::Bold),
                         TextColumn::make('card_status')
-                            ->state(fn (MaintenanceInspection $record): string => $record->status)
+                            ->state(fn (MaintenanceInspection $record): string => MaintenanceInspection::statusLabel($record->status) ?? '')
                             ->badge()
-                            ->color(fn (string $state): string => MaintenanceInspectionInfolist::statusColor($state))
+                            ->color(fn (string $state): string => MaintenanceInspectionInfolist::statusColor(array_search($state, MaintenanceInspection::STATUS_LABELS, true) ?: $state))
                             ->grow(false),
                     ]),
                     TextColumn::make('card_equipment')
@@ -67,6 +67,7 @@ class MaintenanceInspectionsTable
                     ->searchable()
                     ->visibleFrom('md'),
                 TextColumn::make('status')
+                    ->formatStateUsing(fn (?string $state): ?string => MaintenanceInspection::statusLabel($state))
                     ->badge()
                     ->color(fn (?string $state): string => MaintenanceInspectionInfolist::statusColor($state))
                     ->sortable()
@@ -100,6 +101,7 @@ class MaintenanceInspectionsTable
                         ->distinct()
                         ->orderBy('status')
                         ->pluck('status', 'status')
+                        ->map(fn (string $status): string => MaintenanceInspection::statusLabel($status) ?? $status)
                         ->all()),
                 SelectFilter::make('department_code')
                     ->label('Department')

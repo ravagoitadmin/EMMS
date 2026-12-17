@@ -117,12 +117,33 @@ class WorkOrder extends Model
         'wo_requested_dt',
         'wo_closed_dt',
         'wo_arrival_report_id',
+        'wo_work_type',
+        'wo_critical_type',
+        'wo_problem_found',
+        'wo_parts_replaced',
+        'wo_parts_details',
+        'wo_defective_parts',
+        'wo_defective_returned_to',
+        'wo_failure_codes',
+        'wo_work_started_at',
+        'wo_work_ended_at',
+        'wo_completion_remarks',
+        'wo_completion_attachments',
+        'wo_completion_requested_by',
+        'wo_completion_requested_dt',
     ];
 
     protected $casts = [
         'wo_attachments' => 'array',
         'wo_created_dt' => 'datetime',
         'wo_requested_dt' => 'datetime',
+        'wo_parts_replaced' => 'boolean',
+        'wo_defective_parts' => 'boolean',
+        'wo_failure_codes' => 'array',
+        'wo_work_started_at' => 'datetime',
+        'wo_work_ended_at' => 'datetime',
+        'wo_completion_attachments' => 'array',
+        'wo_completion_requested_dt' => 'datetime',
     ];
 
     protected static function booted(): void
@@ -182,6 +203,44 @@ class WorkOrder extends Model
     public function createdBy(): BelongsTo
     {
         return $this->belongsTo(AppUser::class, 'wo_created_by', 'user_id');
+    }
+
+    /** The technician who sent the work in for the manager's approval. */
+    public function completionRequestedBy(): BelongsTo
+    {
+        return $this->belongsTo(AppUser::class, 'wo_completion_requested_by', 'user_id');
+    }
+
+    /** Statuses in which the assigned technicians still work on it: in progress, or sent back by the manager. */
+    public const TECHNICIAN_WORKING_STATUSES = ['inprog', 'rca'];
+
+    public function isBeingWorkedOn(): bool
+    {
+        return in_array($this->wo_status_id, self::TECHNICIAN_WORKING_STATUSES, true);
+    }
+
+    /** What the manager asked the technicians to fix when sending the completion back. */
+    public function sendBackNote(): ?string
+    {
+        if ($this->wo_status_id !== 'rca') {
+            return null;
+        }
+
+        $note = $this->logs()->where('wol_status_id', 'rca')->latest('wol_id')->value('wol_note');
+
+        return filled($note) ? $note : null;
+    }
+
+    /** Hours between the work's begin and end time, or null when either is missing. */
+    public function workDurationLabel(): ?string
+    {
+        if ($this->wo_work_started_at === null || $this->wo_work_ended_at === null) {
+            return null;
+        }
+
+        $minutes = (int) $this->wo_work_started_at->diffInMinutes($this->wo_work_ended_at);
+
+        return intdiv($minutes, 60).' h '.str_pad((string) ($minutes % 60), 2, '0', STR_PAD_LEFT).' min';
     }
 
     public function workers(): BelongsToMany

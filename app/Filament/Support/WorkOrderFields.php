@@ -8,8 +8,16 @@ use App\Support\Media\UpdateAttachments;
 use Closure;
 use Filament\Forms\Components\DateTimePicker;
 use Filament\Forms\Components\FileUpload;
+use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
+use Filament\Forms\Components\TextInput;
+use Filament\Forms\Components\ToggleButtons;
+use Filament\Infolists\Components\ImageEntry;
 use Filament\Infolists\Components\TextEntry;
+use Filament\Schemas\Components\Callout;
+use Filament\Schemas\Components\Component;
+use Filament\Schemas\Components\Section;
+use Filament\Schemas\Components\Utilities\Get;
 use Filament\Tables\Columns\TextColumn;
 use finfo;
 use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
@@ -52,9 +60,9 @@ class WorkOrderFields
      * GIF), judged on their content. Photos are resized before they are stored. Only newly uploaded files are
      * accepted, never a path typed into the request, since the photos are emailed to the people on the work order.
      */
-    public static function updateAttachments(): FileUpload
+    public static function updateAttachments(string $name = 'wolu_attachments'): FileUpload
     {
-        return FileUpload::make('wolu_attachments')
+        return FileUpload::make($name)
             ->label('Photos')
             ->helperText('Up to '.UpdateAttachments::description().' (JPG, PNG, WebP or GIF). Large photos are resized automatically.')
             ->multiple()
@@ -103,5 +111,227 @@ class WorkOrderFields
             ->helperText(fn (WorkOrder $record): ?string => $record->wasEnteredLate()
                 ? 'Entered late, on '.$record->wo_created_dt->format('M d, Y | h:i A')
                 : null);
+    }
+
+    /** Work type and critical type, chosen by the manager when the work order is made. */
+    public static function typeFields(): array
+    {
+        return [
+            Select::make('wo_work_type')
+                ->label('Type of Work')
+                ->options(config('work_orders.work_types'))
+                ->native(false)
+                ->placeholder('Not set'),
+            Select::make('wo_critical_type')
+                ->label('How Critical Is the Machine?')
+                ->options(config('work_orders.critical_types'))
+                ->native(false)
+                ->placeholder('Not critical / not set'),
+        ];
+    }
+
+    /** The type of work and how critical the machine is, on a work order's page. */
+    public static function typeEntries(): array
+    {
+        return [
+            TextEntry::make('wo_work_type')
+                ->label('Type of Work')
+                ->formatStateUsing(fn (?string $state): ?string => $state === null ? null : ($state.' - '.(config("work_orders.work_types.{$state}") ?? '')))
+                ->placeholder('-'),
+            TextEntry::make('wo_critical_type')
+                ->label('Critical Type')
+                ->badge()
+                ->color('danger')
+                ->placeholder('-'),
+        ];
+    }
+
+    /**
+     * What the assigned technician fills in when sending the finished work in for the manager's approval: the rest of
+     * the paper form.
+     *
+     * @return list<Component>
+     */
+    public static function completionFields(): array
+    {
+        $now = static fn (): string => now()->endOfMinute()->format('Y-m-d H:i:s');
+
+        return [
+            Textarea::make('wo_problem_found')
+                ->label('What Did You Find Wrong?')
+                ->helperText('Which part of the equipment? Please give details.')
+                ->required()
+                ->rows(3)
+                ->autosize(),
+            Textarea::make('wo_root_cause')
+                ->label('What Caused the Damage?')
+                ->required()
+                ->rows(3)
+                ->autosize(),
+            Textarea::make('wo_corrective_action')
+                ->label('What Did You Do to Fix It?')
+                ->required()
+                ->rows(4)
+                ->autosize(),
+            ToggleButtons::make('wo_parts_replaced')
+                ->label('Were Any Parts Replaced?')
+                ->boolean(trueLabel: 'Yes', falseLabel: 'No parts replaced')
+                ->inline()
+                ->required()
+                ->live(),
+            Textarea::make('wo_parts_details')
+                ->label('Part Numbers / Parts Replaced')
+                ->helperText('Write the part number or the details of each part.')
+                ->required(fn (Get $get): bool => $get('wo_parts_replaced') === true || $get('wo_parts_replaced') === '1' || $get('wo_parts_replaced') === 1)
+                ->visible(fn (Get $get): bool => in_array($get('wo_parts_replaced'), [true, 1, '1'], true))
+                ->rows(2)
+                ->autosize(),
+            ToggleButtons::make('wo_defective_parts')
+                ->label('Are There Defective Parts?')
+                ->boolean(trueLabel: 'Yes', falseLabel: 'None')
+                ->inline()
+                ->required()
+                ->live(),
+            TextInput::make('wo_defective_returned_to')
+                ->label('Defective Parts Returned To')
+                ->required(fn (Get $get): bool => in_array($get('wo_defective_parts'), [true, 1, '1'], true))
+                ->visible(fn (Get $get): bool => in_array($get('wo_defective_parts'), [true, 1, '1'], true))
+                ->maxLength(255),
+            Select::make('wo_failure_codes')
+                ->label('Failure Codes')
+                ->helperText('Choose up to '.config('work_orders.max_failure_codes').'.')
+                ->options(collect(config('work_orders.failure_codes'))->map(fn (string $description, string $code): string => "{$code} - {$description}")->all())
+                ->multiple()
+                ->maxItems((int) config('work_orders.max_failure_codes'))
+                ->searchable()
+                ->native(false)
+                ->required(),
+            DateTimePicker::make('wo_work_started_at')
+                ->label('Work Started')
+                ->required()
+                ->seconds(false)
+                ->native()
+                ->maxDate($now)
+                ->live(onBlur: true),
+            DateTimePicker::make('wo_work_ended_at')
+                ->label('Work Finished')
+                ->required()
+                ->seconds(false)
+                ->native()
+                ->maxDate($now)
+                ->afterOrEqual('wo_work_started_at'),
+            Textarea::make('wo_completion_remarks')
+                ->label('Remarks / Testing')
+                ->helperText('How did you test it after the repair? Anything the manager should know?')
+                ->rows(3)
+                ->autosize(),
+            static::updateAttachments('wo_completion_attachments')
+                ->label('Photos of the Finished Work'),
+        ];
+    }
+
+    /**
+     * The form's starting values: what the technician already wrote (when the manager sent the work back).
+     *
+     * @return array<string, mixed>
+     */
+    public static function completionValues(WorkOrder $workOrder): array
+    {
+        return [
+            'wo_problem_found' => $workOrder->wo_problem_found,
+            'wo_root_cause' => $workOrder->wo_root_cause,
+            'wo_corrective_action' => $workOrder->wo_corrective_action,
+            'wo_parts_replaced' => $workOrder->wo_parts_replaced,
+            'wo_parts_details' => $workOrder->wo_parts_details,
+            'wo_defective_parts' => $workOrder->wo_defective_parts,
+            'wo_defective_returned_to' => $workOrder->wo_defective_returned_to,
+            'wo_failure_codes' => $workOrder->wo_failure_codes ?? [],
+            'wo_work_started_at' => $workOrder->wo_work_started_at,
+            'wo_work_ended_at' => $workOrder->wo_work_ended_at,
+            'wo_completion_remarks' => $workOrder->wo_completion_remarks,
+            'wo_completion_attachments' => $workOrder->wo_completion_attachments ?? [],
+        ];
+    }
+
+    /**
+     * The completion form's answers as work order columns. Details that do not apply (parts or defective parts
+     * answered "none") are cleared, so an old answer never lingers.
+     *
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    public static function completionAttributes(array $data): array
+    {
+        $partsReplaced = (bool) ($data['wo_parts_replaced'] ?? false);
+        $defectiveParts = (bool) ($data['wo_defective_parts'] ?? false);
+
+        return [
+            'wo_problem_found' => $data['wo_problem_found'],
+            'wo_root_cause' => $data['wo_root_cause'],
+            'wo_corrective_action' => $data['wo_corrective_action'],
+            'wo_parts_replaced' => $partsReplaced,
+            'wo_parts_details' => $partsReplaced ? ($data['wo_parts_details'] ?? null) : null,
+            'wo_defective_parts' => $defectiveParts,
+            'wo_defective_returned_to' => $defectiveParts ? ($data['wo_defective_returned_to'] ?? null) : null,
+            'wo_failure_codes' => array_values($data['wo_failure_codes'] ?? []),
+            'wo_work_started_at' => $data['wo_work_started_at'],
+            'wo_work_ended_at' => $data['wo_work_ended_at'],
+            'wo_completion_remarks' => filled($data['wo_completion_remarks'] ?? null) ? $data['wo_completion_remarks'] : null,
+            'wo_completion_attachments' => array_values($data['wo_completion_attachments'] ?? []),
+        ];
+    }
+
+    /** The "sent back" notice for the technicians, with what the manager asked them to fix. */
+    public static function sentBackCallout(): Callout
+    {
+        return Callout::make('Sent back by the manager')
+            ->description(fn (WorkOrder $record): ?string => $record->sendBackNote())
+            ->danger()
+            ->visible(fn (WorkOrder $record): bool => $record->wo_status_id === 'rca');
+    }
+
+    /** What the technician reported when sending the work in; shown on every work order page. */
+    public static function completionSection(): Section
+    {
+        return Section::make('Completion Details')
+            ->columnSpan(3)
+            ->inlineLabel()
+            ->visible(fn (WorkOrder $record): bool => filled($record->wo_root_cause) || filled($record->wo_problem_found))
+            ->schema([
+                TextEntry::make('wo_completion_requested_by')
+                    ->label('Submitted By')
+                    ->state(fn (WorkOrder $record): ?string => $record->completionRequestedBy?->full_name)
+                    ->placeholder('-'),
+                TextEntry::make('wo_problem_found')->label('What Was Found Wrong')->placeholder('-'),
+                TextEntry::make('wo_root_cause')->label('Cause of the Damage')->placeholder('-'),
+                TextEntry::make('wo_corrective_action')->label('Work Done to Fix It')->placeholder('-'),
+                TextEntry::make('wo_parts_replaced')
+                    ->label('Parts Replaced')
+                    ->state(fn (WorkOrder $record): ?string => $record->wo_parts_replaced === null ? null : ($record->wo_parts_replaced ? ($record->wo_parts_details ?: 'Yes') : 'None'))
+                    ->placeholder('-'),
+                TextEntry::make('wo_defective_parts')
+                    ->label('Defective Parts')
+                    ->state(fn (WorkOrder $record): ?string => $record->wo_defective_parts === null ? null : ($record->wo_defective_parts ? 'Returned to '.($record->wo_defective_returned_to ?: '-') : 'None'))
+                    ->placeholder('-'),
+                TextEntry::make('wo_failure_codes')
+                    ->label('Failure Codes')
+                    ->state(fn (WorkOrder $record): array => collect($record->wo_failure_codes ?? [])
+                        ->map(fn (string $code): string => $code.' - '.(config("work_orders.failure_codes.{$code}") ?? ''))
+                        ->all())
+                    ->listWithLineBreaks()
+                    ->placeholder('-'),
+                TextEntry::make('wo_work_started_at')
+                    ->label('Work Time')
+                    ->state(fn (WorkOrder $record): ?string => $record->wo_work_started_at === null || $record->wo_work_ended_at === null
+                        ? null
+                        : $record->wo_work_started_at->format('M d, Y h:i A').' to '.$record->wo_work_ended_at->format('M d, Y h:i A').' ('.$record->workDurationLabel().')')
+                    ->placeholder('-'),
+                TextEntry::make('wo_completion_remarks')->label('Remarks / Testing')->placeholder('-'),
+                ImageEntry::make('wo_completion_attachments')
+                    ->label('Photos')
+                    ->disk(config('filament.default_filesystem_disk', config('filesystems.default')))
+                    ->visibility('private')
+                    ->visible(fn (WorkOrder $record): bool => filled($record->wo_completion_attachments)),
+            ]);
     }
 }

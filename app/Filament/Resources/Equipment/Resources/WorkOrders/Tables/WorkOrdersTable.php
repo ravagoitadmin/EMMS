@@ -43,7 +43,7 @@ class WorkOrdersTable
             ->defaultSort('wo_requested_dt', 'desc')
             ->columns([
                 TextColumn::make('wo_no')
-                    ->label('WO No.')
+                    ->label('Work Order No.')
                     ->searchable()
                     ->sortable(),
                 TextColumn::make('status.status_title')

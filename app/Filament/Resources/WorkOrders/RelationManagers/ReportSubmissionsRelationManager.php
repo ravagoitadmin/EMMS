@@ -58,7 +58,7 @@ class ReportSubmissionsRelationManager extends RelationManager
                             ->orWhere('user_lname', 'like', "%{$search}%")
                     )),
                 TextColumn::make('workers')
-                    ->label('Workers')
+                    ->label('Assigned Technicians')
                     ->badge()
                     ->listWithLineBreaks()
                     ->icon('heroicon-o-user-circle')

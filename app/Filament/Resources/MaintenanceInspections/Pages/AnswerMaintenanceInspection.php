@@ -115,11 +115,11 @@ class AnswerMaintenanceInspection extends Page
                             ->size('lg')
                             ->action(fn () => $this->saveProgress()),
                         Action::make('submit')
-                            ->label('Submit')
+                            ->label('Submit Answers')
                             ->icon('heroicon-o-paper-airplane')
                             ->size('lg')
                             ->requiresConfirmation()
-                            ->modalHeading('Submit this inspection?')
+                            ->modalHeading('Submit your answers?')
                             ->modalDescription('You cannot change the answers after you submit, unless a verifier sends it back.')
                             ->modalSubmitActionLabel('Yes, submit')
                             ->action(fn () => $this->submitInspection()),

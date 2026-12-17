@@ -138,7 +138,7 @@ class WorkOrderPolicy
 
     public function addUpdate(AuthUser $authUser, WorkOrder $workOrder): bool
     {
-        if ($workOrder->wo_status_id !== 'inprog') {
+        if (! $workOrder->isBeingWorkedOn()) {
             return false;
         }
 
@@ -155,7 +155,7 @@ class WorkOrderPolicy
 
     public function addReport(AuthUser $authUser, WorkOrder $workOrder): bool
     {
-        if ($workOrder->wo_status_id !== 'inprog') {
+        if (! $workOrder->isBeingWorkedOn()) {
             return false;
         }
 
@@ -206,7 +206,7 @@ class WorkOrderPolicy
 
     public function cancelWorkOrder(AuthUser $authUser, WorkOrder $workOrder): bool
     {
-        if (! in_array($workOrder->wo_status_id, ['inprog', 'pca'])) {
+        if (! in_array($workOrder->wo_status_id, ['inprog', 'pca', 'rca'])) {
             return false;
         }
 
@@ -285,23 +285,6 @@ class WorkOrderPolicy
 
         if ($authUser->user_dep_id === $workOrder->wo_dep_id) {
             return $authUser->can('RejectWorkOrder:WorkOrderResource');
-        }
-
-        return false;
-    }
-
-    public function completeWorkOrder(AuthUser $authUser, WorkOrder $workOrder): bool
-    {
-        if ($workOrder->wo_status_id !== 'inprog') {
-            return false;
-        }
-
-        if ($authUser->hasRole('super_admin')) {
-            return true;
-        }
-
-        if ($authUser->user_dep_id === $workOrder->wo_dep_id) {
-            return $authUser->can('CompleteWorkOrder:WorkOrderResource');
         }
 
         return false;

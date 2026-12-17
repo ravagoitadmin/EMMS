@@ -109,7 +109,7 @@ class WorkOrderPrintForm
      * description on top of them is the "problem found". Completion details only show once completed (a cancelled
      * or rejected work order is closed too, but not completed).
      *
-     * @return array{requested: list<string>, problem: ?string, solution: ?string, cause: ?string, remarks: list<string>, machine: ?string, date_requested: ?string, requested_by: list<string>, priority: ?string, workers: list<string>, location: ?string, approved_by: ?string, date_completed: ?string}
+     * @return array{requested: list<string>, problem: ?string, solution: ?string, cause: ?string, remarks: list<string>, machine: ?string, date_requested: ?string, requested_by: list<string>, priority: ?string, workers: list<string>, location: ?string, approved_by: ?string, date_completed: ?string, work_type: ?string, critical_type: ?string, parts_replaced: ?bool, parts_details: ?string, defective_parts: ?bool, defective_returned_to: ?string, failure_codes: list<string>, time_begin: ?string, time_end: ?string, time_total: ?string}
      */
     public function fields(WorkOrder $workOrder): array
     {
@@ -133,7 +133,8 @@ class WorkOrderPrintForm
                 $workOrder->wo_title,
                 $hasRequesterDescription ? $workOrder->wo_req_desc : $workOrder->wo_desc,
             ], filled(...))),
-            'problem' => $hasRequesterDescription ? $workOrder->wo_desc : null,
+            // What the technician found; older work orders only have the manager's description on top of the request.
+            'problem' => filled($workOrder->wo_problem_found) ? $workOrder->wo_problem_found : ($hasRequesterDescription ? $workOrder->wo_desc : null),
             'solution' => $workOrder->wo_corrective_action,
             'cause' => $workOrder->wo_root_cause,
             'remarks' => $this->remarks($workOrder, $logs, $completion),
@@ -146,6 +147,18 @@ class WorkOrderPrintForm
             'workers' => $workOrder->workers->map->full_name->values()->all(),
             'location' => $equipment?->effectiveLocation()?->full_path,
             'approved_by' => $completion?->by?->full_name,
+            'work_type' => filled($workOrder->wo_work_type) ? $workOrder->wo_work_type.' - '.config("work_orders.work_types.{$workOrder->wo_work_type}") : null,
+            'critical_type' => $workOrder->wo_critical_type,
+            'parts_replaced' => $workOrder->wo_parts_replaced,
+            'parts_details' => $workOrder->wo_parts_details,
+            'defective_parts' => $workOrder->wo_defective_parts,
+            'defective_returned_to' => $workOrder->wo_defective_returned_to,
+            'failure_codes' => array_values($workOrder->wo_failure_codes ?? []),
+            'time_begin' => $workOrder->wo_work_started_at?->format('H:i'),
+            'time_end' => $workOrder->wo_work_ended_at?->format('H:i'),
+            'time_total' => $workOrder->wo_work_started_at !== null && $workOrder->wo_work_ended_at !== null
+                ? intdiv($minutes = (int) $workOrder->wo_work_started_at->diffInMinutes($workOrder->wo_work_ended_at), 60).':'.str_pad((string) ($minutes % 60), 2, '0', STR_PAD_LEFT)
+                : null,
             'date_completed' => $isCompleted && $workOrder->wo_closed_dt
                 ? Carbon::parse($workOrder->wo_closed_dt)->format('M d, Y h:i A')
                 : null,
@@ -153,8 +166,8 @@ class WorkOrderPrintForm
     }
 
     /**
-     * "Remarks/Testing": why the work order was cancelled or rejected, the note written at completion, then the
-     * updates (added in EMS or replied by email), newest first so the latest are never the ones cut off.
+     * "Remarks/Testing": why the work order was cancelled or rejected, the technician's remarks and the manager's note
+     * at completion, then the updates (added in EMS or replied by email), newest first so the latest are never the ones cut off.
      *
      * @param  Collection<int, WorkOrderLog>  $logs  Newest first.
      * @return list<string>
@@ -177,6 +190,7 @@ class WorkOrderPrintForm
 
         return array_values(array_filter([
             $refusal ? trim("{$label} by {$refusal->by?->full_name}").(filled($refusal->wol_note) ? ": {$refusal->wol_note}" : '') : null,
+            $workOrder->wo_completion_remarks,
             $completion?->wol_note,
             ...$updates->values()->all(),
         ], filled(...)));

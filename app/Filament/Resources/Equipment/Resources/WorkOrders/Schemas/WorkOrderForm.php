@@ -63,6 +63,7 @@ class WorkOrderForm
                                 ->preload()
                                 ->required()
                                 ->native(false),
+                            ...WorkOrderFields::typeFields(),
                             WorkOrderFields::requestedAt(),
                             Textarea::make('wo_desc')
                                 ->label('Problem Description')
@@ -101,7 +102,7 @@ class WorkOrderForm
                         ->icon('heroicon-o-users')
                         ->schema([
                             Select::make('worker_ids')
-                                ->label('Assigned Workers')
+                                ->label('Assigned Technicians')
                                 ->relationship(
                                     name: 'workers',
                                     titleAttribute: 'user_fname',
