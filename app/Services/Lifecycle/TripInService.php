@@ -74,6 +74,53 @@ class TripInService
     }
 
     /**
+     * A service vehicle has no Trip In (its status is not changed), but where it timed in is where it is now: its
+     * location becomes that yard, as an equipment unit's does. Only the vehicle's latest trip counts, so an old or
+     * late record cannot move a vehicle that has gone out again since.
+     *
+     * @return bool whether the vehicle's location was changed
+     */
+    public function placeServiceVehicleOnReturn(AssetMovement $movement): bool
+    {
+        return DB::transaction(function () use ($movement): bool {
+            $vehicle = Equipment::query()->lockForUpdate()->find($movement->asset_id);
+
+            if ($vehicle === null || ! $this->vehicleIsBehind($vehicle, $movement)) {
+                return false;
+            }
+
+            $vehicle->update(['location_id' => $movement->yard_in_id]);
+
+            return true;
+        });
+    }
+
+    /**
+     * Whether this time in would change its service vehicle's location now (used to preview the catch-up).
+     */
+    public function wouldPlaceServiceVehicleOnReturn(AssetMovement $movement): bool
+    {
+        $vehicle = Equipment::query()->find($movement->asset_id);
+
+        return $vehicle !== null && $this->vehicleIsBehind($vehicle, $movement);
+    }
+
+    private function vehicleIsBehind(Equipment $vehicle, AssetMovement $movement): bool
+    {
+        if ($movement->time_in === null || $movement->yard_in_id === null || $movement->disregarded_at !== null
+            || ! $vehicle->isServiceVehicle() || (int) $vehicle->location_id === (int) $movement->yard_in_id) {
+            return false;
+        }
+
+        return ! AssetMovement::query()
+            ->where('asset_id', $vehicle->getKey())
+            ->whereKeyNot($movement->getKey())
+            ->whereNull('disregarded_at')
+            ->where(fn ($later) => $later->where('time_in', '>', $movement->time_in)->orWhere('time_out', '>', $movement->time_in))
+            ->exists();
+    }
+
+    /**
      * Whether this time in would put its unit in Trip In now (used to preview the catch-up of older time ins).
      */
     public function wouldMarkOnReturn(AssetMovement $movement): bool

@@ -17,6 +17,7 @@ use Illuminate\Support\Collection;
  * them now, so the asset team can verify it.
  *  - Available equipment whose latest trip is still out (timed out, not back) goes to Trip Out;
  *  - Deployed equipment whose latest trip came back after its deployment goes to Trip In, at the yard it came to.
+ *  - a service vehicle (no status change) whose latest trip came back to a yard gets that yard as its location.
  * Preview by default.
  */
 class TripStatusCatchUp extends Command
@@ -50,7 +51,15 @@ class TripStatusCatchUp extends Command
             ->filter(fn (?AssetMovement $trip): bool => $trip !== null && ($since === null || $trip->time_in->gte($since)) && $tripIn->wouldMarkOnReturn($trip))
             ->values();
 
-        if ($toTripOut->isEmpty() && $toTripIn->isEmpty()) {
+        $toPlace = Equipment::query()
+            ->where('asset_type_id', AssetType::serviceVehicleId())
+            ->orderBy('eqm_prc_code')
+            ->get()
+            ->map(fn (Equipment $vehicle): ?AssetMovement => $tripIn->tripFor($vehicle))
+            ->filter(fn (?AssetMovement $trip): bool => $trip !== null && ($since === null || $trip->time_in->gte($since)) && $tripIn->wouldPlaceServiceVehicleOnReturn($trip))
+            ->values();
+
+        if ($toTripOut->isEmpty() && $toTripIn->isEmpty() && $toPlace->isEmpty()) {
             $this->info('No equipment has timed out or in since its last status change. Nothing to do.');
 
             return self::SUCCESS;
@@ -59,10 +68,11 @@ class TripStatusCatchUp extends Command
         $this->table(['To', 'Unit', 'Name', 'Trip', 'When', 'Yard'], [
             ...$this->rows('Trip Out', $toTripOut, out: true),
             ...$this->rows('Trip In', $toTripIn, out: false),
+            ...$this->rows('Set location', $toPlace, out: false),
         ]);
 
         if (! $this->option('execute')) {
-            $this->info("{$toTripOut->count()} unit(s) would go to Trip Out and {$toTripIn->count()} to Trip In. Run again with --execute to do it.");
+            $this->info("{$toTripOut->count()} unit(s) would go to Trip Out and {$toTripIn->count()} to Trip In, and {$toPlace->count()} service vehicle(s) would get their yard as location. Run again with --execute to do it.");
 
             return self::SUCCESS;
         }
@@ -74,7 +84,9 @@ class TripStatusCatchUp extends Command
         $out = $toTripOut->filter(fn (AssetMovement $trip): bool => $tripOut->markOnLeave($trip))->count();
         $in = $toTripIn->filter(fn (AssetMovement $trip): bool => $tripIn->markOnReturn($trip))->count();
 
-        $this->info("{$out} unit(s) put in Trip Out and {$in} in Trip In. They are under Equipment Movements → For verification.");
+        $placed = $toPlace->filter(fn (AssetMovement $trip): bool => $tripIn->placeServiceVehicleOnReturn($trip))->count();
+
+        $this->info("{$out} unit(s) put in Trip Out and {$in} in Trip In, and {$placed} service vehicle(s) got their location. They are under Equipment Movements → For verification.");
 
         return self::SUCCESS;
     }

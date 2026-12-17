@@ -56,11 +56,13 @@ class AssetMovement extends Model
         });
 
         // A time out puts an equipment unit that was in the yard in Trip Out; a time in puts a deployed (or Trip Out)
-        // unit in Trip In. Both wait for the asset team to verify them. It must never stop the trip from saving.
+        // unit in Trip In. Both wait for the asset team to verify them. A service vehicle keeps its status, but its
+        // location follows its time in. It must never stop the trip from saving.
         static::saved(function (self $movement): void {
             try {
                 if ($movement->time_in !== null && ($movement->wasRecentlyCreated || $movement->wasChanged(['time_in', 'yard_in_id']))) {
                     app(TripInService::class)->markOnReturn($movement);
+                    app(TripInService::class)->placeServiceVehicleOnReturn($movement);
                 } elseif ($movement->time_in === null && $movement->time_out !== null && ($movement->wasRecentlyCreated || $movement->wasChanged(['time_out', 'yard_out_id']))) {
                     app(TripOutService::class)->markOnLeave($movement);
                 }

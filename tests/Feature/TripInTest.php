@@ -131,15 +131,56 @@ class TripInTest extends TripStatusTestCase
         $this->assertSame(0, LifecycleLog::query()->count());
     }
 
-    public function test_service_vehicles_are_not_changed(): void
+    public function test_a_service_vehicle_keeps_its_status_but_its_location_follows_the_time_in(): void
     {
         $vehicle = Equipment::factory()->serviceVehicle()->create(['lifecycle_status_id' => 'dep', 'location_id' => $this->otherYard->id]);
 
         $this->timeInTrip($vehicle, '2026-12-05 17:00:00');
 
         $this->assertSame('dep', $vehicle->refresh()->lifecycle_status_id);
-        $this->assertSame($this->otherYard->id, $vehicle->location_id);
+        $this->assertSame($this->yard->id, $vehicle->location_id);
         $this->assertSame(0, LifecycleLog::query()->count());
+    }
+
+    public function test_a_service_vehicle_with_no_location_gets_the_yard_it_timed_in_at(): void
+    {
+        $vehicle = Equipment::factory()->serviceVehicle()->create(['lifecycle_status_id' => 'idle', 'location_id' => null]);
+
+        $this->timeInTrip($vehicle, '2026-12-05 17:00:00');
+
+        $this->assertSame($this->yard->id, $vehicle->refresh()->location_id);
+    }
+
+    public function test_a_time_in_typed_by_hand_for_a_service_vehicle_sets_its_location_to_the_yard_chosen(): void
+    {
+        $vehicle = Equipment::factory()->serviceVehicle()->create(['lifecycle_status_id' => 'idle', 'location_id' => null]);
+        $trip = AssetMovement::query()->create(['asset_id' => $vehicle->eqm_id, 'time_out' => '2026-12-05 08:00:00', 'yard_out_id' => $this->yard->id]);
+
+        $trip->recordManualIn(Carbon::parse('2026-12-05 17:00:00'), $this->assetAdmin()->user_id, 'Scanner was down', $this->otherYard->id);
+
+        $this->assertSame($this->otherYard->id, $vehicle->refresh()->location_id);
+        $this->assertSame('idle', $vehicle->lifecycle_status_id);
+    }
+
+    public function test_an_older_or_disregarded_time_in_does_not_move_a_service_vehicle(): void
+    {
+        $vehicle = Equipment::factory()->serviceVehicle()->create(['lifecycle_status_id' => 'idle', 'location_id' => $this->otherYard->id]);
+        AssetMovement::query()->create(['asset_id' => $vehicle->eqm_id, 'time_out' => '2026-12-06 08:00:00', 'yard_out_id' => $this->yard->id]);
+
+        $this->timeInTrip($vehicle, '2026-12-05 17:00:00');
+
+        $this->assertSame($this->otherYard->id, $vehicle->refresh()->location_id, 'It has gone out again since, so an older time in must not place it.');
+
+        $other = Equipment::factory()->serviceVehicle()->create(['lifecycle_status_id' => 'idle', 'location_id' => $this->otherYard->id]);
+        AssetMovement::query()->create([
+            'asset_id' => $other->eqm_id,
+            'time_out' => '2026-12-04 08:00:00',
+            'time_in' => '2026-12-05 17:00:00',
+            'yard_in_id' => $this->yard->id,
+            'disregarded_at' => now(),
+        ]);
+
+        $this->assertSame($this->otherYard->id, $other->refresh()->location_id);
     }
 
     public function test_a_unit_deployed_again_after_the_time_in_is_not_changed(): void
@@ -235,6 +276,25 @@ class TripInTest extends TripStatusTestCase
             ->assertSuccessful();
     }
 
+    public function test_the_catch_up_command_also_places_service_vehicles_that_already_timed_in(): void
+    {
+        config(['asset_movements.available_yard_ids' => []]);
+        $vehicle = Equipment::factory()->serviceVehicle()->create(['lifecycle_status_id' => 'idle', 'location_id' => null]);
+
+        AssetMovement::withoutEvents(fn () => $this->timeInTrip($vehicle, '2026-12-05 17:00:00'));
+
+        $this->artisan('assets:trip-status-catch-up')
+            ->expectsOutputToContain('1 service vehicle(s) would get their yard as location')
+            ->assertSuccessful();
+        $this->assertNull($vehicle->refresh()->location_id);
+
+        $this->artisan('assets:trip-status-catch-up', ['--execute' => true, '--force' => true])
+            ->expectsOutputToContain('1 service vehicle(s) got their location')
+            ->assertSuccessful();
+
+        $this->assertSame($this->yard->id, $vehicle->refresh()->location_id);
+        $this->assertSame('idle', $vehicle->lifecycle_status_id);
+    }
     // ---- verify / reject ------------------------------------------------------------------------------
 
     /**
