@@ -2,6 +2,7 @@
 
 namespace App\Filament\Support;
 
+use App\Models\Department;
 use App\Models\WorkOrder;
 use App\Models\WorkOrderLogUpdate;
 use App\Support\Media\UpdateAttachments;
@@ -113,13 +114,64 @@ class WorkOrderFields
                 : null);
     }
 
-    /** Work type and critical type, chosen by the manager when the work order is made. */
-    public static function typeFields(): array
+    /**
+     * The work types a department may choose (all of them when the department is unknown or not listed in config).
+     *
+     * @return array<string, string>
+     */
+    public static function workTypeOptions(?int $departmentId): array
+    {
+        return static::limitedToDepartment(config('work_orders.work_types'), $departmentId, 'work_types');
+    }
+
+    /**
+     * The failure codes a department may choose, as "CODE - Description". Codes already saved on the work order stay
+     * selectable so a returned work order can be fixed without the form refusing its own earlier answer.
+     *
+     * @param  list<string>  $alreadyChosen
+     * @return array<string, string>
+     */
+    public static function failureCodeOptions(?int $departmentId, array $alreadyChosen = []): array
+    {
+        $all = config('work_orders.failure_codes');
+        $allowed = static::limitedToDepartment($all, $departmentId, 'failure_codes');
+
+        foreach ($alreadyChosen as $code) {
+            if (isset($all[$code])) {
+                $allowed[$code] = $all[$code];
+            }
+        }
+
+        return collect($all)
+            ->only(array_keys($allowed))
+            ->map(fn (string $description, string $code): string => "{$code} - {$description}")
+            ->all();
+    }
+
+    /**
+     * @param  array<string, string>  $all
+     * @return array<string, string>
+     */
+    private static function limitedToDepartment(array $all, ?int $departmentId, string $list): array
+    {
+        $code = $departmentId === null ? null : Department::query()->whereKey($departmentId)->value('dep_code');
+        $allowed = $code === null ? null : config("work_orders.departments.{$code}.{$list}");
+
+        return $allowed === null ? $all : array_intersect_key($all, array_flip($allowed));
+    }
+
+    /**
+     * Work type and critical type, chosen by the manager when the work order is made. The work types are limited to
+     * what the work order's department does.
+     *
+     * @param  Closure(): ?int  $departmentId  which department the work order belongs to (evaluated by Filament)
+     */
+    public static function typeFields(Closure $departmentId): array
     {
         return [
             Select::make('wo_work_type')
                 ->label('Type of Work')
-                ->options(config('work_orders.work_types'))
+                ->options(fn (Select $component): array => static::workTypeOptions($component->evaluate($departmentId)))
                 ->native(false)
                 ->placeholder('Not set'),
             Select::make('wo_critical_type')
@@ -148,11 +200,12 @@ class WorkOrderFields
 
     /**
      * What the assigned technician fills in when sending the finished work in for the manager's approval: the rest of
-     * the paper form.
+     * the paper form. The failure codes are limited to the work order's department.
      *
+     * @param  list<string>  $alreadyChosenFailureCodes
      * @return list<Component>
      */
-    public static function completionFields(): array
+    public static function completionFields(?int $departmentId = null, array $alreadyChosenFailureCodes = []): array
     {
         $now = static fn (): string => now()->endOfMinute()->format('Y-m-d H:i:s');
 
@@ -200,7 +253,7 @@ class WorkOrderFields
             Select::make('wo_failure_codes')
                 ->label('Failure Codes')
                 ->helperText('Choose up to '.config('work_orders.max_failure_codes').'.')
-                ->options(collect(config('work_orders.failure_codes'))->map(fn (string $description, string $code): string => "{$code} - {$description}")->all())
+                ->options(static::failureCodeOptions($departmentId, $alreadyChosenFailureCodes))
                 ->multiple()
                 ->maxItems((int) config('work_orders.max_failure_codes'))
                 ->searchable()

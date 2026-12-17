@@ -3,13 +3,17 @@
 namespace Tests\Feature;
 
 use App\Filament\Resources\TechnicianWorkOrders\Pages\ViewTechnicianWorkOrder;
+use App\Filament\Resources\WorkOrders\Pages\CreateWorkOrder;
 use App\Filament\Resources\WorkOrders\Pages\ViewWorkOrder;
+use App\Filament\Support\WorkOrderFields;
 use App\Models\AppUser;
 use App\Models\AssetType;
 use App\Models\Equipment;
 use App\Models\TechnicianWorkOrder;
 use App\Models\WorkOrder;
 use Filament\Facades\Filament;
+use Filament\Schemas\Components\Section;
+use Filament\Schemas\Components\Wizard;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
@@ -71,6 +75,7 @@ class WorkOrderCompletionFlowTest extends TestCase
 
         Schema::create('equipment_units', function (Blueprint $table): void {
             $table->id('eqm_id');
+            $table->string('lifecycle_status_id')->nullable();
             $table->foreignId('asset_type_id')->nullable()->constrained('asset_types');
             $table->unsignedBigInteger('parent_id')->nullable();
             $table->unsignedBigInteger('eqm_eqmm_id')->nullable();
@@ -361,6 +366,92 @@ class WorkOrderCompletionFlowTest extends TestCase
             ->assertHasFormErrors(['wo_failure_codes']);
 
         $this->assertSame('inprog', $this->workOrder->fresh()->wo_status_id);
+    }
+
+    public function test_the_failure_codes_are_limited_to_the_work_orders_department(): void
+    {
+        $this->technicianPage($this->firstTechnician)
+            ->callAction('requestCompletion', $this->completionAnswers(['wo_failure_codes' => ['ARLK', 'SHRT']]))
+            ->assertHasFormErrors(['wo_failure_codes.1']);
+
+        $this->assertSame('inprog', $this->workOrder->fresh()->wo_status_id);
+    }
+
+    public function test_each_department_only_sees_its_own_work_types_and_failure_codes(): void
+    {
+        DB::table('departments')->insert([
+            ['dep_id' => 2, 'dep_code' => 'ELEC', 'dep_name' => 'Electrical'],
+            ['dep_id' => 3, 'dep_code' => 'PREV', 'dep_name' => 'Preventive'],
+            ['dep_id' => 4, 'dep_code' => 'OPS', 'dep_name' => 'Operations'],
+        ]);
+
+        $this->assertSame([1, 3], array_keys(WorkOrderFields::workTypeOptions(1)));
+        $this->assertSame([2, 3], array_keys(WorkOrderFields::workTypeOptions(2)));
+        $this->assertSame([4, 5, 6, 7, 8, 9], array_keys(WorkOrderFields::workTypeOptions(3)));
+        $this->assertCount(9, WorkOrderFields::workTypeOptions(4), 'A department with no rules sees every work type.');
+        $this->assertCount(9, WorkOrderFields::workTypeOptions(null));
+
+        $this->assertContains('BRNG - Bearing Problem', WorkOrderFields::failureCodeOptions(1));
+        $this->assertNotContains('SHRT - Short Circuit', WorkOrderFields::failureCodeOptions(1));
+        $this->assertContains('SHRT - Short Circuit', WorkOrderFields::failureCodeOptions(2));
+        $this->assertNotContains('BRNG - Bearing Problem', WorkOrderFields::failureCodeOptions(2));
+        $this->assertContains('LLUB - Lack of Lubrication', WorkOrderFields::failureCodeOptions(3));
+        $this->assertCount(19, WorkOrderFields::failureCodeOptions(4));
+    }
+
+    public function test_every_listed_code_in_the_department_rules_really_exists(): void
+    {
+        foreach (config('work_orders.departments') as $rules) {
+            $this->assertSame([], array_diff($rules['work_types'], array_keys(config('work_orders.work_types'))));
+            $this->assertSame([], array_diff($rules['failure_codes'], array_keys(config('work_orders.failure_codes'))));
+        }
+    }
+
+    public function test_codes_already_saved_on_the_work_order_stay_selectable_after_it_is_returned(): void
+    {
+        $this->assertArrayHasKey('SHRT', WorkOrderFields::failureCodeOptions(1, ['SHRT']));
+        $this->assertArrayNotHasKey('SHRT', WorkOrderFields::failureCodeOptions(1));
+    }
+
+    public function test_the_type_of_work_choices_follow_the_department_of_the_work_order(): void
+    {
+        $workType = WorkOrderFields::typeFields(fn (): ?int => 1)[0];
+
+        $this->assertSame([1, 3], array_keys($workType->getOptions()));
+    }
+
+    public function test_the_manager_creates_a_work_order_on_one_form_without_a_next_step(): void
+    {
+        Role::findByName('manager')->givePermissionTo(Permission::create(['name' => 'Create:WorkOrderResource', 'guard_name' => 'web']));
+        app(PermissionRegistrar::class)->forgetCachedPermissions();
+
+        $this->actingAs($this->manager);
+
+        $page = Livewire::test(CreateWorkOrder::class)
+            ->assertFormFieldExists('wo_desc')
+            ->assertFormFieldExists('wo_work_type')
+            ->assertFormFieldExists('worker_ids');
+
+        $wizards = collect($page->instance()->getSchema('form')->getFlatComponents())
+            ->filter(fn ($component): bool => $component instanceof Wizard);
+
+        $this->assertCount(0, $wizards);
+
+        $sections = collect($page->instance()->getSchema('form')->getFlatComponents())
+            ->filter(fn ($component): bool => $component instanceof Section)
+            ->map(fn (Section $section) => $section->getHeading())
+            ->values()
+            ->all();
+
+        $this->assertSame(['Work Order'], $sections);
+
+        $names = collect($page->instance()->getSchema('form')->getFlatComponents())
+            ->map(fn ($component) => method_exists($component, 'getName') ? $component->getName() : null)
+            ->filter()
+            ->values()
+            ->all();
+
+        $this->assertLessThan(array_search('wo_attachments', $names, true), array_search('worker_ids', $names, true), 'Assigned Technicians come before Photos or Files.');
     }
 
     public function test_the_work_cannot_end_before_it_began(): void

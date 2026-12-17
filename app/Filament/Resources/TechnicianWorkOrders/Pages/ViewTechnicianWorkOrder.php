@@ -200,7 +200,7 @@ class ViewTechnicianWorkOrder extends ViewRecord
                 ->closeModalByClickingAway(false)
                 ->modalCloseButton(false)
                 ->fillForm(fn (WorkOrder $record): array => WorkOrderFields::completionValues($record))
-                ->schema(WorkOrderFields::completionFields())
+                ->schema(fn (): array => WorkOrderFields::completionFields($this->record->wo_dep_id, $this->record->wo_failure_codes ?? []))
                 ->action(function (array $data, WorkOrder $record) {
                     try {
                         DB::transaction(function () use ($data, $record) {

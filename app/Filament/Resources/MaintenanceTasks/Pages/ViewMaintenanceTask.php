@@ -28,8 +28,6 @@ use Filament\Notifications\Notification;
 use Filament\Resources\Pages\ViewRecord;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
-use Filament\Schemas\Components\Wizard;
-use Filament\Schemas\Components\Wizard\Step;
 use Filament\Support\Enums\Width;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
@@ -67,115 +65,94 @@ class ViewMaintenanceTask extends ViewRecord
                     ->closeModalByClickingAway(false)
                     ->modalHeading('New Work Order')
                     ->modalCloseButton(false)
-                    ->modalWidth(Width::SevenExtraLarge)
+                    ->modalWidth(Width::ThreeExtraLarge)
                     ->icon(fn () => DB::table('actions')->where('a_id', 'mwo')->value('a_icon'))
                     ->visible(fn () => Auth::user()->can('makeWorkOrder', $this->record))
                     ->schema([
-                        Wizard::make([
-                            Step::make('Work Order Details')
-                                ->icon('heroicon-o-wrench-screwdriver')
-                                ->schema([
-                                    Section::make('Equipment')
-                                        ->icon('heroicon-o-truck')
-                                        ->columns(2)
-                                        ->columnSpanFull()
-                                        ->schema([
-                                            Select::make('wo_eqm_id')
-                                                ->label('Equipment')
-                                                ->relationship('equipmentUnit', 'eqm_name')
-                                                ->default(fn () => $this->record->mt_eqm_id)
-                                                ->searchable()
-                                                ->disabled()
-                                                ->dehydrated()
-                                                ->preload()
-                                                ->required()
-                                                ->native(false)
-                                                ->live(),
-                                            Select::make('wo_dep_id')
-                                                ->label('Department')
-                                                ->relationship(
-                                                    'department',
-                                                    'dep_name',
-                                                    fn (Builder $query) => $query->where('is_maintenance', 1)
-                                                )
-                                                ->searchable()
-                                                ->preload()
-                                                ->required()
-                                                ->native(false)
-                                                ->live()
-                                                ->visible(fn () => Auth::user()->hasRole('super_admin')),
-                                        ]),
+                        Section::make('Work Order')
+                            ->icon('heroicon-o-wrench-screwdriver')
+                            ->columnSpanFull()
+                            ->schema([
+                                Select::make('wo_eqm_id')
+                                    ->label('Equipment')
+                                    ->relationship('equipmentUnit', 'eqm_name')
+                                    ->default(fn () => $this->record->mt_eqm_id)
+                                    ->searchable()
+                                    ->disabled()
+                                    ->dehydrated()
+                                    ->preload()
+                                    ->required()
+                                    ->native(false)
+                                    ->live(),
+                                Select::make('wo_dep_id')
+                                    ->label('Department')
+                                    ->relationship(
+                                        'department',
+                                        'dep_name',
+                                        fn (Builder $query) => $query->where('is_maintenance', 1)
+                                    )
+                                    ->searchable()
+                                    ->preload()
+                                    ->required()
+                                    ->native(false)
+                                    ->live()
+                                    ->visible(fn () => Auth::user()->hasRole('super_admin')),
+                                Textarea::make('wo_title')
+                                    ->label('Title')
+                                    ->required(),
+                                Select::make('wo_prio_id')
+                                    ->label('Priority')
+                                    ->options(Priority::pluck('prio_name', 'prio_id'))
+                                    ->searchable()
+                                    ->preload()
+                                    ->required()
+                                    ->native(false),
+                                Textarea::make('wo_desc')
+                                    ->label('Description')
+                                    ->required()
+                                    ->columnSpanFull(),
+                                Select::make('worker_ids')
+                                    ->label('Assigned Technicians')
+                                    ->options(function (Get $get) {
+                                        $depId = Auth::user()->hasRole('super_admin')
+                                            ? $get('wo_dep_id')
+                                            : Auth::user()->user_dep_id;
 
-                                    Section::make('Details')
-                                        ->icon('heroicon-o-document-text')
-                                        ->columns(2)
-                                        ->columnSpanFull()
-                                        ->schema([
-                                            Textarea::make('wo_title')
-                                                ->label('Title')
-                                                ->required(),
-                                            Select::make('wo_prio_id')
-                                                ->label('Priority')
-                                                ->options(Priority::pluck('prio_name', 'prio_id'))
-                                                ->searchable()
-                                                ->preload()
-                                                ->required()
-                                                ->native(false),
-                                            Textarea::make('wo_desc')
-                                                ->label('Description')
-                                                ->required()
-                                                ->columnSpanFull(),
-                                            FileUpload::make('wo_attachments')
-                                                ->preventFilePathTampering()
-                                                ->label('Attachments')
-                                                ->multiple()
-                                                ->nullable()
-                                                ->columnSpanFull()
-                                                ->maxFiles(10)
-                                                ->maxParallelUploads(5)
-                                                ->panelLayout('grid')
-                                                ->reorderable()
-                                                ->appendFiles()
-                                                ->openable()
-                                                ->downloadable()
-                                                ->previewable()
-                                                ->maxSize(10240)
-                                                ->imageEditor(),
-                                        ]),
-                                ]),
+                                        if (! $depId) {
+                                            return [];
+                                        }
 
-                            Step::make('Assign Workers')
-                                ->icon('heroicon-o-users')
-                                ->schema([
-                                    Select::make('worker_ids')
-                                        ->label('Assigned Technicians')
-                                        ->options(function (Get $get) {
-                                            $depId = Auth::user()->hasRole('super_admin')
-                                                ? $get('wo_dep_id')
-                                                : Auth::user()->user_dep_id;
-
-                                            if (! $depId) {
-                                                return [];
-                                            }
-
-                                            return AppUser::whereHas('roles', fn ($q) => $q->where('name', 'technician'))
-                                                ->where('user_dep_id', $depId)
-                                                ->where('is_active', true)
-                                                ->get()
-                                                ->mapWithKeys(fn ($user) => [
-                                                    $user->user_id => "{$user->user_fname} {$user->user_lname}",
-                                                ]);
-                                        })
-                                        ->rules(['array', 'exists:app_users,user_id'])
-                                        ->multiple()
-                                        ->required()
-                                        ->native(false)
-                                        ->searchable()
-                                        ->preload(),
-                                ]),
-                        ])
-                            ->columns(2)
-                            ->columnSpanFull(),
+                                        return AppUser::whereHas('roles', fn ($q) => $q->where('name', 'technician'))
+                                            ->where('user_dep_id', $depId)
+                                            ->where('is_active', true)
+                                            ->get()
+                                            ->mapWithKeys(fn ($user) => [
+                                                $user->user_id => "{$user->user_fname} {$user->user_lname}",
+                                            ]);
+                                    })
+                                    ->rules(['array', 'exists:app_users,user_id'])
+                                    ->multiple()
+                                    ->required()
+                                    ->native(false)
+                                    ->searchable()
+                                    ->preload(),
+                                FileUpload::make('wo_attachments')
+                                    ->preventFilePathTampering()
+                                    ->label('Attachments')
+                                    ->multiple()
+                                    ->nullable()
+                                    ->columnSpanFull()
+                                    ->maxFiles(10)
+                                    ->maxParallelUploads(5)
+                                    ->panelLayout('grid')
+                                    ->reorderable()
+                                    ->appendFiles()
+                                    ->openable()
+                                    ->downloadable()
+                                    ->previewable()
+                                    ->maxSize(10240)
+                                    ->imageEditor(),
+                            ]),
                     ])
                     ->action(function (array $data) {
                         try {

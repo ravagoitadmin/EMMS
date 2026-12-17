@@ -32,6 +32,25 @@ return [
     /** The most failure codes one work order can have (the form has room for four). */
     'max_failure_codes' => 4,
 
+    /**
+     * What each maintenance department may choose, by department code (departments.dep_code). A department that is
+     * not listed here (or has no record yet) sees every code. The lists are the department's own work only.
+     */
+    'departments' => [
+        'MECH' => [
+            'work_types' => ['1', '3'],
+            'failure_codes' => ['ARLK', 'ALRM', 'BRNG', 'CALB', 'DIRT', 'ADJS', 'XLUB', 'NOIS', 'VIBR', 'LLUB', 'ALIN', 'NAIR', 'OLLK', 'XHOT', 'BROK', 'OTHERS'],
+        ],
+        'ELEC' => [
+            'work_types' => ['2', '3'],
+            'failure_codes' => ['ALRM', 'CALB', 'DIRT', 'ADJS', 'NOIS', 'VIBR', 'WIRE', 'NPWR', 'XHOT', 'BROK', 'SHRT', 'OTHERS'],
+        ],
+        'PREV' => [
+            'work_types' => ['4', '5', '6', '7', '8', '9'],
+            'failure_codes' => ['ARLK', 'DIRT', 'ADJS', 'XLUB', 'LLUB', 'OLLK', 'NPWR', 'WIRE', 'XHOT', 'BROK', 'OTHERS'],
+        ],
+    ],
+
     'failure_codes' => [
         'ARLK' => 'Air Leak',
         'ALRM' => 'Alarm or Problem Indicator',

@@ -500,7 +500,7 @@ class ViewWorkOrder extends ViewRecord
                             ->label('Note')
                             ->required()
                             ->rows(4),
-                        ...WorkOrderFields::typeFields(),
+                        ...WorkOrderFields::typeFields(fn (): ?int => $this->record->wo_dep_id),
                     ])
                     ->action(function (array $data, WorkOrder $record) {
                         $assignAction = ModelsAction::find('as');

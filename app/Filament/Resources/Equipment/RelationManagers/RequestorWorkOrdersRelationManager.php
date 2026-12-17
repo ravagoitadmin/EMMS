@@ -22,8 +22,6 @@ use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Resources\RelationManagers\RelationManager;
 use Filament\Schemas\Components\Section;
-use Filament\Schemas\Components\Wizard;
-use Filament\Schemas\Components\Wizard\Step;
 use Filament\Support\Enums\Width;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\Filter;
@@ -65,79 +63,64 @@ class RequestorWorkOrdersRelationManager extends RelationManager
                     ->color('primary')
                     ->closeModalByClickingAway(false)
                     ->modalCloseButton(false)
-                    ->modalWidth(Width::SevenExtraLarge)
+                    ->modalWidth(Width::ThreeExtraLarge)
                     ->schema([
-                        Wizard::make([
-                            Step::make('Work Order Form')
-                                ->icon('heroicon-o-wrench-screwdriver')
-                                ->schema([
-                                    Section::make('Equipment')
-                                        ->icon('heroicon-o-truck')
-                                        ->columns(2)
-                                        ->columnSpanFull()
-                                        ->schema([
-                                            Select::make('wo_eqm_id')
-                                                ->label('Equipment')
-                                                ->options([
-                                                    $this->getOwnerRecord()->getKey() => $this->getOwnerRecord()->eqm_name,
-                                                ])
-                                                ->default($this->getOwnerRecord()->getKey())
-                                                ->disabled()
-                                                ->dehydrated()
-                                                ->required()
-                                                ->native(false),
-                                            Select::make('wo_dep_id')
-                                                ->label('Department')
-                                                ->options(
-                                                    Department::where('is_maintenance', 1)
-                                                        ->pluck('dep_name', 'dep_id')
-                                                )
-                                                ->searchable()
-                                                ->preload()
-                                                ->required()
-                                                ->native(false),
-                                        ]),
-
-                                    Section::make('Details')
-                                        ->icon('heroicon-o-document-text')
-                                        ->columns(2)
-                                        ->columnSpanFull()
-                                        ->schema([
-                                            Textarea::make('wo_title')
-                                                ->label('Title')
-                                                ->required()
-                                                ->columnSpanFull(),
-                                            Textarea::make('wo_req_desc')
-                                                ->label('Description')
-                                                ->required()
-                                                ->columnSpanFull(),
-                                            Select::make('wo_prio_id')
-                                                ->label('Priority')
-                                                ->options(Priority::pluck('prio_name', 'prio_id'))
-                                                ->searchable()
-                                                ->required()
-                                                ->native(false),
-                                            WorkOrderFields::requestedAt(),
-                                            FileUpload::make('wo_attachments')
-                                                ->preventFilePathTampering()
-                                                ->label('Attachments')
-                                                ->multiple()
-                                                ->nullable()
-                                                ->columnSpanFull()
-                                                ->maxFiles(10)
-                                                ->maxParallelUploads(5)
-                                                ->panelLayout('grid')
-                                                ->reorderable()
-                                                ->appendFiles()
-                                                ->openable()
-                                                ->downloadable()
-                                                ->previewable()
-                                                ->maxSize(10240)
-                                                ->imageEditor(),
-                                        ]),
-                                ]),
-                        ])
-                            ->columnSpanFull(),
+                        Section::make('Work Order')
+                            ->icon('heroicon-o-wrench-screwdriver')
+                            ->columnSpanFull()
+                            ->schema([
+                                Select::make('wo_eqm_id')
+                                    ->label('Equipment')
+                                    ->options([
+                                        $this->getOwnerRecord()->getKey() => $this->getOwnerRecord()->eqm_name,
+                                    ])
+                                    ->default($this->getOwnerRecord()->getKey())
+                                    ->disabled()
+                                    ->dehydrated()
+                                    ->required()
+                                    ->native(false),
+                                Select::make('wo_dep_id')
+                                    ->label('Department')
+                                    ->options(
+                                        Department::where('is_maintenance', 1)
+                                            ->pluck('dep_name', 'dep_id')
+                                    )
+                                    ->searchable()
+                                    ->preload()
+                                    ->required()
+                                    ->native(false),
+                                Textarea::make('wo_title')
+                                    ->label('Title')
+                                    ->required()
+                                    ->columnSpanFull(),
+                                Textarea::make('wo_req_desc')
+                                    ->label('Description')
+                                    ->required()
+                                    ->columnSpanFull(),
+                                Select::make('wo_prio_id')
+                                    ->label('Priority')
+                                    ->options(Priority::pluck('prio_name', 'prio_id'))
+                                    ->searchable()
+                                    ->required()
+                                    ->native(false),
+                                WorkOrderFields::requestedAt(),
+                                FileUpload::make('wo_attachments')
+                                    ->preventFilePathTampering()
+                                    ->label('Attachments')
+                                    ->multiple()
+                                    ->nullable()
+                                    ->columnSpanFull()
+                                    ->maxFiles(10)
+                                    ->maxParallelUploads(5)
+                                    ->panelLayout('grid')
+                                    ->reorderable()
+                                    ->appendFiles()
+                                    ->openable()
+                                    ->downloadable()
+                                    ->previewable()
+                                    ->maxSize(10240)
+                                    ->imageEditor(),
+                            ]),
                     ])
                     ->mutateFormDataUsing(function (array $data): array {
                         $now = now();
