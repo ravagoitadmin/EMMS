@@ -29,9 +29,15 @@ return new class extends Migration
 
     public function up(): void
     {
+        // MariaDB cannot roll back a table change, so a failed earlier run may have left this table behind.
+        Schema::dropIfExists('maintenance_inspection_assignments');
+
         Schema::create('maintenance_inspection_assignments', function (Blueprint $table) {
             $table->id();
-            $table->foreignId('maintenance_inspection_id')->constrained()->cascadeOnDelete();
+            $table->foreignId('maintenance_inspection_id');
+            // A short name: the default one is longer than MariaDB's 64-character limit.
+            $table->foreign('maintenance_inspection_id', 'inspection_assignment_inspection_fk')
+                ->references('id')->on('maintenance_inspections')->cascadeOnDelete();
             $table->unsignedBigInteger('user_id')->index();
             $table->string('role', 12);
             $table->unique(['maintenance_inspection_id', 'user_id', 'role'], 'inspection_assignment_unique');
