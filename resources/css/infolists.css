@@ -1,0 +1,9 @@
+/* Infolists: the label is a muted grey and the value keeps the normal text colour, so the two are easy to tell apart. */
+.fi-in-entry .fi-in-entry-label {
+    color: var(--color-gray-500);
+    font-weight: 500;
+}
+
+.dark .fi-in-entry .fi-in-entry-label {
+    color: var(--color-gray-400);
+}

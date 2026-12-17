@@ -1,6 +1,7 @@
 @import "tailwindcss";
 @import "./mobile-tables.css";
 @import "./mobile-modals.css";
+@import "./infolists.css";
 
 @custom-variant dark (&:where(.dark, .dark *));
 
