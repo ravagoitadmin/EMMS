@@ -66,13 +66,13 @@ class WorkOrderForm
                             ...WorkOrderFields::typeFields(),
                             WorkOrderFields::requestedAt(),
                             Textarea::make('wo_desc')
-                                ->label('Problem Description')
+                                ->label('What Is the Problem?')
                                 ->required()
-                                ->placeholder('Provide detailed request here')
+                                ->placeholder('Describe the problem: what is wrong and where')
                                 ->columnSpanFull(),
                             FileUpload::make('wo_attachments')
                                 ->preventFilePathTampering()
-                                ->label('Attachments')
+                                ->label('Photos or Files')
                                 ->multiple()
                                 ->nullable()
                                 ->columnSpanFull()

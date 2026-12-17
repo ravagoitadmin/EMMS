@@ -81,7 +81,7 @@ class WorkOrdersTable
                     ->icon('heroicon-s-user-circle')
                     ->state(fn ($record) => $record->workers->map(fn ($w) => "{$w->user_fname} {$w->user_lname}")->toArray()),
                 TextColumn::make('wo_closed_dt')
-                    ->label('Closed At')
+                    ->label('Date Closed')
                     ->dateTime('M d, Y h:i A')
                     ->color('gray')
                     ->placeholder('—')
@@ -120,12 +120,12 @@ class WorkOrdersTable
                     ->searchable()
                     ->preload(),
                 Filter::make('wo_desc')
-                    ->label('Manager Problem Description')
+                    ->label('Problem Details (by Manager)')
                     ->indicateUsing(function (array $data): array {
                         $indicators = [];
 
                         if ($data['wo_desc'] ?? null) {
-                            $indicators[] = 'Manager Problem Description: '.$data['wo_desc'];
+                            $indicators[] = 'Problem Details (by Manager): '.$data['wo_desc'];
                         }
 
                         return $indicators;
@@ -133,7 +133,7 @@ class WorkOrdersTable
                     ->schema([
                         TextInput::make('wo_desc')
                             ->placeholder('Search...')
-                            ->label('Manager Problem Description'),
+                            ->label('Problem Details (by Manager)'),
                     ])
                     ->query(function (Builder $query, array $data): Builder {
                         return $query

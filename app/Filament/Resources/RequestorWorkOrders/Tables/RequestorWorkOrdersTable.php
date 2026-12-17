@@ -109,12 +109,12 @@ class RequestorWorkOrdersTable
                     ->searchable()
                     ->preload(),
                 Filter::make('wo_desc')
-                    ->label('Manager Problem Description')
+                    ->label('Problem Details (by Manager)')
                     ->indicateUsing(function (array $data): array {
                         $indicators = [];
 
                         if ($data['wo_desc'] ?? null) {
-                            $indicators[] = 'Manager Problem Description: '.$data['wo_desc'];
+                            $indicators[] = 'Problem Details (by Manager): '.$data['wo_desc'];
                         }
 
                         return $indicators;
@@ -122,7 +122,7 @@ class RequestorWorkOrdersTable
                     ->schema([
                         TextInput::make('wo_desc')
                             ->placeholder('Search...')
-                            ->label('Manager Problem Description'),
+                            ->label('Problem Details (by Manager)'),
                     ])
                     ->query(function (Builder $query, array $data): Builder {
                         return $query

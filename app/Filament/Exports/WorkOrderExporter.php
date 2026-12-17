@@ -50,7 +50,7 @@ class WorkOrderExporter extends Exporter
                 ->label('Date Closed')
                 ->formatStateUsing(fn (mixed $state): ?string => $state ? Carbon::parse($state)->format('Y-m-d H:i') : null),
             ExportColumn::make('createdBy')
-                ->label('Created By')
+                ->label('Submitted By')
                 ->state(fn (WorkOrder $record): ?string => $record->createdBy?->full_name)
                 ->preventFormulaInjection()
                 ->enabledByDefault(false),

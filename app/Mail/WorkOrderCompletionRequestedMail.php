@@ -34,8 +34,8 @@ class WorkOrderCompletionRequestedMail extends Mailable
     {
         $subject = match ($this->recipientType) {
             'requestor' => "Completed Work Submitted for Approval – {$this->workOrder->wo_no}",
-            'manager' => "Action Required: Completion Approval – {$this->workOrder->wo_no}",
-            'technician' => "Work Order Update – {$this->workOrder->wo_no}",
+            'manager' => "Please Review Completed Work – {$this->workOrder->wo_no}",
+            'technician' => "Teammate Submitted Completed Work – {$this->workOrder->wo_no}",
         };
 
         return new Envelope(subject: $subject);

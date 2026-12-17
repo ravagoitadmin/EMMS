@@ -243,6 +243,32 @@ class WorkOrder extends Model
         return intdiv($minutes, 60).' h '.str_pad((string) ($minutes % 60), 2, '0', STR_PAD_LEFT).' min';
     }
 
+    /**
+     * What the technician reported when submitting the completed work, as label => text, for emails.
+     * Parts that were not filled in are left out.
+     *
+     * @return array<string, string|null>
+     */
+    public function completionSummary(): array
+    {
+        $codes = collect($this->wo_failure_codes ?? [])
+            ->map(fn (string $code): string => $code.' - '.config("work_orders.failure_codes.{$code}", $code))
+            ->implode("\n");
+
+        return [
+            'What Was Found Wrong' => $this->wo_problem_found,
+            'Cause of the Damage' => $this->wo_root_cause,
+            'Work Done to Fix It' => $this->wo_corrective_action,
+            'Parts Replaced' => $this->wo_parts_replaced === null ? null : ($this->wo_parts_replaced ? ($this->wo_parts_details ?: 'Yes') : 'No parts replaced'),
+            'Defective Parts' => $this->wo_defective_parts === null ? null : ($this->wo_defective_parts ? 'Returned to '.$this->wo_defective_returned_to : 'None'),
+            'Failure Codes' => $codes ?: null,
+            'Work Time' => $this->wo_work_started_at && $this->wo_work_ended_at
+                ? $this->wo_work_started_at->format('M d, Y h:i A').' to '.$this->wo_work_ended_at->format('M d, Y h:i A').' ('.$this->workDurationLabel().')'
+                : null,
+            'Remarks / Testing' => $this->wo_completion_remarks,
+        ];
+    }
+
     public function workers(): BelongsToMany
     {
         return $this->belongsToMany(AppUser::class, 'work_order_assignments', 'woa_wo_id', 'woa_worker_id', 'wo_id', 'user_id');

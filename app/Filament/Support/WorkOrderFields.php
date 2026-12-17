@@ -299,7 +299,7 @@ class WorkOrderFields
             ->visible(fn (WorkOrder $record): bool => filled($record->wo_root_cause) || filled($record->wo_problem_found))
             ->schema([
                 TextEntry::make('wo_completion_requested_by')
-                    ->label('Submitted By')
+                    ->label('Completed Work Submitted By')
                     ->state(fn (WorkOrder $record): ?string => $record->completionRequestedBy?->full_name)
                     ->placeholder('-'),
                 TextEntry::make('wo_problem_found')->label('What Was Found Wrong')->placeholder('-'),

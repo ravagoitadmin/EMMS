@@ -33,7 +33,7 @@ class WorkOrderRejectionMail extends Mailable
     public function envelope(): Envelope
     {
         $subject = match ($this->recipientType) {
-            'manager' => "Rejection Confirmed – {$this->workOrder->wo_no}",
+            'manager' => "Sent Back Confirmed – {$this->workOrder->wo_no}",
             'technician' => "Completed Work Sent Back – {$this->workOrder->wo_no}",
             default => "Work Order Update – {$this->workOrder->wo_no}",
         };

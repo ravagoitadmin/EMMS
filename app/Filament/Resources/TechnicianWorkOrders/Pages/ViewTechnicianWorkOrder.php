@@ -241,7 +241,7 @@ class ViewTechnicianWorkOrder extends ViewRecord
                         });
 
                         // Load relationships needed for emails
-                        $record->load(['workers', 'createdBy', 'priority']);
+                        $record->refresh()->load(['workers', 'createdBy', 'priority', 'equipment']);
                         $requestor = auth()->user();
                         $note = $data['wo_completion_remarks'] ?? null;
                         $woUrl = config('app.url').'/technician-work-orders/'.$record->wo_id; // adjust panel path as needed
@@ -261,8 +261,8 @@ class ViewTechnicianWorkOrder extends ViewRecord
                                     'headerSubColor' => '#bbf7d0',
                                     'headerIcon' => '✅',
                                     'headerTitle' => 'Completed Work Submitted',
-                                    'headerSubtitle' => 'Your completed work has been submitted and is waiting for the manager\'s approval.',
-                                    'bodyMessage' => 'Your request to complete the following work order has been successfully submitted. You will be notified once it has been reviewed.',
+                                    'headerSubtitle' => 'Your completed work is waiting for the manager\'s approval.',
+                                    'bodyMessage' => 'You submitted the completed work for the work order below. The manager will approve it or send it back, and you will get an email either way.',
                                     'ctaLabel' => 'View Work Order',
                                 ])));
 
@@ -280,9 +280,9 @@ class ViewTechnicianWorkOrder extends ViewRecord
                                             'headerColor' => '#d97706',
                                             'headerSubColor' => '#fde68a',
                                             'headerIcon' => '⚠️',
-                                            'headerTitle' => 'Action Required: Completion Approval',
-                                            'headerSubtitle' => 'A technician has requested completion approval for a work order.',
-                                            'bodyMessage' => 'The following work order has been submitted for completion approval. Please review and take the appropriate action.',
+                                            'headerTitle' => 'Please Review Completed Work',
+                                            'headerSubtitle' => 'A technician submitted completed work for your approval.',
+                                            'bodyMessage' => 'The technician finished the work order below. Please check the details, then approve it or send it back.',
                                             'ctaLabel' => 'Review Work Order',
                                         ])));
                             }
@@ -299,8 +299,8 @@ class ViewTechnicianWorkOrder extends ViewRecord
                                             'headerSubColor' => '#bfdbfe',
                                             'headerIcon' => '📋',
                                             'headerTitle' => 'Work Order Update',
-                                            'headerSubtitle' => 'A completion request has been submitted for your work order.',
-                                            'bodyMessage' => 'Your teammate has submitted a completion request for the following work order. No action is required from you at this time.',
+                                            'headerSubtitle' => 'Your teammate submitted the completed work.',
+                                            'bodyMessage' => 'Your teammate submitted the completed work for the work order below. You do not need to do anything.',
                                             'ctaLabel' => 'View Work Order',
                                         ])));
                             }

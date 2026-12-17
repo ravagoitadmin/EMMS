@@ -71,14 +71,14 @@ class TechnicianWorkOrderInfolist
                             ->icon('heroicon-o-user-circle')
                             ->state(fn ($record) => $record->workers->map(fn ($w) => "{$w->user_fname} {$w->user_lname}")->toArray()),
                         TextEntry::make('createdBy.full_name')
-                            ->label('Created By')
+                            ->label('Submitted By')
                             ->numeric(),
                         WorkOrderFields::requestedAtEntry(),
                         TextEntry::make('wo_created_dt')
-                            ->label('Date Entered')
+                            ->label('Date Submitted')
                             ->dateTime('M d, Y | h:i A'),
                         TextEntry::make('wo_closed_dt')
-                            ->label('Closed At')
+                            ->label('Date Closed')
                             ->dateTime('M d, Y | h:i A')
                             ->placeholder('-'),
                         // ImageEntry::make('wo_attachments')

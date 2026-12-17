@@ -69,13 +69,13 @@ class RequestorWorkOrderForm
                         //     ->required()
                         //     ->columnSpanFull(),
                         Textarea::make('wo_req_desc')
-                            ->label('Problem Description')
+                            ->label('What Is the Problem?')
                             ->required()
-                            ->placeholder('Provide detailed request here')
+                            ->placeholder('Describe the problem: what is wrong and where')
                             ->columnSpanFull(),
                         FileUpload::make('wo_attachments')
                             ->preventFilePathTampering()
-                            ->label('Attachments')
+                            ->label('Photos or Files')
                             ->multiple()
                             ->nullable()
                             ->columnSpanFull()

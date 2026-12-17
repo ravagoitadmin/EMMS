@@ -104,15 +104,15 @@ class WorkOrderForm
                             //     ->label('Subject')
                             //     ->required(),
                             Textarea::make('wo_desc')
-                                ->label('Problem Description')
+                                ->label('What Is the Problem?')
                                 ->required()
                                 ->rows(5)
                                 ->autosize()
-                                ->placeholder('Provide detailed request here')
+                                ->placeholder('Describe the problem: what is wrong and where')
                                 ->columnSpanFull(),
                             FileUpload::make('wo_attachments')
                                 ->preventFilePathTampering()
-                                ->label('Attachments')
+                                ->label('Photos or Files')
                                 ->multiple()
                                 ->nullable()
                                 ->columnSpanFull()

@@ -48,7 +48,7 @@ class WorkOrderInfolist
                             ->icon('heroicon-o-arrow-top-right-on-square')
                             ->iconPosition(IconPosition::After),
                         TextEntry::make('arrival_report')
-                            ->label('Arrival report')
+                            ->label('Arrival Report')
                             ->state(fn ($record): ?string => $record->arrivalReport?->title())
                             ->url(fn ($record): ?string => $record->arrivalReport === null ? null : ArrivalReportResource::getUrl('view', ['record' => $record->arrivalReport]))
                             ->icon('heroicon-o-arrow-top-right-on-square')
@@ -65,7 +65,7 @@ class WorkOrderInfolist
                             ->label('Problem Reported')
                             ->visible(fn ($record) => filled($record->wo_req_desc)),
                         TextEntry::make('wo_desc')
-                            ->label(fn ($record) => filled($record->wo_req_desc) ? 'Manager - Problem Description' : 'Problem Description')
+                            ->label(fn ($record) => filled($record->wo_req_desc) ? 'Problem Details (by Manager)' : 'Problem Reported')
                             ->placeholder('-'),
                         TextEntry::make('department.dep_name')
                             ->label('Department')
@@ -95,10 +95,10 @@ class WorkOrderInfolist
                             ->numeric(),
                         WorkOrderFields::requestedAtEntry(),
                         TextEntry::make('wo_created_dt')
-                            ->label('Date Entered')
+                            ->label('Date Submitted')
                             ->dateTime('M d, Y | h:i A'),
                         TextEntry::make('wo_closed_dt')
-                            ->label('Closed At')
+                            ->label('Date Closed')
                             ->dateTime('M d, Y | h:i A')
                             ->placeholder('-'),
                         // ImageEntry::make('wo_attachments')

@@ -5,7 +5,6 @@ namespace App\Mail;
 use App\Models\AppUser;
 use App\Models\WorkOrder;
 use Illuminate\Bus\Queueable;
-use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Mail\Mailable;
 use Illuminate\Mail\Mailables\Attachment;
 use Illuminate\Mail\Mailables\Content;
@@ -34,9 +33,9 @@ class WorkOrderApprovalMail extends Mailable
     public function envelope(): Envelope
     {
         $subject = match ($this->recipientType) {
-            'manager'    => "Completion Approved – {$this->workOrder->wo_no}",
+            'manager' => "Approved & Completed – {$this->workOrder->wo_no}",
             'technician' => "Work Order Completed – {$this->workOrder->wo_no}",
-            default      => "Work Order Update – {$this->workOrder->wo_no}",
+            default => "Work Order Completed – {$this->workOrder->wo_no}",
         };
 
         return new Envelope(subject: $subject);

@@ -35,11 +35,11 @@
 
 <body style="margin:0;padding:0;background-color:#f4f4f5;font-family:Arial,sans-serif;">
 
-    <table width="100%" cellpadding="0" cellspacing="0" style="background-color:#f4f4f5;padding:24px 0 40px;">
+    <table width="100%" cellpadding="0" cellspacing="0" style="background-color:#f4f4f5;padding:16px 8px;">
         <tr>
             <td align="center">
-                <table width="600" cellpadding="0" cellspacing="0" class="email-container"
-                    style="width:600px;max-width:600px;background-color:#ffffff;border-radius:8px;overflow:hidden;box-shadow:0 2px 8px rgba(0,0,0,0.08);">
+                <table width="100%" cellpadding="0" cellspacing="0" class="email-container"
+                    style="width:100%;max-width:600px;background-color:#ffffff;border-radius:8px;overflow:hidden;box-shadow:0 2px 8px rgba(0,0,0,0.08);">
 
                     <!-- Header -->
                     <tr>
@@ -72,16 +72,7 @@
                                 </p>
                             @endif
 
-                            <table width="100%" cellpadding="0" cellspacing="0">
-                                <tr>
-                                    <td align="center" style="border-radius:6px;background-color:#0ea5e9;">
-                                        <a href="{{ url('/work-orders/' . $workOrder->wo_id) }}"
-                                            style="display:inline-block;padding:12px 28px;color:#ffffff;font-size:14px;font-weight:600;text-decoration:none;border-radius:6px;">
-                                            View Work Order →
-                                        </a>
-                                    </td>
-                                </tr>
-                            </table>
+                            <x-work-order-email.button color="#0ea5e9" :url="url('/work-orders/' . $workOrder->wo_id)">View Work Order →</x-work-order-email.button>
                         </td>
                     </tr>
 
