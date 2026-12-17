@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Work Order</title>
+<style>
+    /* Work Order form layout. Every value box grows with its text; nothing has a fixed height, only a minimum. */
+    :root {
+        --line: #000;
+        --ruled: #9ca3af;      /* colour of the writing lines */
+        --row: 26px;           /* height of one writing line */
+        --side: 236px;         /* width of the right-hand column */
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+        margin: 0;
+        background: #e5e7eb;
+        font-family: Arial, Helvetica, sans-serif;
+        font-size: 12px;
+        color: #000;
+    }
+
+    .page {
+        width: 210mm;
+        min-height: 297mm;           /* A4, but grows when the content is longer */
+        margin: 16px auto;
+        padding: 10mm 8mm 8mm;
+        background: #fff;
+    }
+
+    /* ---------- Header ---------- */
+    .header { display: flex; align-items: flex-end; gap: 8px; margin-bottom: 4px; }
+    .brand { display: flex; align-items: flex-end; gap: 4px; width: 230px; font-size: 9px; font-weight: bold; color: #444; }
+    .logo { width: 46px; height: 46px; background: #f5b800; display: grid; place-items: center; font-size: 34px; font-weight: 900; }
+    .title { flex: 1; font-size: 28px; font-family: "Times New Roman", serif; }
+
+    /* ---------- Two columns: form on the left, details on the right ---------- */
+    .layout { display: grid; grid-template-columns: minmax(0, 1fr) var(--side); gap: 6px; align-items: start; }
+
+    .box { border: 1px solid var(--line); }
+    .stack > * + * { border-top: 0; }            /* boxes stacked on each other share one border */
+
+    /* Any text that goes into a box wraps and pushes the box taller */
+    .value { overflow-wrap: anywhere; white-space: pre-wrap; }
+
+    /* ---------- Work requested table ---------- */
+    .requested { width: 100%; border-collapse: collapse; table-layout: fixed; }
+    .requested th, .requested td { border: 1px solid var(--line); padding: 3px 5px; vertical-align: top; }
+    .requested th { font-weight: normal; text-align: center; }
+    .requested th small { display: block; font: italic bold 8px "Times New Roman", serif; }
+    .requested .no { width: 34px; }
+    .requested .time { width: 36px; }
+    .requested tbody td { min-height: 34px; height: 34px; }   /* in a table cell "height" acts as a minimum */
+
+    /* ---------- Ruled sections (Problem, Solution, Cause, Remarks ...) ---------- */
+    .section { border: 1px solid var(--line); border-top: 0; padding: 4px 6px 0; }
+    .section > .label { display: block; font-size: 14px; line-height: 1.3; }
+    .section > .label i { display: block; font: italic bold 9px "Times New Roman", serif; }
+
+    /* Writing lines: the background repeats every row, so lines keep appearing however long the text gets */
+    .lines {
+        min-height: calc(var(--row) * var(--min-lines, 2));
+        line-height: var(--row);
+        margin: 0 -6px;
+        padding: 0 6px;
+        background-image: repeating-linear-gradient(to bottom, transparent 0, transparent calc(var(--row) - 1px), var(--ruled) calc(var(--row) - 1px), var(--ruled) var(--row));
+        background-size: 100% var(--row);
+    }
+
+    .checks { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 26px; padding: 8px 0; font-size: 14px; }
+    .check { display: inline-flex; align-items: center; gap: 6px; }
+    .tick { width: 17px; height: 17px; border: 1px solid var(--line); border-radius: 3px; display: inline-grid; place-items: center; font-size: 13px; line-height: 1; }
+    .blank { display: inline-block; min-width: 110px; border-bottom: 1px solid var(--line); padding: 0 4px; }
+
+    /* ---------- Bottom block ---------- */
+    .bottom { display: grid; grid-template-columns: 1fr 1fr; border: 1px solid var(--line); border-top: 0; }
+    .bottom > div { padding: 5px 8px; min-height: 40px; font-size: 14px; }
+    .bottom > div:nth-child(odd) { border-right: 1px solid var(--line); }
+    .bottom > div:nth-child(n+3) { border-top: 1px solid var(--line); }
+    .codes { display: flex; gap: 24px; flex-wrap: wrap; font-size: 13px; }
+
+    .note { margin: 6px 0 0; font: italic 9px "Times New Roman", serif; }
+    .copy { margin-top: 16px; display: flex; align-items: center; gap: 10px; font-size: 15px; }
+    .copy .tick { width: 24px; height: 24px; }
+    .copy .tick.x { color: #d00; border-color: #d00; font-size: 22px; }
+
+    /* ---------- Right column ---------- */
+    .field { border: 1px solid var(--line); border-top: 0; padding: 4px 6px; min-height: 36px; font-size: 13px; }
+    .field:first-child { border-top: 1px solid var(--line); }
+    .field .caption { display: block; }
+    .field.split { display: grid; grid-template-columns: 1fr auto; gap: 6px; }
+    .field.split .critical { border-left: 1px solid var(--line); padding-left: 6px; margin: -4px -6px -4px 0; padding: 4px 6px; }
+
+    .workers { margin-top: 8px; border: 1px solid var(--line); }
+    .workers h4 { margin: 0; padding: 4px 6px 0; font-size: 13px; }
+    .workers ol { margin: 0; padding: 0; list-style: none; counter-reset: w; }
+    .workers li { counter-increment: w; border-top: 1px solid var(--line); min-height: 38px; padding: 4px 6px; font-size: 13px; display: flex; gap: 6px; }
+    .workers li:first-child { border-top: 0; }
+    .workers li::before { content: counter(w); font-size: 14px; }
+
+    /* Printed reference tables (fixed text) */
+    table.ref { width: 100%; border-collapse: collapse; font-size: 8px; margin-top: 8px; }
+    table.ref th, table.ref td { border: 1px solid var(--line); padding: 1px 4px; text-align: left; vertical-align: top; font-weight: normal; }
+    table.ref th { font-weight: bold; }
+    table.ref .sub { font-weight: bold; }
+    table.ref .center { text-align: center; }
+
+    /* ---------- Printing ---------- */
+    @page { size: A4; margin: 0; }
+    @media print {
+        body { background: #fff; }
+        .page { margin: 0; box-shadow: none; width: auto; min-height: 0; }
+        .section, .bottom, .workers li { break-inside: avoid; }
+    }
+
+    /* ---------- Phones: one column ---------- */
+    @media (max-width: 800px) {
+        .page { width: 100%; min-height: 0; margin: 0; padding: 12px; }
+        .layout { grid-template-columns: 1fr; }
+        .brand { width: auto; }
+    }
+</style>
+</head>
+<body>
+<div class="page">
+
+    <div class="header">
+        <div class="brand"><span class="logo">R</span><span>RAVAGO EQUIPMENT RENTALS INC.</span></div>
+        <div class="title">Work Order</div>
+    </div>
+
+    <div class="layout">
+
+        <!-- ================= LEFT: the form ================= -->
+        <main>
+            <table class="requested">
+                <thead>
+                    <tr>
+                        <th class="no">No.</th>
+                        <th>Work Requested:<small>Ano ang nilapit na problema ng driver/operator/checker?</small></th>
+                        <th colspan="3">TIME<br><span style="font-size:9px">Begin&nbsp;&nbsp;End&nbsp;&nbsp;Total</span></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <!-- One row per requested work; add rows as needed -->
+                    <tr><td class="no value">1</td><td class="value">Hydraulic hose leaking near the mast and the lift is slow when carrying a full load, operator also reports unusual noise when turning</td><td class="time"></td><td class="time"></td><td class="time"></td></tr>
+                    <tr><td class="no"></td><td class="value"></td><td class="time"></td><td class="time"></td><td class="time"></td></tr>
+                    <tr><td class="no"></td><td class="value"></td><td class="time"></td><td class="time"></td><td class="time"></td></tr>
+                    <tr><td class="no"></td><td class="value"></td><td class="time"></td><td class="time"></td><td class="time"></td></tr>
+                </tbody>
+            </table>
+
+            <section class="section">
+                <span class="label">Ano ang nakitang problema:<i>(Saang parte ng equipment? Paki detalye.)</i></span>
+                <div class="lines value" style="--min-lines: 1"></div>
+            </section>
+
+            <section class="section">
+                <span class="label">Solusyon:</span>
+                <div class="lines value" style="--min-lines: 8"></div>
+            </section>
+
+            <section class="section">
+                <span class="label">Dahilan ng Sira:</span>
+                <div class="lines value" style="--min-lines: 2"></div>
+            </section>
+
+            <section class="section">
+                <div class="checks">
+                    <span>May sira bang pyesa?</span>
+                    <span class="check"><span class="tick"></span> None</span>
+                    <span class="check"><span class="tick"></span> Yes:</span>
+                </div>
+                <span class="label">Part Number/Pyesa na Pinalitan:<i>(Pakilagay ang PN o details ng pyesa)</i></span>
+                <div class="lines value" style="--min-lines: 2"></div>
+            </section>
+
+            <section class="section">
+                <span class="label">Remarks/Testing:</span>
+                <div class="lines value" style="--min-lines: 4"></div>
+                <div class="checks">
+                    <span>Defective Parts:</span>
+                    <span class="check"><span class="tick"></span> None</span>
+                    <span class="check"><span class="tick"></span> Returned to: <span class="blank"></span></span>
+                </div>
+            </section>
+
+            <div class="bottom">
+                <div><div>Location</div><div class="value"></div></div>
+                <div>
+                    <div>Failure Code</div>
+                    <div class="codes value"><span>1.</span><span>2.</span><span>3.</span><span>4.</span></div>
+                </div>
+                <div><div>Completion Approval</div><div class="value"></div></div>
+                <div><div>Date Completed</div><div class="value"></div></div>
+            </div>
+
+            <p class="note">*Ang pumirma ng <b><u>COMPLETION APPROVAL</u></b> ang magiging responsable kung may kulang o maling detalye na nilagay ang nagsulat ng <b>WORK ORDER</b> na ito.</p>
+
+            <div class="copy">
+                <span class="tick"></span> Controlled Copy
+                <span class="tick x">&times;</span> Uncontrolled Copy
+                <span style="font-size:12px">Rev. 1 Doc ID. MINT-WO-NCrn July 26,2022</span>
+            </div>
+        </main>
+
+        <!-- ================= RIGHT: details ================= -->
+        <aside>
+            <div class="field"><span class="caption">Work Order No.</span><div class="value">WOM261204001</div></div>
+            <div class="field split">
+                <div><span class="caption">Machine Description</span><div class="value">Forklift 3</div></div>
+                <div class="critical">Critical Type<br>A1 <span class="tick"></span> A2 <span class="tick"></span></div>
+            </div>
+            <div class="field"><span class="caption">Date Requested</span><div class="value"></div></div>
+            <div class="field"><span class="caption">Requested and Reviewed By</span><div class="value"></div></div>
+            <div class="field"><span class="caption">Priority</span><div class="value"></div></div>
+            <div class="field"><span class="caption">Work Type Code</span><div class="value"></div></div>
+
+            <div class="workers">
+                <h4>Name of Worker</h4>
+                <ol>
+                    <li><span class="value"></span></li>
+                    <li><span class="value"></span></li>
+                    <li><span class="value"></span></li>
+                    <li><span class="value"></span></li>
+                    <li><span class="value"></span></li>
+                </ol>
+            </div>
+
+            <table class="ref">
+                <tr><th>WORK ORDER NO.</th><th>PRIORITY</th></tr>
+                <tr><td>10-Month (October)</td><td>Emergency</td></tr>
+                <tr><td>22- Year (2022)</td><td>Urgent</td></tr>
+                <tr><td>0001-Sequence no. (0001-0099)</td><td>Normal</td></tr>
+                <tr><td>Sample: <b>1022-0001</b></td><td>Programmed</td></tr>
+            </table>
+
+            <table class="ref">
+                <tr><th colspan="2">CRITICAL TYPES</th></tr>
+                <tr><td class="center">A1</td><td>Equipment failure will cause a catastrophe and critical production equipment for which there is few back-ups (at least 2) or substitute whose downtime may result in loss of sales.</td></tr>
+                <tr><td class="center">A2</td><td>Equipment failure will cause a catastrophe.</td></tr>
+            </table>
+
+            <table class="ref">
+                <tr><th colspan="4">WORK TYPE CODES</th></tr>
+                <tr><td colspan="4" class="sub">Repairs &amp; Maintenance</td></tr>
+                <tr><td class="center">1</td><td>Mechanical</td><td class="center">3</td><td>Welding <i>(HOT WORK PERMIT NEEDED)</i></td></tr>
+                <tr><td class="center">2</td><td>Electrical</td><td></td><td></td></tr>
+                <tr><td colspan="4" class="sub">Preventive Maintenance</td></tr>
+                <tr><td class="center">4</td><td>Battery</td><td class="center">7</td><td>Tire</td></tr>
+                <tr><td class="center">5</td><td>Lubrication</td><td class="center">8</td><td>Washing</td></tr>
+                <tr><td class="center">6</td><td>Painting</td><td class="center">9</td><td>Others</td></tr>
+            </table>
+
+            <table class="ref">
+                <tr><th colspan="2">FAILURE CODES AND DESCRIPTION</th></tr>
+                <tr><td>ARLK</td><td>Air Leak</td></tr>
+                <tr><td>ALRM</td><td>Alarm or Problem Indicator</td></tr>
+                <tr><td>BRNG</td><td>Bearing Problem</td></tr>
+                <tr><td>CALB</td><td>Calibration Problem</td></tr>
+                <tr><td>DIRT</td><td>Dirt or Foreign Matter Problem</td></tr>
+                <tr><td>ADJS</td><td>Equipment Adjustment Required</td></tr>
+                <tr><td>XLUB</td><td>Excessive Lubrication</td></tr>
+                <tr><td>NOIS</td><td>Excessive Noise</td></tr>
+                <tr><td>VIBR</td><td>Excessive Vibration</td></tr>
+                <tr><td>LLUB</td><td>Lack of Lubrication</td></tr>
+                <tr><td>WIRE</td><td>Loose or Broken Connection or Wire</td></tr>
+                <tr><td>ALIN</td><td>Misalignment</td></tr>
+                <tr><td>NAIR</td><td>No Air</td></tr>
+                <tr><td>NPWR</td><td>No Power</td></tr>
+                <tr><td>OLLK</td><td>Oil Leak</td></tr>
+                <tr><td>XHOT</td><td>Overheating or Smoking</td></tr>
+                <tr><td>BROK</td><td>Part of Equipment is Physically Broken</td></tr>
+                <tr><td>SHRT</td><td>Short Circuit</td></tr>
+                <tr><td>OTHERS</td><td></td></tr>
+            </table>
+        </aside>
+    </div>
+</div>
+</body>
+</html>
