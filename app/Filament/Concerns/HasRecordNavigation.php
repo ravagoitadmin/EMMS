@@ -109,7 +109,7 @@ trait HasRecordNavigation
             ->iconButton()
             ->color('gray')
             // A soft background and border that read on both the light and the dark theme.
-            ->extraAttributes(['style' => 'background-color: rgba(128, 128, 128, 0.16); border: 1px solid rgba(128, 128, 128, 0.4); border-radius: 0.5rem;'])
+            ->extraAttributes(['style' => 'background-color: rgba(128, 128, 128, 0.16); border: 1px solid rgba(128, 128, 128, 0.4); border-radius: 0.5rem; margin: 0; width: 2.25rem; height: 2.25rem;'])
             ->url($key === null ? null : $this->getRecordNavigationUrl($key))
             ->disabled($key === null);
     }
