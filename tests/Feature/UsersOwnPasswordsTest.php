@@ -113,6 +113,19 @@ class UsersOwnPasswordsTest extends TestCase
         Notification::assertNothingSent();
     }
 
+    public function test_the_reset_screen_can_rotate_the_remember_token_without_a_column(): void
+    {
+        $user = AppUser::create(['user_fname' => 'Jane', 'user_lname' => 'Doe', 'user_email' => 'jane@gmail.com', 'is_active' => true]);
+
+        $user->forceFill([
+            $user->getRememberTokenName() => 'rotated-token',
+            'password' => 'brand-new-password',
+        ])->save();
+
+        $this->assertTrue(Hash::check('brand-new-password', $user->fresh()->password));
+        $this->assertArrayNotHasKey('remember_token', $user->fresh()->getAttributes());
+    }
+
     public function test_a_password_can_be_set_through_the_reset_link(): void
     {
         $user = AppUser::create(['user_fname' => 'Jane', 'user_lname' => 'Doe', 'user_email' => 'jane@gmail.com', 'is_active' => true]);

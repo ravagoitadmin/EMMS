@@ -113,10 +113,19 @@ class AppUser extends Authenticatable implements FilamentUser, HasAvatar, HasNam
         return (string) $this->user_email;
     }
 
-    /** There is no remember-me column: nothing is stored when the reset screen rotates the token. */
+    /**
+     * There is no remember-me column. Filament's reset screen does forceFill([name => token]),
+     * and an empty name crashes Eloquent, so give it a name and ignore the value (see below).
+     */
     public function getRememberTokenName(): string
     {
-        return '';
+        return 'remember_token';
+    }
+
+    /** Swallows the token so nothing is written to a column that does not exist. */
+    public function setRememberTokenAttribute(mixed $value): void
+    {
+        //
     }
 
     public function canAccessPanel(Panel $panel): bool
