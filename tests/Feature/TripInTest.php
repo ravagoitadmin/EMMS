@@ -22,6 +22,7 @@ use Carbon\Carbon;
 use DomainException;
 use Filament\Actions\Testing\TestAction;
 use Filament\Facades\Filament;
+use Filament\Notifications\Notification;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Livewire\Livewire;
@@ -530,7 +531,8 @@ class TripInTest extends TripStatusTestCase
 
         Livewire::test(ViewEquipment::class, ['record' => $unit->getKey()])
             ->callAction('rejectTripIn', ['reason' => 'Wrong scan'])
-            ->assertHasNoFormErrors();
+            ->assertHasNoFormErrors()
+            ->assertNotified(Notification::make()->title('Trip in rejected')->body('The unit is now Deployed.')->success());
 
         $this->assertSame('dep', $unit->refresh()->lifecycle_status_id);
         $this->assertSame($site->id, $unit->location_id);

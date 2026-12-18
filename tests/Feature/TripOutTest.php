@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Enums\LifecycleStatus;
 use App\Filament\Resources\EquipmentMovements\Pages\ListEquipmentMovements;
 use App\Filament\Resources\EquipmentMovements\Pages\ViewEquipmentMovement;
 use App\Models\AssetMovement;
@@ -203,7 +204,7 @@ class TripOutTest extends TripStatusTestCase
         $this->assertSame('tin', $fromTripIn->refresh()->lifecycle_status_id);
     }
 
-    public function test_a_unit_still_in_trip_out_that_comes_back_goes_to_trip_in_and_rejecting_that_returns_to_trip_out(): void
+    public function test_a_unit_still_in_trip_out_that_comes_back_goes_to_trip_in_and_rejecting_that_makes_it_available_in_the_yard(): void
     {
         [$unit, $trip] = $this->unitInTripOut();
 
@@ -211,8 +212,79 @@ class TripOutTest extends TripStatusTestCase
 
         $this->assertSame('tin', $unit->refresh()->lifecycle_status_id);
 
-        app(TripInService::class)->reject($unit, 'Wrong scan', $this->assetAdmin());
+        $status = app(TripInService::class)->reject($unit, 'Wrong scan', $this->assetAdmin());
+
+        $unit->refresh();
+        $this->assertSame(LifecycleStatus::Idle, $status);
+        $this->assertSame('idle', $unit->lifecycle_status_id);
+        $this->assertSame($this->yard->id, $unit->location_id);
+
+        $log = LifecycleLog::query()->where('action_id', 'rtin')->sole();
+        $this->assertSame('idle', $log->status_id);
+        $this->assertSame($this->yard->id, $log->deploy_to_loc_id);
+    }
+
+    public function test_rejecting_after_repeated_gate_readings_still_makes_the_parked_unit_available(): void
+    {
+        $this->travelTo('2026-12-05 08:00:00');
+        [$unit, $trip] = $this->unitInTripOut();
+
+        $this->travelTo('2026-12-05 09:00:00');
+        $trip->update(['time_in' => '2026-12-05 09:00:00', 'yard_in_id' => $this->yard->id]);
+
+        $this->travelTo('2026-12-05 10:00:00');
+        $again = $this->timeOutTrip($unit, '2026-12-05 10:00:00');
         $this->assertSame('tout', $unit->refresh()->lifecycle_status_id);
+
+        $this->travelTo('2026-12-05 10:30:00');
+        $again->update(['time_in' => '2026-12-05 10:30:00', 'yard_in_id' => $this->yard->id]);
+        $this->assertSame('tin', $unit->refresh()->lifecycle_status_id);
+
+        app(TripInService::class)->reject($unit, 'Wrong scan', $this->assetAdmin());
+
+        $this->assertSame('idle', $unit->refresh()->lifecycle_status_id);
+    }
+
+    public function test_rejecting_after_repeated_gate_readings_keeps_a_deployed_unit_deployed(): void
+    {
+        $lessee = Lessee::query()->create(['company_name' => 'NAIA TERMINAL']);
+        $unit = $this->unit('dep');
+        LifecycleLog::query()->create([
+            'asset_id' => $unit->eqm_id,
+            'action_id' => 'dep',
+            'status_id' => 'dep',
+            'deploy_to_loc_id' => $this->otherYard->id,
+            'lessee_id' => $lessee->id,
+            'logged_at' => '2026-12-01 08:00:00',
+        ]);
+
+        $this->travelTo('2026-12-05 09:00:00');
+        $this->timeInTrip($unit, '2026-12-05 09:00:00');
+
+        $this->travelTo('2026-12-05 10:00:00');
+        $again = $this->timeOutTrip($unit, '2026-12-05 10:00:00');
+        $this->travelTo('2026-12-05 10:30:00');
+        $again->update(['time_in' => '2026-12-05 10:30:00', 'yard_in_id' => $this->yard->id]);
+        $this->assertSame('tin', $unit->refresh()->lifecycle_status_id);
+
+        app(TripInService::class)->reject($unit, 'Wrong scan', $this->assetAdmin());
+
+        $unit->refresh();
+        $this->assertSame('dep', $unit->lifecycle_status_id);
+        $this->assertSame($this->otherYard->id, $unit->location_id);
+        $this->assertSame($lessee->id, LifecycleLog::query()->where('action_id', 'rtin')->sole()->lessee_id);
+    }
+
+    public function test_a_parked_unit_with_no_history_is_available_after_rejecting_its_gate_readings(): void
+    {
+        $unit = $this->unit('idle');
+        $trip = $this->timeOutTrip($unit, '2026-12-05 08:00:00');
+        $trip->update(['time_in' => '2026-12-05 17:00:00', 'yard_in_id' => $this->yard->id]);
+        $this->assertSame('tin', $unit->refresh()->lifecycle_status_id);
+
+        app(TripInService::class)->reject($unit, 'Wrong scan', $this->assetAdmin());
+
+        $this->assertSame('idle', $unit->refresh()->lifecycle_status_id);
     }
 
     public function test_only_the_asset_team_may_verify_or_reject_and_deploy_or_available_wait_for_verification(): void

@@ -115,7 +115,7 @@ class TripInActions
             ->color('danger')
             ->visible(fn (Model $record): bool => self::can('rejectTripIn', $record))
             ->modalHeading('Reject trip in')
-            ->modalDescription(fn (Model $record): string => self::description(self::unit($record)).' Rejecting puts it back to Deployed, at the site and with the lessee of its last deployment (or back to Trip Out if it was waiting there). To also remove the wrong trip, disregard it in Equipment Trips.')
+            ->modalDescription(fn (Model $record): string => self::description(self::unit($record)).' Rejecting puts it back to what it was before the gate read it: Available in the yard, or Deployed at its site with its lessee. To also remove the wrong trip, disregard it in Equipment Trips.')
             ->modalIcon(Heroicon::OutlinedXCircle)
             ->modalIconColor('danger')
             ->modalWidth(Width::Medium)
@@ -123,7 +123,7 @@ class TripInActions
             ->schema([
                 Textarea::make('reason')
                     ->label('Reason')
-                    ->helperText('For example: wrong scan, the unit is still at the site.')
+                    ->helperText('For example: wrong scan, the unit did not go out or come in.')
                     ->required()
                     ->rows(3)
                     ->maxLength(2000)
@@ -131,7 +131,7 @@ class TripInActions
             ])
             ->action(function (array $data, Model $record, Action $action, Component $livewire): void {
                 try {
-                    app(TripInService::class)->reject(self::unitOrFail($record), (string) $data['reason'], self::user());
+                    $status = app(TripInService::class)->reject(self::unitOrFail($record), (string) $data['reason'], self::user());
                 } catch (DomainException $exception) {
                     Notification::make()->title($exception->getMessage())->danger()->send();
                     $action->halt();
@@ -139,7 +139,7 @@ class TripInActions
                     return;
                 }
 
-                Notification::make()->title('Trip in rejected')->body('The unit is back to its status before this time in.')->success()->send();
+                Notification::make()->title('Trip in rejected')->body("The unit is now {$status->label()}.")->success()->send();
 
                 self::reload($livewire);
             });

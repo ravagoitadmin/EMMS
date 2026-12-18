@@ -15,8 +15,8 @@ use Illuminate\Support\Facades\DB;
 /**
  * "Trip In": a deployed equipment unit (not a service vehicle or accessory) that times in is back in a yard (the
  * scanner is at Valenzuela; a time in typed by hand can be any yard). It waits in Trip In, at that yard, until the
- * asset team verifies it (it becomes Available, optionally with the operator's arrival report) or rejects it (it
- * goes back to Deployed at its last site, for a wrong scan).
+ * asset team verifies it (it becomes Available, optionally with the operator's arrival report) or rejects it (a
+ * wrong scan: it goes back to what it was before, Deployed at its last site or Available in the yard).
  *
  * Only a Deployed unit is moved to Trip In, and only when the time in is later than its latest deployment, so an
  * old or late record (an import, a scan entered afterwards) cannot undo a deployment made since.
@@ -205,33 +205,24 @@ class TripInService
     }
 
     /**
-     * The time in was wrong (the unit did not really come back): it goes back to Deployed, at the site and with the
-     * lessee of its latest deployment; or back to Trip Out when it was in Trip Out before this time in.
+     * The time in was wrong: the unit goes back to what it was before the gate read it, never to Trip Out (nobody
+     * confirmed it left). A unit that was Deployed is Deployed again, at the site and with the lessee of its latest
+     * deployment; a unit the gate first read leaving the yard was in the yard, so it is Available where it was read.
+     *
+     * @return LifecycleStatus the status the unit went back to
      *
      * @throws DomainException
      */
-    public function reject(Equipment $asset, string $reason, AppUser $by): void
+    public function reject(Equipment $asset, string $reason, AppUser $by): LifecycleStatus
     {
-        DB::transaction(function () use ($asset, $reason, $by): void {
+        return DB::transaction(function () use ($asset, $reason, $by): LifecycleStatus {
             $locked = $this->lockTripIn($asset);
 
-            $tripInLogId = LifecycleLog::query()
-                ->where('asset_id', $locked->getKey())
-                ->where('action_id', LifecycleStatus::TripIn->actionId())
-                ->max('id');
+            if ($this->wasInTheYard($locked)) {
+                $locked->update(['lifecycle_status_id' => LifecycleStatus::Idle->value]);
+                $this->log($locked, 'rtin', LifecycleStatus::Idle, $locked->location_id, $reason, $by);
 
-            $before = LifecycleLog::query()
-                ->where('asset_id', $locked->getKey())
-                ->when($tripInLogId, fn ($logs, $id) => $logs->where('id', '<', $id))
-                ->latest('id')
-                ->first();
-
-            if ($before?->status_id === LifecycleStatus::TripOut->value) {
-                $locationId = $before->deploy_to_loc_id ?? $locked->location_id;
-                $locked->update(['lifecycle_status_id' => LifecycleStatus::TripOut->value, 'location_id' => $locationId]);
-                $this->log($locked, 'rtin', LifecycleStatus::TripOut, $locationId, $reason, $by);
-
-                return;
+                return LifecycleStatus::Idle;
             }
 
             $deployment = LifecycleLog::query()
@@ -249,7 +240,29 @@ class TripInService
             ]);
 
             $this->log($locked, 'rtin', LifecycleStatus::Deployed, $locationId, $reason, $by, $deployment?->lessee_id);
+
+            return LifecycleStatus::Deployed;
         });
+    }
+
+    /**
+     * Whether the first gate reading since the last status a person confirmed was a time out: only a unit in the yard
+     * goes to Trip Out. A time in first means it was out.
+     */
+    private function wasInTheYard(Equipment $asset): bool
+    {
+        $readings = [LifecycleStatus::TripOut->value, LifecycleStatus::TripIn->value];
+        $logs = fn () => LifecycleLog::query()->where('asset_id', $asset->getKey());
+
+        $confirmedId = $logs()->whereNotIn('status_id', $readings)->max('id');
+
+        $firstReading = $logs()
+            ->when($confirmedId, fn ($query, $id) => $query->where('id', '>', $id))
+            ->whereIn('status_id', $readings)
+            ->oldest('id')
+            ->value('status_id');
+
+        return $firstReading === LifecycleStatus::TripOut->value;
     }
 
     private function lockTripIn(Equipment $asset): Equipment
