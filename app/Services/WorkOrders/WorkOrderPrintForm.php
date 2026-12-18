@@ -138,7 +138,8 @@ class WorkOrderPrintForm
             'solution' => $workOrder->wo_corrective_action,
             'cause' => $workOrder->wo_root_cause,
             'remarks' => $this->remarks($workOrder, $logs, $completion),
-            'machine' => $equipment ? trim($equipment->eqm_name.' '.(str_contains($equipment->eqm_name, (string) $equipment->eqm_prc_code) ? '' : "({$equipment->eqm_prc_code})")) : null,
+            // By its asset code; equipment that has none is still named.
+            'machine' => $equipment?->eqm_prc_code ?: $equipment?->eqm_name,
             'date_requested' => ($workOrder->wo_requested_dt ?? $workOrder->wo_created_dt)?->format('M d, Y h:i A'),
             'requested_by' => filled($reviewer) && $reviewer !== $requester
                 ? ["Requested: {$requester}", "Reviewed: {$reviewer}"]

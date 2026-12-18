@@ -3,9 +3,10 @@
      * The company's paper work order form (Doc ID MINT-WO-NCrn, rev. 1) on Letter paper, filled in with what EMS knows.
      * Nothing has a fixed height: every written-in value is word-wrapped (see WorkOrderPrintForm::wrapLines) and its box
      * grows with it, so long text is never cut and the form continues on a second page when it has to.
-     * DomPDF has no grid or flex, so the layout is made of tables.
+     * DomPDF has no grid or flex, so the layout is made of tables. Do not give them "table-layout: fixed": DomPDF then
+     * ignores the column widths and makes every column equally wide, so the left column runs under the right one.
      */
-    $mainWidth = 392;   // points: width of the left column
+    $mainWidth = 387;   // points: width of the left column. With its borders, the gap and the right column it fills the 564pt page
     $sideWidth = 168;   // points: width of the right column
     $pad = 6;           // points: left and right padding of a box
 
@@ -65,10 +66,13 @@
         td, th { vertical-align: top; }
         .form tr, .side tr { page-break-inside: avoid; }
 
-        .frame { width: 100%; table-layout: fixed; }
+        .frame { width: 100%; }
         .frame > tbody > tr > td { padding: 0; }
 
-        .form { width: {{ $mainWidth }}pt; table-layout: fixed; }
+        .form { width: {{ $mainWidth }}pt; }
+        .form td.num { width: 24pt; }
+        .form td.work { width: {{ $workWidth - 4 }}pt; } /* less the column borders */
+        .form td.time { width: 26pt; }
         .form td, .form th { border: 0.8pt solid #000; padding: 0; }
         .form th { font-weight: normal; font-size: 9pt; padding: 3pt 2pt; text-align: center; }
         .form th small { font-family: Times, serif; font-style: italic; font-weight: bold; font-size: 6pt; }
@@ -87,12 +91,12 @@
         .checks { padding: 6pt {{ $pad }}pt; font-size: 10pt; }
         .checks span { margin-right: 14pt; }
 
-        .side { width: {{ $sideWidth }}pt; table-layout: fixed; }
+        .side { width: {{ $sideWidth }}pt; }
         .side td, .side th { border: 0.8pt solid #000; padding: 0; }
         .caption { font-size: 7.5pt; padding: 3pt {{ $pad }}pt 1pt; }
         .gap td { border: 0; height: 6pt; }
 
-        .ref { width: {{ $sideWidth }}pt; font-size: 5pt; margin-bottom: 4pt; table-layout: fixed; }
+        .ref { width: {{ $sideWidth }}pt; font-size: 5pt; margin-bottom: 4pt; }
         .ref td, .ref th { border: 0.5pt solid #000; padding: 0.4pt 3pt; line-height: 6.4pt; text-align: left; font-weight: normal; }
         .ref th { font-weight: bold; }
         .center { text-align: center; }
@@ -116,7 +120,6 @@
             {{-- ============ Left: the form ============ --}}
             <td style="width: {{ $mainWidth }}pt;">
                 <table class="form">
-                    <colgroup><col style="width: 24pt;"><col><col style="width: 26pt;"><col style="width: 26pt;"><col style="width: 26pt;"></colgroup>
                     <tr>
                         <th>No.</th>
                         <th>Work Requested:<br><small>Ano ang nilapit na problema ng driver/operator/checker?</small></th>
@@ -125,7 +128,7 @@
                     @for ($i = 0; $i < $requestedRows; $i++)
                         <tr>
                             <td class="num">{{ isset($requested[$i]) ? $i + 1 : '' }}</td>
-                            <td>@php $lines = $wrap($requested[$i] ?? null, $workWidth - 2 * $pad); @endphp
+                            <td class="work">@php $lines = $wrap($requested[$i] ?? null, $workWidth - 2 * $pad); @endphp
                                 @for ($l = 0; $l < max(2, count($lines)); $l++)
                                     <div class="plain" style="height: 14pt; line-height: 14pt;">{{ $lines[$l] ?? '' }}&nbsp;</div>
                                 @endfor
@@ -179,7 +182,7 @@
                     <tr><td><div class="caption">Work Order No.</div>{!! $plain($workOrder->wo_no, $sideWidth) !!}<div style="height: 3pt;"></div></td></tr>
                     <tr>
                         <td style="padding: 0;">
-                            <table style="width: 100%; table-layout: fixed;">
+                            <table style="width: 100%;">
                                 <tr>
                                     <td style="border: 0; border-right: 0.8pt solid #000; width: 106pt;"><div class="caption">Machine Description</div>{!! $plain($form['machine'], 106) !!}<div style="height: 3pt;"></div></td>
                                     <td style="border: 0; padding: 3pt 4pt; font-size: 7pt;">Critical Type<br>A1 {!! $tick($form['critical_type'] === 'A1', 'width: 7pt; height: 7pt; line-height: 7pt; font-size: 6pt;') !!} A2 {!! $tick($form['critical_type'] === 'A2', 'width: 7pt; height: 7pt; line-height: 7pt; font-size: 6pt;') !!}</td>

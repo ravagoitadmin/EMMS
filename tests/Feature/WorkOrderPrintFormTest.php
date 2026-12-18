@@ -43,7 +43,8 @@ class WorkOrderPrintFormTest extends TestCase
         $this->assertSame('Replaced the hose', $form['solution']);
         $this->assertSame('Worn hose', $form['cause']);
         $this->assertSame(['Load tested'], $form['remarks']);
-        $this->assertSame('Crawler Crane (CRN-1)', $form['machine']);
+        // The machine is named by its asset code, not by the asset's name.
+        $this->assertSame('CRN-1', $form['machine']);
         $this->assertSame('Dec 07, 2026 08:15 AM', $form['date_requested']);
         $this->assertSame(['Requested: Rey Requester', 'Reviewed: Mia Manager'], $form['requested_by']);
         $this->assertSame('Urgent', $form['priority']);
@@ -51,6 +52,14 @@ class WorkOrderPrintFormTest extends TestCase
         $this->assertSame('Main Yard', $form['location']);
         $this->assertSame('Mia Manager', $form['approved_by']);
         $this->assertSame('Dec 07, 2026 04:40 PM', $form['date_completed']);
+    }
+
+    public function test_equipment_without_an_asset_code_is_still_named_on_the_form(): void
+    {
+        $workOrder = $this->workOrder();
+        $workOrder->equipment->eqm_prc_code = null;
+
+        $this->assertSame('Crawler Crane', app(WorkOrderPrintForm::class)->fields($workOrder)['machine']);
     }
 
     public function test_what_the_technician_submitted_fills_the_rest_of_the_form(): void
@@ -201,6 +210,52 @@ class WorkOrderPrintFormTest extends TestCase
 
         $this->assertStringStartsWith('%PDF', $output);
         $this->assertGreaterThan(1, $pdf->getDomPDF()->getCanvas()->get_page_count());
+    }
+
+    public function test_the_two_columns_of_the_form_do_not_run_into_each_other_and_fill_the_page(): void
+    {
+        $long = str_repeat('Hydraulic cylinder seal replaced and the boom was load tested again. ', 6);
+
+        foreach ([$this->workOrder(), $this->workOrder(['wo_desc' => $long, 'wo_completion_remarks' => str_repeat('X', 200)])] as $workOrder) {
+            $boxes = $this->boxes($workOrder);
+
+            // Letter paper is 612pt wide, with 24pt margins on both sides.
+            $this->assertEqualsWithDelta(588, $boxes['side']['right'], 1.5, 'The right column does not reach the right margin.');
+            $this->assertLessThan($boxes['side']['left'], $boxes['form']['right'], 'The left column runs under the right one.');
+            $this->assertLessThan(30, $boxes['number column']['right'] - $boxes['number column']['left'], 'The "No." column is as wide as the others.');
+        }
+    }
+
+    /**
+     * Where the PDF puts the parts of the form, in points from the left edge of the page.
+     *
+     * @return array<string, array{left: float, right: float}>
+     */
+    private function boxes(WorkOrder $workOrder): array
+    {
+        $boxes = [];
+        $pdf = app(WorkOrderPrintForm::class)->pdf($workOrder);
+        $pdf->getDomPDF()->setCallbacks([['event' => 'end_frame', 'f' => function ($frame) use (&$boxes): void {
+            $node = $frame->get_node();
+
+            if (! $node instanceof \DOMElement) {
+                return;
+            }
+
+            $name = match (true) {
+                $node->nodeName === 'table' && in_array($node->getAttribute('class'), ['form', 'side'], true) => $node->getAttribute('class'),
+                $node->nodeName === 'td' && $node->getAttribute('class') === 'num' => 'number column',
+                default => null,
+            };
+
+            if ($name !== null) {
+                [$left, , $width] = $frame->get_border_box();
+                $boxes[$name] = ['left' => $left, 'right' => $left + $width];
+            }
+        }]]);
+        $pdf->output();
+
+        return $boxes;
     }
 
     /**
