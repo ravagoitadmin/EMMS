@@ -133,7 +133,7 @@ class AssetMovementInfolist
                         ->placeholder('—')
                         ->inlineLabel(),
                     TextEntry::make('acknowledged_at')
-                        ->label('Acknowledged At')
+                        ->label('Date Verified')
                         ->dateTime('M d, Y h:i A')
                         ->inlineLabel(),
                     TextEntry::make('acknowledgement_remarks')
@@ -149,7 +149,7 @@ class AssetMovementInfolist
                         ->placeholder('—')
                         ->inlineLabel(),
                     TextEntry::make('disregarded_at')
-                        ->label('Disregarded At')
+                        ->label('Date Disregarded')
                         ->dateTime('M d, Y h:i A')
                         ->inlineLabel(),
                     TextEntry::make('disregard_remarks')

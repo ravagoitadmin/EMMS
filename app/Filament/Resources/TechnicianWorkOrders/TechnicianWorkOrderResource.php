@@ -29,7 +29,7 @@ class TechnicianWorkOrderResource extends Resource
 
     public static function getNavigationLabel(): string
     {
-        return Auth::user()?->hasRole('technician') ? 'Work Order' : 'Technician Work Order';
+        return Auth::user()?->hasRole('technician') ? 'Work Orders' : 'Technician Work Orders';
     }
 
     public static function getLabel(): ?string

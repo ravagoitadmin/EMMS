@@ -49,7 +49,7 @@ class MyRequestsWidget extends BaseWidget
                     ->badge()
                     ->color(fn (WorkOrder $record): string => $record->status?->status_color ?? 'gray'),
                 TextColumn::make('wo_requested_dt')
-                    ->label('Requested')
+                    ->label('Date Requested')
                     ->since()
                     ->description(fn (WorkOrder $record): ?string => $record->wo_requested_dt?->format('M d, Y h:i A')),
             ])

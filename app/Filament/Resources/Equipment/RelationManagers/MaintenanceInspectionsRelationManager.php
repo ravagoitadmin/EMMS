@@ -59,11 +59,11 @@ class MaintenanceInspectionsRelationManager extends RelationManager
                     ->badge()
                     ->color(fn (?string $state): string => MaintenanceInspectionInfolist::statusColor($state)),
                 TextColumn::make('requested_at')
-                    ->label('Requested On')
+                    ->label('Date Requested')
                     ->dateTime('M d, Y h:i A')
                     ->sortable(),
                 TextColumn::make('closed_at')
-                    ->label('Closed On')
+                    ->label('Date Closed')
                     ->dateTime('M d, Y h:i A')
                     ->placeholder('—')
                     ->sortable(),

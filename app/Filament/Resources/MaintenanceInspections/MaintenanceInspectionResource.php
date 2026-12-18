@@ -30,7 +30,7 @@ class MaintenanceInspectionResource extends Resource
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedClipboardDocumentList;
 
-    protected static ?string $navigationLabel = 'Inspection';
+    protected static ?string $navigationLabel = 'Inspections';
 
     protected static ?string $modelLabel = 'Inspection';
 
@@ -59,11 +59,6 @@ class MaintenanceInspectionResource extends Resource
             && ! MaintenanceInspection::allows($user, 'Create')
             && ! MaintenanceInspection::allows($user, 'Approve')
             && (MaintenanceInspection::allows($user, 'Answer') || MaintenanceInspection::allows($user, 'Verify'));
-    }
-
-    public static function getNavigationLabel(): string
-    {
-        return static::isFieldWorker() ? 'My Inspections' : 'Inspection';
     }
 
     public static function getNavigationSort(): ?int

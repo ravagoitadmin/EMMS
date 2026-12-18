@@ -52,7 +52,7 @@ class AssetTagsTable
                     ))
                     ->toggleable(),
                 TextColumn::make('assigned_date')
-                    ->label('Assigned On')
+                    ->label('Date Assigned')
                     ->dateTime('M d, Y h:i A')
                     ->placeholder('—')
                     ->sortable()
@@ -63,7 +63,7 @@ class AssetTagsTable
                     ->placeholder('—')
                     ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('scanned_date')
-                    ->label('Scanned On')
+                    ->label('Date Scanned')
                     ->dateTime('M d, Y h:i A')
                     ->placeholder('—')
                     ->sortable()

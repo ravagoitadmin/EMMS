@@ -35,6 +35,7 @@ class LogsRelationManager extends RelationManager
         return $schema
             ->components([
                 TextInput::make('wol_id')
+                    ->label('Reference No.')
                     ->required()
                     ->maxLength(255),
             ]);

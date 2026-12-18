@@ -38,7 +38,7 @@ class LogsRelationManager extends RelationManager
             ->defaultSort('logged_at', 'desc')
             ->paginated([10, 25, 50])
             ->columns([
-                TextColumn::make('logged_at')->label('When')->dateTime('M d, Y h:i A')->sortable(),
+                TextColumn::make('logged_at')->label('Date & Time')->dateTime('M d, Y h:i A')->sortable(),
                 TextColumn::make('department.dep_name')->label('Department')->placeholder('—'),
                 TextColumn::make('message')->label('What happened')->wrap(),
                 TextColumn::make('user_name')->label('By')->placeholder('System'),

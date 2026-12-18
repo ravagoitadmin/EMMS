@@ -315,7 +315,7 @@ class InspectionScreensTest extends InspectionTestCase
         $this->actingAs($this->technician);
         $this->assertTrue(InspectionsWaitingWidget::canView());
         $this->assertSame('1', MaintenanceInspectionResource::getNavigationBadge());
-        $this->assertSame('My Inspections', MaintenanceInspectionResource::getNavigationLabel());
+        $this->assertSame('Inspections', MaintenanceInspectionResource::getNavigationLabel());
         $this->assertSame(1, MaintenanceInspectionResource::getNavigationSort());
 
         Livewire::test(InspectionsWaitingWidget::class)->assertSee('Inspections waiting for you');
@@ -323,10 +323,98 @@ class InspectionScreensTest extends InspectionTestCase
         $this->actingAs($this->assetAdmin);
         $this->assertFalse(InspectionsWaitingWidget::canView());
         $this->assertNull(MaintenanceInspectionResource::getNavigationBadge());
-        $this->assertSame('Inspection', MaintenanceInspectionResource::getNavigationLabel());
+        $this->assertSame('Inspections', MaintenanceInspectionResource::getNavigationLabel());
 
         $this->actingAs($this->manager);
-        $this->assertSame('Inspection', MaintenanceInspectionResource::getNavigationLabel());
+        $this->assertSame('Inspections', MaintenanceInspectionResource::getNavigationLabel());
+    }
+
+    public function test_the_dashboard_list_shows_the_last_thing_logged_and_when_with_plain_statuses(): void
+    {
+        $this->travelTo('2026-12-15 08:00:00');
+        $first = $this->create();
+        $this->travelTo('2026-12-16 08:00:00');
+        $second = $this->create();
+        $this->travelTo('2026-12-16 09:00:00');
+        $this->actingAs($this->technician);
+
+        Livewire::test(InspectionsWaitingWidget::class)
+            ->assertSee('Created · 1 hour ago')
+            ->assertSee('Waiting for Technician')
+            ->assertDontSee('Pending - Tech Submission')
+            ->assertCanSeeTableRecords([$second, $first], inOrder: true);
+
+        $this->travelTo('2026-12-17 08:00:00');
+        $first = $this->inspections->submit($first, $this->technician, $this->allPassed($first), null, null);
+        $this->travelTo('2026-12-17 09:00:00');
+        $this->actingAs($this->verifier);
+
+        Livewire::test(InspectionsWaitingWidget::class)->assertSee('Answers submitted · 1 hour ago')->assertSee('Waiting for Verifier');
+
+        $this->inspections->verify($first, $this->verifier, false, 'Check the horn again', null);
+        $this->travelTo('2026-12-17 11:00:00');
+        $this->actingAs($this->technician);
+
+        // Sent back today, so the older inspection is now the latest one.
+        Livewire::test(InspectionsWaitingWidget::class)
+            ->assertSee('Sent back by the verifier · 2 hours ago')
+            ->assertCanSeeTableRecords([$first, $second], inOrder: true);
+    }
+
+    public function test_the_dashboard_list_names_a_request_and_its_approval(): void
+    {
+        $this->travelTo('2026-12-18 08:00:00');
+        $request = $this->inspections->requestInspection(['department_code' => 'MECH', 'equipment_id' => 5, 'inspection_checklist_id' => InspectionChecklist::query()->value('id')], $this->assetAdmin);
+        $this->travelTo('2026-12-18 09:00:00');
+        $this->actingAs($this->manager);
+
+        Livewire::test(InspectionsWaitingWidget::class)->assertSee('Requested · 1 hour ago')->assertSee('Waiting for Manager');
+
+        $this->inspections->approveRequest($request, $this->manager, ['tech@example.com'], [], null);
+        $this->travelTo('2026-12-18 12:00:00');
+        $this->actingAs($this->technician);
+
+        Livewire::test(InspectionsWaitingWidget::class)->assertSee('Request approved · 3 hours ago');
+    }
+
+    public function test_the_status_is_right_under_the_title_of_the_inspection_pages(): void
+    {
+        $inspection = $this->create();
+        $underTitle = fn (string $pageClass): string => trim((string) preg_replace('/\s+/', ' ', strip_tags((string) Livewire::test($pageClass, ['record' => $inspection->id])->assertSeeHtml('fi-header-subheading')->instance()->getSubheading())));
+
+        $this->actingAs($this->technician);
+        $this->assertSame('Status: Waiting for Technician', $underTitle(AnswerMaintenanceInspection::class));
+        $this->assertSame('Status: Waiting for Technician', $underTitle(ViewMaintenanceInspection::class));
+
+        $this->inspections->submit($inspection, $this->technician, $this->allPassed($inspection), null, null);
+        $this->actingAs($this->verifier);
+        $this->assertSame('Status: Waiting for Verifier', $underTitle(ViewMaintenanceInspection::class));
+    }
+
+    public function test_on_a_phone_the_actions_button_floats_and_a_swipe_has_previous_and_next_to_press(): void
+    {
+        $first = $this->create();
+        $second = $this->create();
+        $this->actingAs($this->manager);
+
+        $html = Livewire::test(ViewMaintenanceInspection::class, ['record' => $second->id])->html();
+
+        $this->assertStringContainsString('ems-floating-actions', $html);
+        $this->assertStringContainsString('data-record-nav="previous"', $html);
+        $this->assertStringContainsString('data-record-nav="next"', $html);
+
+        $shared = view('filament.navigation.record-page-mobile')->render();
+
+        // The script presses those two buttons, and the style floats the marked one above the bottom bar.
+        $this->assertStringContainsString("addEventListener('touchend'", $shared);
+        $this->assertStringContainsString('[data-record-nav="', $shared);
+        $this->assertStringContainsString('.ems-floating-actions', $shared);
+        // Only the icon on a phone: the words are shrunk away, not removed, so screen readers still say them.
+        $this->assertStringContainsString('font-size: 0', $shared);
+        // At either end, a swipe says why nothing happens.
+        $this->assertStringContainsString('This is the last one. There is nothing after it.', $shared);
+        $this->assertStringContainsString('This is the first one. There is nothing before it.', $shared);
+        $this->assertStringContainsString('filament.navigation.record-page-mobile', file_get_contents(app_path('Providers/Filament/AdminPanelProvider.php')));
     }
 
     public function test_every_new_ability_can_be_ticked_in_roles_and_permissions(): void

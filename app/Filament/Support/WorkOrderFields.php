@@ -21,6 +21,8 @@ use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Tables\Columns\TextColumn;
 use finfo;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Storage;
 use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
 
 /**
@@ -36,7 +38,7 @@ class WorkOrderFields
     public static function requestedAt(): DateTimePicker
     {
         return DateTimePicker::make('wo_requested_dt')
-            ->label('Requested Date & Time')
+            ->label('Date Requested')
             ->helperText('Only when entering it late: when the request was actually made. Leave empty to use the time you submit.')
             ->maxDate(fn (): string => now()->endOfMinute()->format('Y-m-d H:i:s'))
             ->seconds(false)
@@ -49,7 +51,7 @@ class WorkOrderFields
     public static function updateNote(): Textarea
     {
         return Textarea::make('wolu_update_note')
-            ->label('Update Note')
+            ->label('Progress Update')
             ->required()
             ->maxLength(WorkOrderLogUpdate::MAX_NOTE_LENGTH)
             ->rows(4);
@@ -346,13 +348,21 @@ class WorkOrderFields
         ];
     }
 
+    /** A manager reads work waiting for approval as their own pending task. */
+    public static function statusLabel(WorkOrder $record, string $title): string
+    {
+        return $record->wo_status_id === 'pca' && auth()->user()?->hasRole('manager')
+            ? 'Pending Completion Approval'
+            : $title;
+    }
+
     /** The "sent back" notice for the technicians, with what the manager asked them to fix. */
     public static function sentBackCallout(): Callout
     {
         return Callout::make('Sent back by the manager')
             ->description(fn (WorkOrder $record): ?string => $record->sendBackNote())
             ->danger()
-            ->visible(fn (WorkOrder $record): bool => $record->wo_status_id === 'rca');
+            ->visible(fn (WorkOrder $record): bool => $record->wasSentBack());
     }
 
     /** What the technician reported when sending the work in; shown on every work order page. */
@@ -392,11 +402,42 @@ class WorkOrderFields
                         : $record->wo_work_started_at->format('M d, Y h:i A').' to '.$record->wo_work_ended_at->format('M d, Y h:i A').' ('.$record->workDurationLabel().')')
                     ->placeholder('-'),
                 TextEntry::make('wo_completion_remarks')->label('Remarks / Testing')->placeholder('-'),
-                ImageEntry::make('wo_completion_attachments')
-                    ->label('Photos')
-                    ->disk(config('filament.default_filesystem_disk', config('filesystems.default')))
-                    ->visibility('private')
-                    ->visible(fn (WorkOrder $record): bool => filled($record->wo_completion_attachments)),
+                ...static::photoEntries('wo_completion_attachments', 'Photos'),
             ]);
+    }
+
+    /**
+     * Saved photos: tap one to view it full size in the image viewer (the same one the progress updates list uses),
+     * with a download link for each underneath, which the viewer does not offer.
+     *
+     * @return array<int, ImageEntry|TextEntry>
+     */
+    public static function photoEntries(string $name, string $label): array
+    {
+        $disk = config('filament.default_filesystem_disk', config('filesystems.default'));
+
+        return [
+            ImageEntry::make($name)
+                ->label($label)
+                ->disk($disk)
+                ->visibility('private')
+                ->imageHeight(120)
+                ->imageGallery()
+                ->visible(fn (Model $record): bool => filled($record->{$name})),
+            TextEntry::make("{$name}_downloads")
+                ->label('Download')
+                ->html()
+                ->visible(fn (Model $record): bool => filled($record->{$name}))
+                ->state(fn (Model $record): string => collect($record->{$name})
+                    ->values()
+                    ->map(function (string $file, int $index) use ($disk): string {
+                        // The same link for the whole hour, so a refreshing page does not load the file again.
+                        $url = e(Storage::disk($disk)->temporaryUrl($file, now()->addMinutes(30)->endOfHour()));
+                        $fileName = e(preg_replace('/^[0-9a-f]{12}-/', '', basename($file)));
+
+                        return "<a href='{$url}' download='{$fileName}' style='text-decoration: underline'>Download photo ".($index + 1).'</a>';
+                    })
+                    ->implode('<br>')),
+        ];
     }
 }

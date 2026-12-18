@@ -4,11 +4,13 @@ namespace App\Models;
 
 use App\Services\ArrivalReports\ArrivalReportService;
 use Carbon\CarbonInterface;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasManyThrough;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -219,14 +221,30 @@ class WorkOrder extends Model
         return in_array($this->wo_status_id, self::TECHNICIAN_WORKING_STATUSES, true);
     }
 
+    /**
+     * Whether the manager sent the submitted work back and it has not been submitted again: it is in progress although
+     * completion was already asked for. ("rca" is how work sent back earlier was marked.)
+     */
+    public function wasSentBack(): bool
+    {
+        return $this->wo_status_id === 'rca'
+            || ($this->wo_status_id === 'inprog' && $this->wo_completion_requested_dt !== null);
+    }
+
+    /** Completed and closed: the manager approved the finished work. */
+    public function isCompleted(): bool
+    {
+        return $this->wo_status_id === 'cmp';
+    }
+
     /** What the manager asked the technicians to fix when sending the completion back. */
     public function sendBackNote(): ?string
     {
-        if ($this->wo_status_id !== 'rca') {
+        if (! $this->wasSentBack()) {
             return null;
         }
 
-        $note = $this->logs()->where('wol_status_id', 'rca')->latest('wol_id')->value('wol_note');
+        $note = $this->logs()->where('wol_a_id', 'reject')->latest('wol_id')->value('wol_note');
 
         return filled($note) ? $note : null;
     }
@@ -282,6 +300,40 @@ class WorkOrder extends Model
     public function logs(): HasMany
     {
         return $this->hasMany(WorkOrderLog::class, 'wol_wo_id', 'wo_id');
+    }
+
+    /** The latest entry of the work order's history (its Logs tab). */
+    public function latestLog(): HasOne
+    {
+        return $this->hasOne(WorkOrderLog::class, 'wol_wo_id', 'wo_id')->latestOfMany(['wol_dt', 'wol_id']);
+    }
+
+    /** When something was last logged; a work order without history counts from when it was created. */
+    public function lastLoggedAt(): ?CarbonInterface
+    {
+        $loggedAt = $this->latestLog?->wol_dt;
+
+        return $loggedAt === null ? $this->wo_created_dt : Carbon::parse($loggedAt);
+    }
+
+    /** What that last entry was, in the words of the screens. */
+    public function lastLoggedAction(): string
+    {
+        if ($this->wasSentBack()) {
+            return 'Sent back by the manager';
+        }
+
+        if ($this->wo_status_id === 'pndwor' && $this->latestLog?->wol_a_id === 'create') {
+            return 'Requested';
+        }
+
+        return $this->latestLog?->wol_a_log ?: 'Created';
+    }
+
+    /** Oldest last entry first: the one that has waited the longest. */
+    public function scopeOrderByLastLogged(Builder $query): Builder
+    {
+        return $query->orderByRaw('coalesce((select max(wol_dt) from work_order_logs where work_order_logs.wol_wo_id = work_orders.wo_id), work_orders.wo_created_dt)');
     }
 
     public function reportSubmissions(): HasMany

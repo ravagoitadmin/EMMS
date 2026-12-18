@@ -4,6 +4,7 @@ namespace App\Filament\Resources\MaintenanceInspections\Pages;
 
 use App\Filament\Concerns\HasDetailsTab;
 use App\Filament\Concerns\HasRecordNavigation;
+use App\Filament\Concerns\ShowsStatusUnderHeading;
 use App\Filament\Resources\MaintenanceInspections\MaintenanceInspectionResource;
 use App\Filament\Resources\MaintenanceInspections\Schemas\MaintenanceInspectionForm;
 use App\Models\MaintenanceInspection;
@@ -21,6 +22,7 @@ class ViewMaintenanceInspection extends ViewRecord
 {
     use HasDetailsTab;
     use HasRecordNavigation;
+    use ShowsStatusUnderHeading;
 
     protected static string $resource = MaintenanceInspectionResource::class;
 

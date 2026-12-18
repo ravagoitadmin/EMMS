@@ -33,7 +33,7 @@ class AssetTagLogsTable
             ->searchPlaceholder('Search a tag (start of it) or an asset code / name')
             ->columns([
                 TextColumn::make('detected_at')
-                    ->label('Detected')
+                    ->label('Time Detected')
                     ->dateTime('M d, Y h:i:s A')
                     ->sortable(),
                 TextColumn::make('tag_id')
@@ -58,7 +58,7 @@ class AssetTagLogsTable
                     ->label('Yard')
                     ->placeholder('-'),
                 TextColumn::make('received_at')
-                    ->label('Received')
+                    ->label('Time Received')
                     ->dateTime('M d, Y h:i:s A')
                     ->sortable()
                     ->toggleable(isToggledHiddenByDefault: true),
@@ -71,7 +71,7 @@ class AssetTagLogsTable
                     ->label('Yard')
                     ->options(fn (): array => Location::query()->orderBy('name')->pluck('name', 'id')->all()),
                 Filter::make('detected')
-                    ->label('Detected')
+                    ->label('Time Detected')
                     ->schema([
                         DatePicker::make('from'),
                         DatePicker::make('until'),

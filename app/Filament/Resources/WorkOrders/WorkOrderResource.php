@@ -28,7 +28,7 @@ class WorkOrderResource extends Resource
 {
     protected static ?string $model = WorkOrder::class;
 
-    protected static ?string $navigationLabel = 'Work Order';
+    protected static ?string $navigationLabel = 'Work Orders';
 
     protected static ?string $pluralLabel = 'Work Order';
 
@@ -83,7 +83,7 @@ class WorkOrderResource extends Resource
             NotesRelationManager::class,
             ArrivalReportsRelationManager::class,
             InspectionsRelationManager::class,
-            // ReportSubmissionsRelationManager::class,
+            ReportSubmissionsRelationManager::class,
             LogsRelationManager::class,
         ];
     }

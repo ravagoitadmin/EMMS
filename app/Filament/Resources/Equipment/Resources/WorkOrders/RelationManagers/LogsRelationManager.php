@@ -25,20 +25,27 @@ class LogsRelationManager extends RelationManager
         return $schema
             ->components([
                 TextInput::make('wol_a_id')
+                    ->label('Action')
                     ->required(),
                 TextInput::make('wol_status_id')
+                    ->label('Status')
                     ->required(),
                 TextInput::make('wol_a_log')
+                    ->label('Action')
                     ->required(),
                 Textarea::make('wol_note')
+                    ->label('Note')
                     ->default(null)
                     ->columnSpanFull(),
                 TextInput::make('wol_status_log')
+                    ->label('Status')
                     ->required(),
                 TextInput::make('wol_by')
+                    ->label('Done By')
                     ->required()
                     ->numeric(),
                 DateTimePicker::make('wol_dt')
+                    ->label('Date & Time')
                     ->required(),
             ]);
     }
@@ -115,7 +122,7 @@ class LogsRelationManager extends RelationManager
                                 TextEntry::make('by.fullName')
                                     ->label('Logged By'),
                                 TextEntry::make('wol_dt')
-                                    ->label('Timestamp'),
+                                    ->label('Date & Time'),
                             ]),
                     ]),
             ])

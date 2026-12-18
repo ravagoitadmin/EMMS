@@ -59,7 +59,7 @@ class MaintenanceTaskLogsTable
                     ->searchable()
                     ->sortable(),
                 TextColumn::make('mtl_dt')
-                    ->label('Timestamp')
+                    ->label('Date & Time')
                     ->dateTime('M d, Y | h:i A')
                     ->sortable(),
             ])

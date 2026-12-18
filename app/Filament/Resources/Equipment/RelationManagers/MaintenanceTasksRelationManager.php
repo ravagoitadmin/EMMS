@@ -41,6 +41,7 @@ class MaintenanceTasksRelationManager extends RelationManager
         return $schema
             ->components([
                 TextInput::make('mt_task_log')
+                    ->label('Task')
                     ->required()
                     ->maxLength(255),
             ]);

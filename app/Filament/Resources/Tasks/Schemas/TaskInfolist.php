@@ -30,17 +30,17 @@ class TaskInfolist
                     ->columns(2)
                     ->schema([
                         TextEntry::make('createdBy.user_fname')
-                            ->label('Created By')
+                            ->label('Added By')
                             ->placeholder('-'),
                         TextEntry::make('task_created_at')
-                            ->label('Created At')
+                            ->label('Date Added')
                             ->dateTime('M d, Y | h:i A'),
                         TextEntry::make('lastUpdatedBy.user_fname')
                             ->label('Last Updated By')
                             ->placeholder('-'),
                         TextEntry::make('task_last_updated_at')
-                            ->label('Last Updated At')
-                            ->dateTime('M d, Y | h:i A')
+                            ->label('Last Updated')
+                            ->dateTime('M d, Y | h:i A'),
                     ]),
             ]);
     }

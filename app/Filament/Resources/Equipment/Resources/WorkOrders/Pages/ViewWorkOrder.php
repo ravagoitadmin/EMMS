@@ -4,6 +4,8 @@ namespace App\Filament\Resources\Equipment\Resources\WorkOrders\Pages;
 
 use App\Filament\Concerns\HasDetailsTab;
 use App\Filament\Concerns\HasRecordNavigation;
+use App\Filament\Concerns\RefreshesWorkOrderPage;
+use App\Filament\Concerns\ShowsStatusUnderHeading;
 use App\Filament\Resources\Equipment\Resources\WorkOrders\WorkOrderResource;
 use App\Filament\Resources\WorkOrders\Actions\PreviewWorkOrderAction;
 use App\Filament\Support\WorkOrderFields;
@@ -41,6 +43,8 @@ class ViewWorkOrder extends ViewRecord
 {
     use HasDetailsTab;
     use HasRecordNavigation;
+    use RefreshesWorkOrderPage;
+    use ShowsStatusUnderHeading;
 
     protected function getRecordNavigationOrder(): array
     {
@@ -58,7 +62,7 @@ class ViewWorkOrder extends ViewRecord
                 ->label('Export PDF')
                 ->icon('heroicon-o-document-arrow-down')
                 ->color('gray')
-                ->visible(fn () => auth()->user()->hasRole('manager'))
+                ->visible(fn (WorkOrder $record): bool => $record->isCompleted() && auth()->user()->hasRole('manager'))
                 ->action(fn (WorkOrder $record) => app(WorkOrderPrintForm::class)->download($record)),
             ActionGroup::make([
                 Action::make('addUpdate')
@@ -122,7 +126,8 @@ class ViewWorkOrder extends ViewRecord
                                 }
 
                                 $action = ModelsAction::firstWhere('a_id', 'reject');
-                                $status = Status::firstWhere('status_id', 'rca');
+                                // Sent back work is simply in progress again, with the manager's note on what to fix.
+                                $status = Status::firstWhere('status_id', 'inprog');
                                 $pendingStatus = Status::firstWhere('status_id', 'pnd');
 
                                 WorkOrderLog::create([

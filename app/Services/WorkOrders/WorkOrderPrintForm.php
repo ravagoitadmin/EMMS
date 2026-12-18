@@ -174,10 +174,10 @@ class WorkOrderPrintForm
      */
     private function remarks(WorkOrder $workOrder, Collection $logs, ?WorkOrderLog $completion): array
     {
-        [$action, $label] = match ($workOrder->wo_status_id) {
-            'cnc' => ['cancel', 'Cancelled'],
-            'rej' => ['reject', 'Rejected'],
-            'rca' => ['reject', 'Completion rejected'],
+        [$action, $label] = match (true) {
+            $workOrder->wo_status_id === 'cnc' => ['cancel', 'Cancelled'],
+            $workOrder->wo_status_id === 'rej' => ['reject', 'Rejected'],
+            $workOrder->wasSentBack() => ['reject', 'Completion rejected'],
             default => [null, null],
         };
 

@@ -100,7 +100,7 @@ trait ManagesInspectionSync
             )
             ->columns([
                 TextColumn::make('created_at')
-                    ->label('When')
+                    ->label('Date & Time')
                     ->dateTime('M d, Y h:i A')
                     ->description(fn (Activity $record): string => $record->created_at->diffForHumans())
                     ->sortable(),

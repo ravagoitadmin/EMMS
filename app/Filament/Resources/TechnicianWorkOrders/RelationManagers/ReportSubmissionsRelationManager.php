@@ -35,6 +35,7 @@ class ReportSubmissionsRelationManager extends RelationManager
         return $schema
             ->components([
                 TextInput::make('rs_id')
+                    ->label('Reference No.')
                     ->required()
                     ->maxLength(255),
             ]);
@@ -65,7 +66,7 @@ class ReportSubmissionsRelationManager extends RelationManager
                     ->icon('heroicon-o-user-circle')
                     ->state(fn ($record) => $record->workers->map(fn ($w) => "{$w->user_fname} {$w->user_lname}")->toArray()),
                 TextColumn::make('rs_submitted_dt')
-                    ->label('Timestamp')
+                    ->label('Date & Time')
                     ->dateTime('M d, Y | h:i A')
                     ->sortable(),
             ])

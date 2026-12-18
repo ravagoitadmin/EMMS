@@ -54,7 +54,7 @@ class AimsInspectionInfolist
                             ->label('Inspected By')
                             ->placeholder('—'),
                         TextEntry::make('inspected_at')
-                            ->label('Inspected On')
+                            ->label('Date Inspected')
                             ->dateTime('M d, Y | h:i A')
                             ->placeholder('—'),
                         TextEntry::make('remarks')
@@ -71,11 +71,11 @@ class AimsInspectionInfolist
                             ->label('Requested By')
                             ->placeholder('—'),
                         TextEntry::make('requested_at')
-                            ->label('Requested On')
+                            ->label('Date Requested')
                             ->dateTime('M d, Y | h:i A')
                             ->placeholder('—'),
                         TextEntry::make('closed_at')
-                            ->label('Closed On')
+                            ->label('Date Closed')
                             ->dateTime('M d, Y | h:i A')
                             ->placeholder('—'),
                     ]),

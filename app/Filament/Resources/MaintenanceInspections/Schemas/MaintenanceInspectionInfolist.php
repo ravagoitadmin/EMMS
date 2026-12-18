@@ -60,11 +60,11 @@ class MaintenanceInspectionInfolist
                             ->label('Requested By')
                             ->placeholder('—'),
                         TextEntry::make('requested_at')
-                            ->label('Requested On')
+                            ->label('Date Requested')
                             ->dateTime('M d, Y | h:i A')
                             ->placeholder('—'),
                         TextEntry::make('closed_at')
-                            ->label('Closed On')
+                            ->label('Date Closed')
                             ->dateTime('M d, Y | h:i A')
                             ->placeholder('—'),
                         TextEntry::make('cancel_remarks')
@@ -85,7 +85,7 @@ class MaintenanceInspectionInfolist
                         TextEntry::make('technicians')->label('Assigned Technicians')->placeholder('—'),
                         TextEntry::make('tech_action')->label("Technician's Answers")->placeholder('—'),
                         TextEntry::make('tech_action_by')->label('Submitted By')->placeholder('—'),
-                        TextEntry::make('submitted_at')->label('Submitted On')->dateTime('M d, Y | h:i A')->placeholder('—'),
+                        TextEntry::make('submitted_at')->label('Date Submitted')->dateTime('M d, Y | h:i A')->placeholder('—'),
                         TextEntry::make('tech_remarks')->label('Technician Remarks')->placeholder('—'),
                         ImageEntry::make('tech_attachments')->label('Technician Photos')->imageHeight(80)->visible(fn (MaintenanceInspection $record): bool => filled($record->tech_attachments)),
                         TextEntry::make('verifiers')->label('Assigned Verifiers')->placeholder('—'),

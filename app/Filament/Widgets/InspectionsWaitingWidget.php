@@ -14,11 +14,12 @@ use Filament\Widgets\TableWidget as BaseWidget;
 use Illuminate\Support\Facades\Auth;
 
 /**
- * The first thing a technician, verifier or manager sees: the inspections that are waiting for them. Tap one to open it.
+ * The first thing a technician, verifier or manager sees: the inspections that are waiting for them, the
+ * latest logged first. Tap one to open it.
  */
 class InspectionsWaitingWidget extends BaseWidget
 {
-    protected static ?int $sort = 0;
+    protected static ?int $sort = -2;
 
     protected int|string|array $columnSpan = 'full';
 
@@ -34,7 +35,7 @@ class InspectionsWaitingWidget extends BaseWidget
     public function table(Table $table): Table
     {
         return $table
-            ->query(fn () => MaintenanceInspection::query()->waitingFor(Auth::user())->latest('requested_at'))
+            ->query(fn () => MaintenanceInspection::query()->waitingFor(Auth::user())->with('latestLog')->orderByLastLogged()->latest('id'))
             ->columns([
                 Stack::make([
                     Split::make([
@@ -42,13 +43,14 @@ class InspectionsWaitingWidget extends BaseWidget
                             ->weight(FontWeight::Bold),
                         TextColumn::make('status')
                             ->badge()
+                            ->formatStateUsing(fn (?string $state): ?string => MaintenanceInspection::statusLabel($state))
                             ->color(fn (?string $state): string => MaintenanceInspectionInfolist::statusColor($state))
                             ->grow(false),
                     ]),
                     TextColumn::make('equipment_name')
                         ->description(fn (MaintenanceInspection $record): ?string => $record->checklist_name),
-                    TextColumn::make('requested_at')
-                        ->since()
+                    TextColumn::make('last_logged')
+                        ->state(fn (MaintenanceInspection $record): string => collect([$record->lastLoggedAction(), $record->lastLoggedAt()?->diffForHumans()])->filter()->implode(' · '))
                         ->color('gray'),
                 ])->space(1),
             ])

@@ -2,17 +2,7 @@
 
 namespace App\Filament\Resources\WorkOrders\RelationManagers;
 
-use Filament\Actions\AssociateAction;
-use Filament\Actions\BulkActionGroup;
-use Filament\Actions\CreateAction;
-use Filament\Actions\DeleteAction;
-use Filament\Actions\DeleteBulkAction;
-use Filament\Actions\DissociateAction;
-use Filament\Actions\DissociateBulkAction;
-use Filament\Actions\EditAction;
-use Filament\Forms\Components\TextInput;
 use Filament\Resources\RelationManagers\RelationManager;
-use Filament\Schemas\Schema;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 
@@ -20,23 +10,13 @@ class ReportSubmissionsRelationManager extends RelationManager
 {
     protected static string $relationship = 'reportSubmissions';
 
-    protected static ?string $title = 'Report Submission';
+    protected static ?string $title = 'Daily Work Reports';
 
     protected function getListeners(): array
     {
         return [
             'refreshLogsRelationManager' => '$refresh',
         ];
-    }
-
-    public function form(Schema $schema): Schema
-    {
-        return $schema
-            ->components([
-                TextInput::make('rs_id')
-                    ->required()
-                    ->maxLength(255),
-            ]);
     }
 
     public function table(Table $table): Table
@@ -64,7 +44,7 @@ class ReportSubmissionsRelationManager extends RelationManager
                     ->icon('heroicon-o-user-circle')
                     ->state(fn ($record) => $record->workers->map(fn ($w) => "{$w->user_fname} {$w->user_lname}")->toArray()),
                 TextColumn::make('rs_submitted_dt')
-                    ->label('Timestamp')
+                    ->label('Date Submitted')
                     ->dateTime('M d, Y | h:i A')
                     ->sortable(),
             ])
@@ -79,21 +59,6 @@ class ReportSubmissionsRelationManager extends RelationManager
             // ->modifyQueryUsing(fn($query) => $query->with(['submittedBy', 'workers']))
             ->filters([
                 //
-            ])
-            ->headerActions([
-                CreateAction::make(),
-                AssociateAction::make(),
-            ])
-            ->recordActions([
-                EditAction::make(),
-                DissociateAction::make(),
-                DeleteAction::make(),
-            ])
-            ->toolbarActions([
-                BulkActionGroup::make([
-                    DissociateBulkAction::make(),
-                    DeleteBulkAction::make(),
-                ]),
             ]);
     }
 }

@@ -190,7 +190,7 @@ class EquipmentTasksSchedulesRelationManager extends RelationManager
                             ->required()
                             ->seconds(false),
                         DatePicker::make('ets_due_effectivity_dt')
-                            ->label('Due Effectivity Date')
+                            ->label('Start Date')
                             ->columnSpan(1)
                             ->required()
                             ->native(false),
@@ -242,7 +242,7 @@ class EquipmentTasksSchedulesRelationManager extends RelationManager
                             ->time('h:i A')
                             ->placeholder('-'),
                         TextEntry::make('ets_due_effectivity_dt')
-                            ->label('Due Effectivity Date')
+                            ->label('Start Date')
                             ->date('M d, Y'),
                         TextEntry::make('ets_due_dt')
                             ->label('Due Date')
@@ -258,13 +258,13 @@ class EquipmentTasksSchedulesRelationManager extends RelationManager
                             ->label('Assigned By')
                             ->placeholder('-'),
                         TextEntry::make('ets_assigned_at')
-                            ->label('Assigned At')
+                            ->label('Date Assigned')
                             ->dateTime('M d, Y | h:i A'),
                         TextEntry::make('lastAssignedBy.user_fname')
                             ->label('Last Assigned By')
                             ->placeholder('-'),
                         TextEntry::make('ets_last_assigned_at')
-                            ->label('Last Assigned At')
+                            ->label('Last Assigned')
                             ->dateTime('M d, Y | h:i A'),
                     ]),
             ]);
@@ -284,7 +284,7 @@ class EquipmentTasksSchedulesRelationManager extends RelationManager
                     ->sortable()
                     ->visible(fn () => auth()->user()->hasRole('super_admin')),
                 TextColumn::make('ets_due_effectivity_dt')
-                    ->label('Effectivity Date')
+                    ->label('Start Date')
                     ->dateTime('M d, Y')
                     ->sortable(),
                 TextColumn::make('ets_due_dt')

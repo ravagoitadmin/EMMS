@@ -35,11 +35,11 @@ class LogsRelationManager extends RelationManager
                             ->placeholder('—')
                             ->inlineLabel(),
                         TextEntry::make('detected_at')
-                            ->label('Detected At')
+                            ->label('Time Detected')
                             ->dateTime('M d, Y h:i:s A')
                             ->inlineLabel(),
                         TextEntry::make('received_at')
-                            ->label('Received At')
+                            ->label('Time Received')
                             ->dateTime('M d, Y h:i:s A')
                             ->inlineLabel(),
                     ]),
@@ -53,7 +53,7 @@ class LogsRelationManager extends RelationManager
             ->heading('RFID Tag Logs')
             ->columns([
                 TextColumn::make('detected_at')
-                    ->label('Detected At')
+                    ->label('Time Detected')
                     ->dateTime('M d, Y h:i:s A')
                     ->sortable(),
                 TextColumn::make('yard.name')
@@ -65,7 +65,7 @@ class LogsRelationManager extends RelationManager
                     ->color(fn (string $state): string => $state === 'IN' ? 'success' : 'warning')
                     ->sortable(),
                 TextColumn::make('received_at')
-                    ->label('Received At')
+                    ->label('Time Received')
                     ->dateTime('M d, Y h:i:s A')
                     ->sortable()
                     ->toggleable(isToggledHiddenByDefault: true),

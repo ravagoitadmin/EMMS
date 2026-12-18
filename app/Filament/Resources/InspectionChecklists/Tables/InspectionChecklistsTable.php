@@ -35,7 +35,7 @@ class InspectionChecklistsTable
                     ->label('Items')
                     ->sortable(),
                 TextColumn::make('updated_at')
-                    ->label('Last Changed')
+                    ->label('Last Updated')
                     ->since()
                     ->sortable()
                     ->toggleable(),

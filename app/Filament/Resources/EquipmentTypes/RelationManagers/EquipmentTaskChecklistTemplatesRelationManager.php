@@ -64,7 +64,7 @@ class EquipmentTaskChecklistTemplatesRelationManager extends RelationManager
                     ->relationship(
                         name: 'task',
                         titleAttribute: 'task_name',
-                        modifyQueryUsing: fn($query) => $query
+                        modifyQueryUsing: fn ($query) => $query
                             ->where('task_tut_id', 1)
                             ->where('task_dep_id', Auth::user()->user_dep_id)
                             ->whereNotIn(
@@ -89,7 +89,7 @@ class EquipmentTaskChecklistTemplatesRelationManager extends RelationManager
                             ->unique(
                                 table: Task::class,
                                 column: 'task_name',
-                                modifyRuleUsing: fn(Unique $rule) => $rule->where('task_dep_id', Auth::user()->user_dep_id),
+                                modifyRuleUsing: fn (Unique $rule) => $rule->where('task_dep_id', Auth::user()->user_dep_id),
                                 ignoreRecord: true,
                             )->validationMessages([
                                 'unique' => 'The task name has already been taken.',
@@ -97,7 +97,7 @@ class EquipmentTaskChecklistTemplatesRelationManager extends RelationManager
                     ])
                     ->createOptionModalHeading('New Checklist Task')
                     ->createOptionAction(
-                        fn(Action $action) => $action
+                        fn (Action $action) => $action
                             ->modalWidth(Width::Large)
                             ->mutateFormDataUsing(function (array $data) {
                                 $data['task_tut_id'] = 1;
@@ -131,11 +131,11 @@ class EquipmentTaskChecklistTemplatesRelationManager extends RelationManager
                     ->schema([
                         TextEntry::make('creator.user_fname')
                             ->label('Added By')
-                            ->formatStateUsing(fn($record) => $record->creator
+                            ->formatStateUsing(fn ($record) => $record->creator
                                 ? "{$record->creator->user_fname} {$record->creator->user_lname}"
                                 : '—'),
                         TextEntry::make('etct_created_at')
-                            ->label('Added At')
+                            ->label('Date Added')
                             ->dateTime('M d, Y | h:i A'),
                     ]),
             ]);
@@ -153,12 +153,12 @@ class EquipmentTaskChecklistTemplatesRelationManager extends RelationManager
                 TextColumn::make('creator.user_fname')
                     ->label('Added By')
                     ->formatStateUsing(
-                        fn($record) => $record->creator
+                        fn ($record) => $record->creator
                             ? "{$record->creator->user_fname} {$record->creator->user_lname}"
                             : '—'
                     ),
                 TextColumn::make('etct_created_at')
-                    ->label('Added At')
+                    ->label('Date Added')
                     ->dateTime()
                     ->sortable(),
             ])
@@ -172,7 +172,7 @@ class EquipmentTaskChecklistTemplatesRelationManager extends RelationManager
             ])
             ->headerActions([
                 CreateAction::make()
-                    ->authorize(fn() => Auth::user()->can('create', EquipmentTaskChecklistTemplate::class))
+                    ->authorize(fn () => Auth::user()->can('create', EquipmentTaskChecklistTemplate::class))
                     ->label('Add Checklist Task')
                     ->modalHeading('Add Equipment Checklist Task')
                     ->modalWidth('lg')

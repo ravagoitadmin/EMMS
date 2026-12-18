@@ -46,12 +46,12 @@ class AimsInspectionsTable
                     })
                     ->sortable(),
                 TextColumn::make('inspected_at')
-                    ->label('Inspected On')
+                    ->label('Date Inspected')
                     ->dateTime('M d, Y h:i A')
                     ->placeholder('—')
                     ->sortable(),
                 TextColumn::make('closed_at')
-                    ->label('Closed On')
+                    ->label('Date Closed')
                     ->dateTime('M d, Y h:i A')
                     ->placeholder('—')
                     ->sortable(),

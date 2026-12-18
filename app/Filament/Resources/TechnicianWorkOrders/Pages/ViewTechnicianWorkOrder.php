@@ -4,6 +4,7 @@ namespace App\Filament\Resources\TechnicianWorkOrders\Pages;
 
 use App\Filament\Concerns\HasDetailsTab;
 use App\Filament\Concerns\HasRecordNavigation;
+use App\Filament\Concerns\ShowsStatusUnderHeading;
 use App\Filament\Resources\TechnicianWorkOrders\RelationManagers\LogsRelationManager;
 use App\Filament\Resources\TechnicianWorkOrders\RelationManagers\LogUpdatesRelationManager;
 use App\Filament\Resources\TechnicianWorkOrders\RelationManagers\ReportSubmissionsRelationManager;
@@ -35,6 +36,7 @@ class ViewTechnicianWorkOrder extends ViewRecord
 {
     use HasDetailsTab;
     use HasRecordNavigation;
+    use ShowsStatusUnderHeading;
 
     protected function getRecordNavigationOrder(): array
     {

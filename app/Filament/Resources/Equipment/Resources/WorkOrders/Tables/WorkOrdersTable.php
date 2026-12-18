@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\Equipment\Resources\WorkOrders\Tables;
 
 use App\Filament\Support\WorkOrderFields;
+use App\Models\WorkOrder;
 use Carbon\Carbon;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteBulkAction;
@@ -47,6 +48,7 @@ class WorkOrdersTable
                     ->searchable()
                     ->sortable(),
                 TextColumn::make('status.status_title')
+                    ->formatStateUsing(fn (string $state, WorkOrder $record): string => WorkOrderFields::statusLabel($record, $state))
                     ->label('Status')
                     ->badge()
                     ->color(fn ($record) => $record->status->status_color)

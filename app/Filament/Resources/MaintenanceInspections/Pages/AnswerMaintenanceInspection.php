@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\MaintenanceInspections\Pages;
 
+use App\Filament\Concerns\ShowsStatusUnderHeading;
 use App\Filament\Resources\MaintenanceInspections\MaintenanceInspectionResource;
 use App\Models\MaintenanceInspection;
 use App\Models\MaintenanceInspectionItem;
@@ -37,6 +38,7 @@ use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
 class AnswerMaintenanceInspection extends Page
 {
     use InteractsWithRecord;
+    use ShowsStatusUnderHeading;
 
     protected static string $resource = MaintenanceInspectionResource::class;
 

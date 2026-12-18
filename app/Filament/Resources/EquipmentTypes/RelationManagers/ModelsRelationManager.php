@@ -4,11 +4,8 @@ namespace App\Filament\Resources\EquipmentTypes\RelationManagers;
 
 use App\Models\EquipmentModel;
 use Filament\Actions\Action;
-use Filament\Actions\AssociateAction;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\CreateAction;
-use Filament\Actions\DeleteAction;
-use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\DissociateAction;
 use Filament\Actions\DissociateBulkAction;
 use Filament\Actions\EditAction;
@@ -19,7 +16,6 @@ use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Auth;
@@ -42,6 +38,7 @@ class ModelsRelationManager extends RelationManager
         return $schema
             ->components([
                 TextInput::make('eqmm_name')
+                    ->label('Model Name')
                     ->required()
                     ->maxLength(255),
             ]);
@@ -67,7 +64,7 @@ class ModelsRelationManager extends RelationManager
             ->headerActions([
                 // CreateAction::make(),
                 Action::make('associate_model_to_type')
-                    ->authorize(fn(): bool => Auth::user()->hasPermissionTo('Update:EquipmentResource'))
+                    ->authorize(fn (): bool => Auth::user()->hasPermissionTo('Update:EquipmentResource'))
                     ->label('Associate')
                     ->icon(Heroicon::Link)
                     ->modalHeading('Associate Model')
@@ -79,7 +76,7 @@ class ModelsRelationManager extends RelationManager
                             ->preload()
                             ->options(
                                 // Only show models that currently DO NOT have a type assigned
-                                fn(): array => EquipmentModel::query()
+                                fn (): array => EquipmentModel::query()
                                     ->whereNull('eqmm_eqmt_id')
                                     ->pluck('eqmm_name', 'eqmm_id')
                                     ->toArray()

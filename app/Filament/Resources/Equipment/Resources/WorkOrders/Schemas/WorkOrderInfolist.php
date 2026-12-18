@@ -111,6 +111,7 @@ class WorkOrderInfolist
                             ->schema([
                                 TextEntry::make('status.status_title')
                                     ->label('Status')
+                                    ->formatStateUsing(fn (string $state, $record): string => WorkOrderFields::statusLabel($record, $state))
                                     ->size('lg')
                                     ->weight('bold')
                                     ->color(fn ($record) => $record->status?->status_color)

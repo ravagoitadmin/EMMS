@@ -83,7 +83,7 @@ class NotesRelationManager extends RelationManager
                     ->inlineLabel()
                     ->columnSpanFull(),
                 TextEntry::make('won_created_at')
-                    ->label('Date Noted')
+                    ->label('Date Added')
                     ->inlineLabel()
                     ->columnSpanFull()
                     ->dateTime('M d Y, h:i A'),
@@ -116,7 +116,7 @@ class NotesRelationManager extends RelationManager
                     ->label('Noted By')
                     ->sortable(),
                 TextColumn::make('won_created_at')
-                    ->label('Timestamp')
+                    ->label('Date & Time')
                     ->dateTime('M d Y, h:i A')
                     ->sortable(),
             ])

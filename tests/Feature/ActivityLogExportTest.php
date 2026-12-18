@@ -104,7 +104,7 @@ class ActivityLogExportTest extends TestCase
 
         $row = $this->row($activity);
 
-        $this->assertSame('2026-10-28 10:50:49', $row['When']);
+        $this->assertSame('2026-10-28 10:50:49', $row['Date & Time']);
         $this->assertSame('Janica Murillo', $row['User']);
         $this->assertSame('Updated', $row['Action']);
         $this->assertSame('Asset Tag', $row['Record type']);

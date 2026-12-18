@@ -34,11 +34,13 @@ class TechnicianWorkOrdersTable
                 TextColumn::make('department.dep_name')
                     ->label('Department')
                     ->sortable()
-                    ->visible(fn () => auth()->user()->hasRole('super_admin')),
+                    ->visible(fn () => auth()->user()->hasRole('super_admin'))
+                    ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('wo_title')
                     ->label('Title')
                     ->searchable()
-                    ->wrap(),
+                    ->wrap()
+                    ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('priority.prio_name')
                     ->label('Priority')
                     ->badge()
@@ -50,11 +52,14 @@ class TechnicianWorkOrdersTable
                     ->icon(fn (WorkOrder $record) => $record->status->status_icon)
                     ->sortable(),
                 TextColumn::make('workers')
+                    ->label('Assigned Technicians')
                     ->badge()
                     ->listWithLineBreaks()
                     ->icon('heroicon-o-user-circle')
-                    ->state(fn ($record) => $record->workers->map(fn ($w) => "{$w->user_fname} {$w->user_lname}")->toArray()),
-                WorkOrderFields::requestedAtColumn(),
+                    ->state(fn ($record) => $record->workers->map(fn ($w) => "{$w->user_fname} {$w->user_lname}")->toArray())
+                    ->toggleable(isToggledHiddenByDefault: true),
+                WorkOrderFields::requestedAtColumn()
+                    ->toggleable(isToggledHiddenByDefault: true),
             ])
             ->filters([
                 SelectFilter::make('wo_dep_id')

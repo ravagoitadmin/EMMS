@@ -29,7 +29,7 @@ class RequestorWorkOrderResource extends Resource
 
     public static function getNavigationLabel(): string
     {
-        return auth()->user()->hasRole('super_admin') ? 'Requestor Work Order' : 'Work Order';
+        return auth()->user()->hasRole('super_admin') ? 'Requestor Work Orders' : 'Work Orders';
     }
 
     public static function getModelLabel(): string

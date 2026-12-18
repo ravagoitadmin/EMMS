@@ -61,6 +61,7 @@ class EditLogsRelationManager extends RelationManager
                     ->numeric()
                     ->default(null),
                 DateTimePicker::make('logged_at')
+                    ->label('Date & Time')
                     ->required(),
             ]);
     }
@@ -109,6 +110,7 @@ class EditLogsRelationManager extends RelationManager
                     ->label('Performed By')
                     ->placeholder('System'),
                 TextEntry::make('logged_at')
+                    ->label('Date & Time')
                     ->dateTime('F d, Y h:i A'),
             ]);
     }
@@ -124,6 +126,7 @@ class EditLogsRelationManager extends RelationManager
                     ->placeholder('System')
                     ->sortable(),
                 TextColumn::make('logged_at')
+                    ->label('Date & Time')
                     ->date('F d, Y h:i A')
                     ->sortable(),
             ])

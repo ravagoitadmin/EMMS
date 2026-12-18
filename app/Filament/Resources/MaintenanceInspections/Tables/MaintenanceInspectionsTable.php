@@ -78,12 +78,12 @@ class MaintenanceInspectionsTable
                     ->searchable()
                     ->visibleFrom('md'),
                 TextColumn::make('requested_at')
-                    ->label('Requested On')
+                    ->label('Date Requested')
                     ->dateTime('M d, Y h:i A')
                     ->sortable()
                     ->visibleFrom('md'),
                 TextColumn::make('closed_at')
-                    ->label('Closed On')
+                    ->label('Date Closed')
                     ->dateTime('M d, Y h:i A')
                     ->placeholder('—')
                     ->sortable()

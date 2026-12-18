@@ -71,7 +71,7 @@ class MaintenanceReport extends ReportPage
                     ->color(fn (MaintenanceTask $record): ?string => $record->mt_closed_dt === null && $record->mt_due_dt < now() ? 'danger' : null)
                     ->sortable(),
                 TextColumn::make('mt_closed_dt')
-                    ->label('Closed')
+                    ->label('Date Closed')
                     ->dateTime('M j, Y h:i A')
                     ->placeholder('—')
                     ->sortable(),

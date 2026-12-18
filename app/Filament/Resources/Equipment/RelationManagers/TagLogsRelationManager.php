@@ -46,11 +46,11 @@ class TagLogsRelationManager extends RelationManager
                             ->placeholder('—')
                             ->inlineLabel(),
                         TextEntry::make('detected_at')
-                            ->label('Detected At')
+                            ->label('Time Detected')
                             ->dateTime('M d, Y h:i:s A')
                             ->inlineLabel(),
                         TextEntry::make('received_at')
-                            ->label('Received At')
+                            ->label('Time Received')
                             ->dateTime('M d, Y h:i:s A')
                             ->inlineLabel(),
                     ]),
@@ -65,7 +65,7 @@ class TagLogsRelationManager extends RelationManager
             ->modifyQueryUsing(fn ($query) => $query->with('yard'))
             ->columns([
                 TextColumn::make('detected_at')
-                    ->label('Detected At')
+                    ->label('Time Detected')
                     ->dateTime('M d, Y h:i:s A')
                     ->sortable(),
                 TextColumn::make('tag_id')
@@ -80,7 +80,7 @@ class TagLogsRelationManager extends RelationManager
                     ->color(fn (string $state): string => $state === 'IN' ? 'success' : 'warning')
                     ->sortable(),
                 TextColumn::make('received_at')
-                    ->label('Received At')
+                    ->label('Time Received')
                     ->dateTime('M d, Y h:i:s A')
                     ->sortable()
                     ->toggleable(isToggledHiddenByDefault: true),

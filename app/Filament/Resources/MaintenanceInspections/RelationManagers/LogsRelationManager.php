@@ -25,7 +25,7 @@ class LogsRelationManager extends RelationManager
             ->paginated(false)
             ->columns([
                 TextColumn::make('logged_at')
-                    ->label('When')
+                    ->label('Date & Time')
                     ->dateTime('M d, Y h:i A'),
                 TextColumn::make('action')
                     ->label('Action')

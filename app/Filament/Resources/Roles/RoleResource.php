@@ -122,7 +122,7 @@ class RoleResource extends Resource
                     ->counts('permissions')
                     ->color('primary'),
                 TextColumn::make('updated_at')
-                    ->label(__('filament-shield::filament-shield.column.updated_at'))
+                    ->label('Last Updated')
                     ->dateTime(),
             ])
             ->filters([

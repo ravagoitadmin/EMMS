@@ -25,6 +25,7 @@ class ModelsRelationManager extends RelationManager
         return $schema
             ->components([
                 TextInput::make('eqmm_name')
+                    ->label('Model Name')
                     ->required()
                     ->maxLength(255),
             ]);
@@ -36,6 +37,7 @@ class ModelsRelationManager extends RelationManager
             ->recordTitleAttribute('eqmm_name')
             ->columns([
                 TextColumn::make('eqmm_name')
+                    ->label('Model Name')
                     ->searchable(),
             ])
             ->filters([

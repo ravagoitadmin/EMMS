@@ -31,7 +31,7 @@ class MaintenanceTaskLogInfolist
                             ->placeholder('System / Unknown'),
 
                         TextEntry::make('mtl_dt')
-                            ->label('Log Date')
+                            ->label('Date & Time')
                             ->dateTime('M j, Y h:i A')
                             ->icon('heroicon-m-calendar')
                             ->placeholder('-'),

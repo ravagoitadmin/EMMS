@@ -35,6 +35,7 @@ class ChildrenRelationManager extends RelationManager
         return $schema
             ->components([
                 TextInput::make('eqmc_name')
+                    ->label('Category Name')
                     ->required()
                     ->maxLength(255),
             ]);
@@ -59,7 +60,7 @@ class ChildrenRelationManager extends RelationManager
                 AssociateAction::make(),
             ])
             ->recordUrl(
-                fn(EquipmentCategory $record): string => CategoryResource::getUrl('view', ['record' => $record]),
+                fn (EquipmentCategory $record): string => CategoryResource::getUrl('view', ['record' => $record]),
             )
             ->recordActions([
                 // EditAction::make(),

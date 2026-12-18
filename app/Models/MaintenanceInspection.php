@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Carbon\CarbonInterface;
 use Database\Factories\MaintenanceInspectionFactory;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
@@ -9,6 +10,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 /**
  * A maintenance inspection, done entirely in EMS: requested or created, answered by the technicians, approved by the
@@ -309,6 +311,38 @@ class MaintenanceInspection extends Model
     public function logs(): HasMany
     {
         return $this->hasMany(MaintenanceInspectionLog::class)->orderBy('logged_at')->orderBy('id');
+    }
+
+    /** The latest entry of the inspection's history. */
+    public function latestLog(): HasOne
+    {
+        return $this->hasOne(MaintenanceInspectionLog::class)->latestOfMany(['logged_at', 'id']);
+    }
+
+    /** When something was last logged; an inspection without history counts from when it was requested. */
+    public function lastLoggedAt(): ?CarbonInterface
+    {
+        return $this->latestLog?->logged_at ?? $this->requested_at;
+    }
+
+    /** What that last entry was, in the words of the screens. */
+    public function lastLoggedAction(): ?string
+    {
+        $action = $this->latestLog?->action;
+        $isWithTechnician = $this->status_code === self::CODE_PENDING_TECH;
+
+        return match (true) {
+            $action === 'Approved' && $isWithTechnician => 'Request approved',
+            $action === 'Rejected' && $isWithTechnician => 'Sent back by the verifier',
+            $action === 'Submitted' => 'Answers submitted',
+            default => $action,
+        };
+    }
+
+    /** Newest last entry first. */
+    public function scopeOrderByLastLogged(Builder $query): Builder
+    {
+        return $query->orderByRaw('coalesce((select max(logged_at) from maintenance_inspection_logs where maintenance_inspection_logs.maintenance_inspection_id = maintenance_inspections.id), maintenance_inspections.requested_at) desc');
     }
 
     /**

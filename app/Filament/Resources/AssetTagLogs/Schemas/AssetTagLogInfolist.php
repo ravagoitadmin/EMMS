@@ -24,8 +24,8 @@ class AssetTagLogInfolist
                             ->label('Direction')
                             ->badge()
                             ->color(fn (string $state): string => $state === 'IN' ? 'success' : 'warning'),
-                        TextEntry::make('detected_at')->label('Detected')->dateTime('M d, Y h:i:s A'),
-                        TextEntry::make('received_at')->label('Received')->dateTime('M d, Y h:i:s A'),
+                        TextEntry::make('detected_at')->label('Time Detected')->dateTime('M d, Y h:i:s A'),
+                        TextEntry::make('received_at')->label('Time Received')->dateTime('M d, Y h:i:s A'),
                         TextEntry::make('yard.name')->label('Yard')->placeholder('-'),
                         TextEntry::make('tag_id')
                             ->label('RFID tag')

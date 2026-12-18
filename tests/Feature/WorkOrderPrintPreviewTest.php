@@ -21,7 +21,7 @@ use Tests\TestCase;
 
 /**
  * "Preview" opens the printable work order in the browser with the print dialog ready, for the same people as
- * "Export PDF": managers who may view the work order.
+ * "Export PDF": managers who may view the work order, once the work order is completed and closed.
  */
 class WorkOrderPrintPreviewTest extends TestCase
 {
@@ -142,14 +142,18 @@ class WorkOrderPrintPreviewTest extends TestCase
         }
 
         DB::table('departments')->insert(['dep_id' => 1, 'dep_code' => 'MECH', 'dep_name' => 'Mechanical']);
-        DB::table('statuses')->insert(['status_id' => 'inprog', 'status_title' => 'In Progress', 'status_color' => 'info']);
+        DB::table('statuses')->insert([
+            ['status_id' => 'inprog', 'status_title' => 'In Progress', 'status_color' => 'info'],
+            ['status_id' => 'cmp', 'status_title' => 'Completed', 'status_color' => 'success'],
+        ]);
 
         $this->equipment = Equipment::factory()->equipment()->create(['eqm_name' => 'Forklift 3']);
         $this->workOrder = WorkOrder::query()->forceCreate([
             'wo_no' => 'WOM261209001',
             'wo_eqm_id' => $this->equipment->eqm_id,
             'wo_dep_id' => 1,
-            'wo_status_id' => 'inprog',
+            'wo_status_id' => 'cmp',
+            'wo_closed_dt' => now(),
             'wo_desc' => 'Check the mast chain',
             'wo_created_dt' => now(),
         ]);
@@ -208,6 +212,27 @@ class WorkOrderPrintPreviewTest extends TestCase
 
         Livewire::test(EquipmentViewWorkOrder::class, ['record' => $this->workOrder->wo_id, 'parentRecord' => $this->equipment])
             ->assertActionVisible('previewWorkOrder');
+    }
+
+    public function test_preview_and_export_wait_until_the_work_order_is_completed_and_closed(): void
+    {
+        $this->actingAs($this->user('manager'));
+
+        foreach (['pndwor', 'inprog', 'pca', 'rca', 'cnc', 'rej'] as $status) {
+            $this->workOrder->forceFill(['wo_status_id' => $status])->save();
+
+            Livewire::test(ViewWorkOrder::class, ['record' => $this->workOrder->wo_id])
+                ->assertActionHidden('previewWorkOrder')
+                ->assertActionHidden('exportPdf');
+            // Typing the preview's address does not get around it.
+            $this->get(route('work-orders.print', $this->workOrder))->assertForbidden();
+        }
+
+        $this->workOrder->forceFill(['wo_status_id' => 'cmp'])->save();
+
+        Livewire::test(ViewWorkOrder::class, ['record' => $this->workOrder->wo_id])
+            ->assertActionVisible('previewWorkOrder')
+            ->assertActionVisible('exportPdf');
     }
 
     private function user(string $role, int $departmentId = 1, bool $active = true): AppUser

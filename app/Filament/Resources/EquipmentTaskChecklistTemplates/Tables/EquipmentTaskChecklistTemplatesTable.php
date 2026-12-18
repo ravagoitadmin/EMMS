@@ -15,18 +15,23 @@ class EquipmentTaskChecklistTemplatesTable
         return $table
             ->columns([
                 TextColumn::make('etct_dep_id')
+                    ->label('Department')
                     ->numeric()
                     ->sortable(),
                 TextColumn::make('etct_eqmt_id')
+                    ->label('Equipment Type')
                     ->numeric()
                     ->sortable(),
                 TextColumn::make('etct_task_id')
+                    ->label('Task')
                     ->numeric()
                     ->sortable(),
                 TextColumn::make('etct_created_by')
+                    ->label('Added By')
                     ->numeric()
                     ->sortable(),
                 TextColumn::make('etct_created_at')
+                    ->label('Date Added')
                     ->dateTime()
                     ->sortable(),
             ])

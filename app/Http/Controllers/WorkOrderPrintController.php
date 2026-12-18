@@ -10,7 +10,7 @@ use Illuminate\Support\Facades\Gate;
 
 /**
  * The preview of a printable work order: the same PDF as "Export PDF", shown in the browser with the print dialog
- * already open. Like the export, it is for managers who may view the work order.
+ * already open. Like the export, it is for managers who may view the work order, once it is completed and closed.
  */
 class WorkOrderPrintController extends Controller
 {
@@ -18,6 +18,7 @@ class WorkOrderPrintController extends Controller
     {
         abort_unless(Auth::user()?->is_active && Auth::user()->hasRole('manager'), 403);
         Gate::authorize('view', $workOrder);
+        abort_unless($workOrder->isCompleted(), 403, 'A work order can be printed once it is completed.');
 
         $pdf = $printForm->pdf($workOrder);
         $renderStartedAt = microtime(true);

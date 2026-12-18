@@ -33,6 +33,7 @@ class WorkOrdersTable
                     ->searchable()
                     ->sortable(),
                 TextColumn::make('status.status_title')
+                    ->formatStateUsing(fn (string $state, WorkOrder $record): string => WorkOrderFields::statusLabel($record, $state))
                     ->label('Status')
                     ->badge()
                     ->color(fn (WorkOrder $record) => $record->status->status_color)

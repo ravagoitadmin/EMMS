@@ -34,14 +34,14 @@ class MaintenanceTaskExporter extends Exporter
                 ->label('Due Date')
                 ->formatStateUsing(fn (mixed $state): ?string => $state ? Carbon::parse($state)->format('Y-m-d H:i') : null),
             ExportColumn::make('mt_closed_dt')
-                ->label('Closed')
+                ->label('Date Closed')
                 ->formatStateUsing(fn (mixed $state): ?string => $state ? Carbon::parse($state)->format('Y-m-d H:i') : null),
             ExportColumn::make('mt_scheduled_dt')
-                ->label('Scheduled')
+                ->label('Scheduled Date')
                 ->enabledByDefault(false)
                 ->formatStateUsing(fn (mixed $state): ?string => $state ? Carbon::parse($state)->format('Y-m-d H:i') : null),
             ExportColumn::make('mt_dt')
-                ->label('Created')
+                ->label('Date Added')
                 ->enabledByDefault(false)
                 ->formatStateUsing(fn (mixed $state): ?string => $state ? Carbon::parse($state)->format('Y-m-d H:i') : null),
             ExportColumn::make('mt_remarks')

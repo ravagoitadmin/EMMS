@@ -22,7 +22,7 @@ class LogsRelationManager extends RelationManager
             ->heading('Status changes')
             ->columns([
                 TextColumn::make('reported_at')
-                    ->label('Reported at')
+                    ->label('Time Reported')
                     ->dateTime('M d, Y h:i:s A')
                     ->sortable(),
                 TextColumn::make('is_active')
@@ -31,7 +31,7 @@ class LogsRelationManager extends RelationManager
                     ->formatStateUsing(fn (bool $state): string => $state ? 'Active' : 'Inactive')
                     ->color(fn (bool $state): string => $state ? 'success' : 'danger'),
                 TextColumn::make('received_at')
-                    ->label('Received at')
+                    ->label('Time Received')
                     ->dateTime('M d, Y h:i:s A')
                     ->toggleable(isToggledHiddenByDefault: true),
             ])

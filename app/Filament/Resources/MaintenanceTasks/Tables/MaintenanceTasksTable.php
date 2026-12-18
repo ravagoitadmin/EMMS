@@ -7,7 +7,6 @@ use App\Models\MaintenanceTask;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\EditAction;
-use Filament\Actions\ViewAction;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Model;
@@ -21,8 +20,8 @@ class MaintenanceTasksTable
                 TextColumn::make('status.status_title')
                     ->label('Status')
                     ->badge()
-                    ->color(fn(MaintenanceTask $record): string => $record->status->status_color)
-                    ->icon(fn(MaintenanceTask $record): string => $record->status->status_icon)
+                    ->color(fn (MaintenanceTask $record): string => $record->status->status_color)
+                    ->icon(fn (MaintenanceTask $record): string => $record->status->status_icon)
                     ->sortable(),
 
                 TextColumn::make('mt_eqm_log')
@@ -32,7 +31,7 @@ class MaintenanceTasksTable
 
                 TextColumn::make('department.dep_name')
                     ->label('Department')
-                    ->visible(fn() => auth()->user()->hasRole('super_admin'))
+                    ->visible(fn () => auth()->user()->hasRole('super_admin'))
                     ->searchable()
                     ->sortable(),
 
@@ -45,20 +44,19 @@ class MaintenanceTasksTable
                     ->dateTime('M j, Y h:i A')
                     ->sortable()
                     ->color(
-                        fn($record) =>
-                        $record->mt_closed_dt === null && $record->mt_due_dt < now()
+                        fn ($record) => $record->mt_closed_dt === null && $record->mt_due_dt < now()
                             ? 'danger'
                             : null
                     ),
 
                 TextColumn::make('mt_closed_dt')
-                    ->label('Closed')
+                    ->label('Date Closed')
                     ->dateTime('M j, Y h:i A')
                     ->sortable()
                     ->placeholder('—'),
 
                 TextColumn::make('mt_dt')
-                    ->label('Created')
+                    ->label('Date Added')
                     ->dateTime('M j, Y h:i A')
                     ->sortable()
                     ->toggleable(isToggledHiddenByDefault: true),
@@ -67,7 +65,7 @@ class MaintenanceTasksTable
             ->filters([
                 //
             ])
-            ->recordUrl(fn(Model $record): string => MaintenanceTaskResource::getUrl('view', ['record' => $record]))
+            ->recordUrl(fn (Model $record): string => MaintenanceTaskResource::getUrl('view', ['record' => $record]))
             ->recordActions([
                 EditAction::make(),
             ])

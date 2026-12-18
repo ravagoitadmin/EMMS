@@ -60,7 +60,7 @@ class AddTestLogAction
                     ->required()
                     ->native(false),
                 DateTimePicker::make('detected_at')
-                    ->label('Detected at')
+                    ->label('Time Detected')
                     ->default(now())
                     ->required()
                     ->maxDate(fn (): Carbon => now()->endOfMinute()),

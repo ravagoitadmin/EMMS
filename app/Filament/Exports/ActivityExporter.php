@@ -29,7 +29,7 @@ class ActivityExporter extends Exporter
     {
         return [
             ExportColumn::make('created_at')
-                ->label('When')
+                ->label('Date & Time')
                 ->formatStateUsing(fn (mixed $state): ?string => $state ? Carbon::parse($state)->format('Y-m-d H:i:s') : null),
             ExportColumn::make('user')
                 ->label('User')

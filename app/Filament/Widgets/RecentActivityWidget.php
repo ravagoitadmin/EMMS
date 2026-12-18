@@ -37,7 +37,7 @@ class RecentActivityWidget extends BaseWidget
             ->query(fn () => Activity::query()->with('causer')->latest()->orderByDesc('id'))
             ->columns([
                 TextColumn::make('created_at')
-                    ->label('When')
+                    ->label('Date & Time')
                     ->since()
                     ->description(fn (Activity $record): string => $record->created_at->format('M d, Y h:i A')),
                 TextColumn::make('causer_id')

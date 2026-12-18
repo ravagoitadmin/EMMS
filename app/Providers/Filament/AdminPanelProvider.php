@@ -237,6 +237,16 @@ class AdminPanelProvider extends PanelProvider
                 'panels::auth.login.form.after',
                 fn () => view('auth.socialite.google')
             )
+            // Phones: the main menu links at the bottom of the screen.
+            ->renderHook(
+                PanelsRenderHook::BODY_END,
+                fn () => view('filament.navigation.bottom-bar')
+            )
+            // Phones: the floating Actions button and swiping between records.
+            ->renderHook(
+                PanelsRenderHook::BODY_END,
+                fn () => view('filament.navigation.record-page-mobile')
+            )
             ->plugins([
                 FilamentShieldPlugin::make()
                     ->navigationGroup(function () {

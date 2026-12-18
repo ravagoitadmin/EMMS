@@ -13,18 +13,23 @@ class EquipmentTaskChecklistTemplateForm
         return $schema
             ->components([
                 TextInput::make('etct_dep_id')
+                    ->label('Department')
                     ->required()
                     ->numeric(),
                 TextInput::make('etct_eqmt_id')
+                    ->label('Equipment Type')
                     ->required()
                     ->numeric(),
                 TextInput::make('etct_task_id')
+                    ->label('Task')
                     ->required()
                     ->numeric(),
                 TextInput::make('etct_created_by')
+                    ->label('Added By')
                     ->numeric()
                     ->default(null),
                 DateTimePicker::make('etct_created_at')
+                    ->label('Date Added')
                     ->required(),
             ]);
     }

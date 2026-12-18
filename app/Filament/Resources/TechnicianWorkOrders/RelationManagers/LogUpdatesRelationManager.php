@@ -2,8 +2,8 @@
 
 namespace App\Filament\Resources\TechnicianWorkOrders\RelationManagers;
 
+use App\Filament\Support\WorkOrderFields;
 use Filament\Actions\ViewAction;
-use Filament\Infolists\Components\ImageEntry;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Resources\RelationManagers\RelationManager;
 use Filament\Schemas\Components\Section;
@@ -36,13 +36,13 @@ class LogUpdatesRelationManager extends RelationManager
                     ->columns(2)
                     ->schema([
                         TextEntry::make('wolu_update_note')
-                            ->label('Update Note')
+                            ->label('Progress Update')
                             ->columnSpanFull(),
                         TextEntry::make('by.user_fname')
                             ->label('By')
                             ->formatStateUsing(fn ($record) => "{$record->by->user_fname} {$record->by->user_lname}"),
                         TextEntry::make('wolu_dt')
-                            ->label('Date/Time')
+                            ->label('Date & Time')
                             ->dateTime('M d, Y | h:i A'),
                         TextEntry::make('wolu_attachments')
                             ->label('Attachments')
@@ -82,7 +82,7 @@ class LogUpdatesRelationManager extends RelationManager
             ->defaultSort('wolu_dt', 'desc')
             ->columns([
                 TextColumn::make('wolu_update_note')
-                    ->label('Update Note')
+                    ->label('Progress Update')
                     ->wrap()
                     ->searchable(),
                 ImageColumn::make('wolu_attachments')
@@ -98,7 +98,7 @@ class LogUpdatesRelationManager extends RelationManager
                     ->formatStateUsing(fn ($record) => "{$record->by->user_fname} {$record->by->user_lname}")
                     ->placeholder('—'),
                 TextColumn::make('wolu_dt')
-                    ->label('Timestamp')
+                    ->label('Date & Time')
                     ->dateTime('M d, Y | h:i A')
                     ->sortable(),
             ])
@@ -117,17 +117,14 @@ class LogUpdatesRelationManager extends RelationManager
         return $schema
             ->components([
                 TextEntry::make('wolu_update_note')
-                    ->label('Update Note')
+                    ->label('Progress Update')
                     ->columnSpanFull(),
-                ImageEntry::make('wolu_attachments')
-                    ->label('Attachments')
-                    ->columnSpanFull()
-                    ->imageGallery(),
+                ...WorkOrderFields::photoEntries('wolu_attachments', 'Attachments'),
                 TextEntry::make('wolu_by')
                     ->label('Added by')
                     ->formatStateUsing(fn ($record) => "{$record->by->user_fname} {$record->by->user_lname}"),
                 TextEntry::make('wolu_dt')
-                    ->label('Timestamp')
+                    ->label('Date & Time')
                     ->dateTime('M d, Y | h:i A'),
             ]);
     }

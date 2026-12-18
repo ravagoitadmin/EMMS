@@ -149,7 +149,7 @@ class EquipmentTaskChecklistTemplatesRelationManager extends RelationManager
                                 ? "{$record->creator->user_fname} {$record->creator->user_lname}"
                                 : '—'),
                         TextEntry::make('etct_created_at')
-                            ->label('Added At')
+                            ->label('Date Added')
                             ->dateTime('M d, Y | h:i A'),
                     ]),
             ]);
@@ -172,7 +172,7 @@ class EquipmentTaskChecklistTemplatesRelationManager extends RelationManager
                             : '—'
                     ),
                 TextColumn::make('etct_created_at')
-                    ->label('Added At')
+                    ->label('Date Added')
                     ->dateTime()
                     ->sortable(),
             ])

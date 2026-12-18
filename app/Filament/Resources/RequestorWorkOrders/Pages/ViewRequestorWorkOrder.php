@@ -4,6 +4,7 @@ namespace App\Filament\Resources\RequestorWorkOrders\Pages;
 
 use App\Filament\Concerns\HasDetailsTab;
 use App\Filament\Concerns\HasRecordNavigation;
+use App\Filament\Concerns\ShowsStatusUnderHeading;
 use App\Filament\Resources\RequestorWorkOrders\RelationManagers\LogsRelationManager;
 use App\Filament\Resources\RequestorWorkOrders\RequestorWorkOrderResource;
 use App\Mail\WorkOrderCancellationMail;
@@ -27,6 +28,7 @@ class ViewRequestorWorkOrder extends ViewRecord
 {
     use HasDetailsTab;
     use HasRecordNavigation;
+    use ShowsStatusUnderHeading;
 
     protected function getRecordNavigationOrder(): array
     {

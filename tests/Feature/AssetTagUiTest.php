@@ -323,7 +323,7 @@ class AssetTagUiTest extends TestCase
 
         $html = AssetTagInfolist::configure(Schema::make($host))->record($tag)->toHtml();
 
-        foreach (['Assigned By', 'Assigned On', 'Scanned By', 'Scanned On', 'Status', 'Janica Murillo', 'Nole Gonowon', 'Jul 18, 2024 04:50 PM', 'Jul 18, 2024 04:55 PM', 'Active', 'E2005142050D0272149077D5'] as $expected) {
+        foreach (['Assigned By', 'Date Assigned', 'Scanned By', 'Date Scanned', 'Status', 'Janica Murillo', 'Nole Gonowon', 'Jul 18, 2024 04:50 PM', 'Jul 18, 2024 04:55 PM', 'Active', 'E2005142050D0272149077D5'] as $expected) {
             $this->assertStringContainsString($expected, $html, $expected);
         }
     }

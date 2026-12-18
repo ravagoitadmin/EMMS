@@ -47,7 +47,7 @@ class RfidTagInfolist
                             ->state(fn (AssetTag $record): ?string => $record->assignedBy?->activityLabel())
                             ->placeholder('—'),
                         TextEntry::make('assigned_date')
-                            ->label('Assigned On')
+                            ->label('Date Assigned')
                             ->dateTime('M d, Y h:i A')
                             ->placeholder('—'),
                         TextEntry::make('scanned_by')
@@ -55,7 +55,7 @@ class RfidTagInfolist
                             ->state(fn (AssetTag $record): ?string => $record->scannedBy?->activityLabel())
                             ->placeholder('—'),
                         TextEntry::make('scanned_date')
-                            ->label('Scanned On')
+                            ->label('Date Scanned')
                             ->dateTime('M d, Y h:i A')
                             ->placeholder('—'),
                     ]),

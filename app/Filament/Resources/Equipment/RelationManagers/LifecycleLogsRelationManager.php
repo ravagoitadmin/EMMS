@@ -56,6 +56,7 @@ class LifecycleLogsRelationManager extends RelationManager
                     ->relationship('action', 'a_id')
                     ->required(),
                 Select::make('status_id')
+                    ->label('Status')
                     ->relationship('status', 'status_id')
                     ->required(),
                 TextInput::make('deploy_to_loc_id')
@@ -71,6 +72,7 @@ class LifecycleLogsRelationManager extends RelationManager
                     ->numeric()
                     ->default(null),
                 DateTimePicker::make('logged_at')
+                    ->label('Date & Time')
                     ->required(),
             ]);
     }
@@ -120,7 +122,7 @@ class LifecycleLogsRelationManager extends RelationManager
                             ->label('Performed By')
                             ->placeholder('—'),
                         TextEntry::make('logged_at')
-                            ->label('Logged At')
+                            ->label('Date & Time')
                             ->dateTime('M d, Y h:i A'),
                     ]),
             ])->columns(1);

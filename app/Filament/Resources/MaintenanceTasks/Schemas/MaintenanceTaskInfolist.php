@@ -21,19 +21,19 @@ class MaintenanceTaskInfolist
                     ->schema([
                         TextEntry::make('mt_eqm_log')
                             ->label('Equipment')
-                            ->url(fn($record) => EquipmentResource::getUrl('view', ['record' => $record->mt_eqm_id]))
+                            ->url(fn ($record) => EquipmentResource::getUrl('view', ['record' => $record->mt_eqm_id]))
                             ->openUrlInNewTab()
                             ->icon('heroicon-o-arrow-top-right-on-square')
                             ->iconPosition(IconPosition::After),
 
                         TextEntry::make('department.dep_name')
                             ->label('Department')
-                            ->visible(fn() => once(fn() => auth()->user()->hasRole('super_admin'))),
+                            ->visible(fn () => once(fn () => auth()->user()->hasRole('super_admin'))),
 
                         TextEntry::make('mt_task_log')
                             ->label('Task')
                             ->placeholder('-')
-                            ->url(fn($record) => TaskResource::getUrl('view', ['record' => $record->mt_task_id]))
+                            ->url(fn ($record) => TaskResource::getUrl('view', ['record' => $record->mt_task_id]))
                             ->openUrlInNewTab()
                             ->icon('heroicon-o-arrow-top-right-on-square')
                             ->iconPosition(IconPosition::After),
@@ -41,15 +41,14 @@ class MaintenanceTaskInfolist
                         TextEntry::make('status.status_title')
                             ->label('Status')
                             ->badge()
-                            ->color(fn(MaintenanceTask $record): string => $record->status?->status_color)
-                            ->icon(fn(MaintenanceTask $record): string => $record->status->status_icon),
+                            ->color(fn (MaintenanceTask $record): string => $record->status?->status_color)
+                            ->icon(fn (MaintenanceTask $record): string => $record->status->status_icon),
                         TextEntry::make('mt_due_dt')
                             ->label('Due Date')
                             ->dateTime('M j, Y h:i A')
                             ->placeholder('-')
                             ->color(
-                                fn($record) =>
-                                $record->mt_closed_dt === null && $record->mt_due_dt < now()
+                                fn ($record) => $record->mt_closed_dt === null && $record->mt_due_dt < now()
                                     ? 'danger'
                                     : null
                             ),
@@ -68,19 +67,19 @@ class MaintenanceTaskInfolist
                             ->dateTime('M j, Y h:i A'),
 
                         TextEntry::make('mt_closed_dt')
-                            ->label('Closed Date')
+                            ->label('Date Closed')
                             ->dateTime('M j, Y h:i A')
                             ->placeholder('-'),
 
                         TextEntry::make('createdBy.user_fname')
-                            ->label('Created By')
-                            ->formatStateUsing(fn($record) => $record?->createdBy
+                            ->label('Added By')
+                            ->formatStateUsing(fn ($record) => $record?->createdBy
                                 ? "{$record->createdBy->user_fname} {$record->createdBy->user_lname}"
                                 : '-')
                             ->placeholder('-'),
 
                         TextEntry::make('mt_dt')
-                            ->label('Created At')
+                            ->label('Date Added')
                             ->dateTime('M j, Y h:i A'),
                     ]),
             ]);

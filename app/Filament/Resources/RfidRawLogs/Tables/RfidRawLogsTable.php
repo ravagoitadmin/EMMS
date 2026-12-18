@@ -21,7 +21,7 @@ class RfidRawLogsTable
             ->paginated([25, 50, 100])
             ->columns([
                 TextColumn::make('received_at')
-                    ->label('Received')
+                    ->label('Time Received')
                     ->dateTime()
                     ->sortable(),
                 TextColumn::make('tag_id')
@@ -35,7 +35,7 @@ class RfidRawLogsTable
                     ->sortable()
                     ->color(fn (string $state): string => $state === 'IN' ? 'success' : 'warning'),
                 TextColumn::make('detected_at')
-                    ->label('Detected')
+                    ->label('Time Detected')
                     ->dateTime()
                     ->sortable(),
                 TextColumn::make('yard.name')
@@ -57,7 +57,7 @@ class RfidRawLogsTable
                     ->sortable()
                     ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('processed_at')
-                    ->label('Processed')
+                    ->label('Time Processed')
                     ->dateTime()
                     ->sortable()
                     ->toggleable(isToggledHiddenByDefault: true),

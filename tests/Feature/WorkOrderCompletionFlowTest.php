@@ -2,23 +2,50 @@
 
 namespace Tests\Feature;
 
+use App\Filament\Pages\WorkOrderReport;
+use App\Filament\Resources\Departments\Pages\ViewDepartment;
+use App\Filament\Resources\Equipment\Pages\ViewEquipment;
+use App\Filament\Resources\Equipment\RelationManagers\WorkOrdersRelationManager;
+use App\Filament\Resources\Equipment\Resources\WorkOrders\Pages\ViewWorkOrder as EquipmentViewWorkOrder;
+use App\Filament\Resources\Equipment\Resources\WorkOrders\RelationManagers\LogUpdatesRelationManager as EquipmentLogUpdatesRelationManager;
+use App\Filament\Resources\Equipment\Resources\WorkOrders\WorkOrderResource as EquipmentWorkOrderResource;
+use App\Filament\Resources\RequestorWorkOrders\Pages\ViewRequestorWorkOrder;
+use App\Filament\Resources\TechnicianWorkOrders\Pages\ListTechnicianWorkOrders;
 use App\Filament\Resources\TechnicianWorkOrders\Pages\ViewTechnicianWorkOrder;
+use App\Filament\Resources\TechnicianWorkOrders\RelationManagers\LogUpdatesRelationManager as TechnicianLogUpdatesRelationManager;
+use App\Filament\Resources\TechnicianWorkOrders\TechnicianWorkOrderResource;
 use App\Filament\Resources\WorkOrders\Pages\CreateWorkOrder;
+use App\Filament\Resources\WorkOrders\Pages\ListWorkOrders;
 use App\Filament\Resources\WorkOrders\Pages\ViewWorkOrder;
+use App\Filament\Resources\WorkOrders\RelationManagers\LogUpdatesRelationManager;
+use App\Filament\Resources\WorkOrders\RelationManagers\ReportSubmissionsRelationManager;
+use App\Filament\Resources\WorkOrders\WorkOrderResource;
 use App\Filament\Support\WorkOrderFields;
+use App\Filament\Widgets\ApprovalsQueueWidget;
+use App\Filament\Widgets\DashboardStatsOverview;
+use App\Filament\Widgets\InspectionsWaitingWidget;
+use App\Filament\Widgets\MyPendingWorkOrdersWidget;
 use App\Mail\WorkOrderAssignedMail;
 use App\Models\AppUser;
 use App\Models\AssetType;
 use App\Models\Equipment;
+use App\Models\ReportSubmission;
 use App\Models\TechnicianWorkOrder;
 use App\Models\WorkOrder;
+use App\Models\WorkOrderLogUpdate;
+use App\Services\WorkOrders\WorkOrderPrintForm;
+use Carbon\CarbonInterface;
+use Filament\Actions\ActionGroup;
+use Filament\Actions\Testing\TestAction;
 use Filament\Facades\Filament;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Wizard;
+use Filament\Tables\Columns\Column;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Storage;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
 use Spatie\Permission\Models\Permission;
@@ -173,11 +200,24 @@ class WorkOrderCompletionFlowTest extends TestCase
             $table->string('wolu_reply_token')->nullable();
         });
 
+        Schema::create('report_submissions', function (Blueprint $table): void {
+            $table->id('rs_id');
+            $table->unsignedBigInteger('rs_wo_id');
+            $table->date('rs_work_date');
+            $table->unsignedBigInteger('rs_submitted_by');
+            $table->timestamp('rs_submitted_dt')->nullable();
+        });
+
+        Schema::create('worker_reports', function (Blueprint $table): void {
+            $table->unsignedBigInteger('wr_rs_id');
+            $table->unsignedBigInteger('wr_worker_id');
+        });
+
         app(PermissionRegistrar::class)->forgetCachedPermissions();
         AssetType::flushIdCache();
 
         foreach ([
-            'manager' => ['ViewAny:WorkOrderResource', 'View:WorkOrderResource', 'AddUpdate:WorkOrderResource', 'ApproveCompletion:WorkOrderResource', 'RejectCompletion:WorkOrderResource', 'CancelWorkOrder:WorkOrderResource'],
+            'manager' => ['ViewAny:WorkOrderResource', 'View:WorkOrderResource', 'AddUpdate:WorkOrderResource', 'ApproveCompletion:WorkOrderResource', 'RejectCompletion:WorkOrderResource', 'CancelWorkOrder:WorkOrderResource', 'View:WorkOrderReport'],
             'technician' => ['ViewAny:TechnicianWorkOrderResource', 'View:TechnicianWorkOrderResource', 'AddUpdate:TechnicianWorkOrderResource', 'RequestCompletion:TechnicianWorkOrderResource'],
         ] as $roleName => $permissions) {
             $role = Role::create(['name' => $roleName, 'guard_name' => 'web']);
@@ -511,6 +551,18 @@ class WorkOrderCompletionFlowTest extends TestCase
             && str_contains($mail->envelope()->subject, 'Action Required'));
     }
 
+    public function test_the_managers_actions_menu_does_not_hold_a_second_actions_button(): void
+    {
+        $header = collect($this->managerPage()->instance()->getCachedHeaderActions());
+
+        $nested = $header->whereInstanceOf(ActionGroup::class)
+            ->flatMap(fn (ActionGroup $group): array => $group->getActions())
+            ->whereInstanceOf(ActionGroup::class);
+
+        $this->assertNotEmpty($nested, 'The page has its own group inside the menu.');
+        $this->assertTrue($nested->every(fn (ActionGroup $group): bool => ! $group->hasDropdown()), 'It is listed in the menu, not as another button.');
+    }
+
     public function test_the_work_cannot_end_before_it_began(): void
     {
         $this->technicianPage($this->firstTechnician)
@@ -594,9 +646,35 @@ class WorkOrderCompletionFlowTest extends TestCase
             ->assertHasNoFormErrors();
 
         $workOrder = $this->workOrder->fresh();
-        $this->assertSame('rca', $workOrder->wo_status_id);
+        // Back with the technicians, as work in progress, with what to fix.
+        $this->assertSame('inprog', $workOrder->wo_status_id);
         $this->assertNull($workOrder->wo_closed_dt);
         $this->assertSame('Photo of the new hose is missing', $workOrder->sendBackNote());
+        $this->technicianPage($this->firstTechnician)
+            ->assertSee('Sent back by the manager')
+            ->assertSee('Photo of the new hose is missing');
+        $this->assertStringContainsString('Completion rejected by', json_encode(app(WorkOrderPrintForm::class)->fields($workOrder)));
+
+        // Once it is submitted again the note no longer applies.
+        $this->submitAsFirstTechnician();
+        $this->assertNull($this->workOrder->fresh()->sendBackNote());
+    }
+
+    public function test_work_in_progress_that_was_never_sent_back_shows_no_notice(): void
+    {
+        $this->assertFalse($this->workOrder->fresh()->wasSentBack());
+        $this->technicianPage($this->firstTechnician)->assertDontSee('Sent back by the manager');
+    }
+
+    public function test_the_in_progress_status_is_spelled_without_a_hyphen(): void
+    {
+        DB::table('statuses')->where('status_id', 'inprog')->update(['status_title' => 'In-Progress']);
+        DB::table('work_order_logs')->insert(['wol_wo_id' => $this->workOrder->wo_id, 'wol_status_id' => 'inprog', 'wol_status_log' => 'In-Progress']);
+
+        (require base_path('database/migrations/2026_12_18_103631_rename_in_progress_status_title.php'))->up();
+
+        $this->assertSame('In Progress', DB::table('statuses')->where('status_id', 'inprog')->value('status_title'));
+        $this->assertSame(0, DB::table('work_order_logs')->where('wol_status_log', 'In-Progress')->count());
     }
 
     public function test_after_being_sent_back_either_technician_can_fix_and_submit_again_with_the_form_filled_in(): void
@@ -633,13 +711,13 @@ class WorkOrderCompletionFlowTest extends TestCase
         $secondTab = $this->managerPage()->mountAction('approve');
 
         $firstTab->callAction('reject', ['wol_note' => 'Add the part number'])->assertHasNoFormErrors();
-        $this->assertSame('rca', $this->workOrder->fresh()->wo_status_id);
+        $this->assertSame('inprog', $this->workOrder->fresh()->wo_status_id);
 
         $secondTab->callMountedAction();
         $this->assertPageWasOutOfDate();
 
         $workOrder = $this->workOrder->fresh();
-        $this->assertSame('rca', $workOrder->wo_status_id);
+        $this->assertSame('inprog', $workOrder->wo_status_id);
         $this->assertNull($workOrder->wo_closed_dt);
         $this->assertSame(0, DB::table('work_order_logs')->where('wol_a_id', 'approve')->count());
     }
@@ -668,5 +746,300 @@ class WorkOrderCompletionFlowTest extends TestCase
 
         $this->workOrder->forceFill(['wo_status_id' => 'cmp'])->save();
         $this->assertFalse($this->manager->can('cancelWorkOrder', $this->workOrder->fresh()));
+    }
+
+    public function test_the_manager_sees_the_daily_work_reports_on_the_work_order(): void
+    {
+        $report = ReportSubmission::create([
+            'rs_wo_id' => $this->workOrder->wo_id,
+            'rs_work_date' => today()->toDateString(),
+            'rs_submitted_by' => $this->firstTechnician->user_id,
+            'rs_submitted_dt' => now(),
+        ]);
+        $report->workers()->sync([$this->secondTechnician->user_id]);
+
+        $this->assertContains(ReportSubmissionsRelationManager::class, WorkOrderResource::getRelations());
+        $this->assertContains(ReportSubmissionsRelationManager::class, EquipmentWorkOrderResource::getRelations());
+
+        $this->actingAs($this->manager);
+
+        Livewire::test(ReportSubmissionsRelationManager::class, ['ownerRecord' => $this->workOrder, 'pageClass' => ViewWorkOrder::class])
+            ->assertCanSeeTableRecords([$report])
+            ->assertSee('Daily Work Reports')
+            ->assertActionDoesNotExist(TestAction::make('create')->table())
+            ->assertActionDoesNotExist(TestAction::make('edit')->table($report))
+            ->assertActionDoesNotExist(TestAction::make('delete')->table($report));
+    }
+
+    public function test_the_manager_reads_work_waiting_for_approval_as_pending_completion_approval(): void
+    {
+        $this->submitAsFirstTechnician();
+
+        $this->managerPage()
+            ->assertSee('Pending Completion Approval')
+            ->assertDontSee('Waiting for Manager Approval');
+
+        $this->technicianPage($this->firstTechnician)
+            ->assertSee('Waiting for Manager Approval')
+            ->assertDontSee('Pending Completion Approval');
+    }
+
+    public function test_the_managers_work_order_page_refreshes_itself_every_30_seconds(): void
+    {
+        $page = $this->managerPage()
+            ->assertSeeHtml('wire:poll.30s="$refresh"')
+            ->assertActionHidden('approve');
+
+        $this->submitAsFirstTechnician();
+        $this->actingAs($this->manager);
+
+        // What the poll does: the status and the buttons catch up without reloading the page.
+        $page->call('$refresh')
+            ->assertSee('Pending Completion Approval')
+            ->assertActionVisible('approve');
+    }
+
+    public function test_the_managers_lists_show_pending_completion_approval_too(): void
+    {
+        // The list sorts its filter choices with MySQL's FIELD(), which SQLite does not have.
+        DB::connection()->getPdo()->sqliteCreateFunction('FIELD', fn ($value, ...$list): int => (int) array_search($value, $list, false) + 1);
+        $this->submitAsFirstTechnician();
+        $this->actingAs($this->manager);
+
+        $assetPage = ['ownerRecord' => $this->equipment, 'pageClass' => ViewEquipment::class];
+
+        foreach ([
+            ListWorkOrders::class => [],
+            ApprovalsQueueWidget::class => [],
+            WorkOrderReport::class => [],
+            WorkOrdersRelationManager::class => $assetPage,
+        ] as $list => $parameters) {
+            Livewire::test($list, $parameters)
+                ->assertTableColumnFormattedStateSet('status.status_title', 'Pending Completion Approval', $this->workOrder->wo_id)
+                ->assertDontSee('Waiting for Manager Approval');
+        }
+    }
+
+    public function test_statuses_waiting_for_the_manager_are_colored_amber(): void
+    {
+        DB::table('statuses')->where('status_id', 'pca')->update(['status_color' => 'primary']);
+        DB::table('statuses')->insert(['status_id' => 'pndwor', 'status_title' => 'New Request - Waiting for Manager', 'status_color' => 'primary']);
+
+        (require base_path('database/migrations/2026_12_18_091731_color_statuses_waiting_for_the_manager_as_warning.php'))->up();
+
+        $colors = DB::table('statuses')->pluck('status_color', 'status_id');
+        $this->assertSame('warning', $colors['pca']);
+        $this->assertSame('warning', $colors['pndwor']);
+        $this->assertSame('success', $colors['cmp']);
+    }
+
+    public function test_a_technicians_dashboard_lists_the_work_orders_they_still_have_to_act_on(): void
+    {
+        $returned = $this->otherWorkOrder('inprog', $this->firstTechnician);
+        $returned->update(['wo_completion_requested_dt' => now()]);
+        $waitingForManager = $this->otherWorkOrder('pca', $this->firstTechnician);
+        $completed = $this->otherWorkOrder('cmp', $this->firstTechnician);
+        $someoneElses = $this->otherWorkOrder('inprog', $this->outsideTechnician);
+        $this->actingAs($this->firstTechnician);
+
+        $this->assertTrue(MyPendingWorkOrdersWidget::canView());
+
+        Livewire::test(MyPendingWorkOrdersWidget::class)
+            ->assertSee('My Pending Work Orders')
+            ->assertSee('Sent back by the manager')
+            // Sent back work comes first, work already with the manager last.
+            ->assertCanSeeTableRecords([TechnicianWorkOrder::find($returned->wo_id), TechnicianWorkOrder::find($this->workOrder->wo_id), TechnicianWorkOrder::find($waitingForManager->wo_id)], inOrder: true)
+            ->assertCanNotSeeTableRecords(TechnicianWorkOrder::findMany([$completed->wo_id, $someoneElses->wo_id]))
+            ->assertSeeHtml(TechnicianWorkOrderResource::getUrl('view', ['record' => $returned->wo_id]));
+
+        $this->actingAs($this->manager);
+        $this->assertFalse(MyPendingWorkOrdersWidget::canView());
+        Livewire::test(ApprovalsQueueWidget::class)->assertSee('Waiting for Your Approval');
+    }
+
+    public function test_what_is_waiting_for_someone_is_at_the_top_of_the_dashboard(): void
+    {
+        foreach ([MyPendingWorkOrdersWidget::class, ApprovalsQueueWidget::class] as $workOrders) {
+            $this->assertLessThan(InspectionsWaitingWidget::getSort(), $workOrders::getSort(), $workOrders);
+        }
+
+        $this->assertLessThan(DashboardStatsOverview::getSort(), InspectionsWaitingWidget::getSort());
+    }
+
+    public function test_the_managers_dashboard_shows_when_each_work_order_was_last_logged_not_when_it_was_submitted(): void
+    {
+        $this->travelTo('2026-12-18 12:00:00');
+        $submitted = $this->otherWorkOrder('pca', $this->firstTechnician);
+        $submitted->update(['wo_created_dt' => now()->subDays(9)]);
+        $this->logged($submitted, 'create', 'Created', now()->subDays(9));
+        $this->logged($submitted, 'reqcom', 'Submitted Completed Work', now()->subHours(2));
+        $sentAgain = $this->otherWorkOrder('pca', $this->secondTechnician);
+        $sentAgain->update(['wo_created_dt' => now()->subDay()]);
+        $this->logged($sentAgain, 'reqcom', 'Submitted Completed Work', now()->subHours(5));
+        $this->actingAs($this->manager);
+
+        Livewire::test(ApprovalsQueueWidget::class)
+            ->assertSee('Huling Nangyari')
+            ->assertDontSee('Last Update')
+            ->assertDontSee('Date Submitted')
+            ->assertTableColumnFormattedStateSet('last_logged_at', '2 hours ago', $submitted->wo_id)
+            ->assertTableColumnHasDescription('last_logged_at', 'Submitted Completed Work · Dec 18, 2026 10:00 AM', $submitted->wo_id)
+            // Waiting the longest since its last entry comes first, however old the work order is.
+            ->assertCanSeeTableRecords([$sentAgain, $submitted], inOrder: true);
+    }
+
+    public function test_a_technicians_dashboard_says_what_was_logged_last_and_when(): void
+    {
+        $this->travelTo('2026-12-18 12:00:00');
+        $this->logged($this->workOrder, 'create', 'Created', now()->subDays(3));
+        $sentBack = $this->otherWorkOrder('inprog', $this->firstTechnician);
+        $sentBack->update(['wo_completion_requested_dt' => now()->subDay()]);
+        $this->logged($sentBack, 'reqcom', 'Submitted Completed Work', now()->subDay());
+        $this->logged($sentBack, 'reject', 'Rejected', now()->subHour());
+        $neverLogged = $this->otherWorkOrder('inprog', $this->firstTechnician);
+        $neverLogged->update(['wo_created_dt' => now()->subDays(10)]);
+        $this->actingAs($this->firstTechnician);
+
+        Livewire::test(MyPendingWorkOrdersWidget::class)
+            ->assertTableColumnHasDescription('status.status_title', 'Sent back by the manager · 1 hour ago', $sentBack->wo_id)
+            ->assertTableColumnHasDescription('status.status_title', 'Created · 3 days ago', $this->workOrder->wo_id)
+            ->assertTableColumnHasDescription('status.status_title', 'Created · 1 week ago', $neverLogged->wo_id)
+            ->assertCanSeeTableRecords(TechnicianWorkOrder::query()->findMany([$sentBack->wo_id, $neverLogged->wo_id, $this->workOrder->wo_id])
+                ->sortBy(fn (TechnicianWorkOrder $record): int => array_search($record->wo_id, [$sentBack->wo_id, $neverLogged->wo_id, $this->workOrder->wo_id], true))
+                ->values(), inOrder: true);
+    }
+
+    private function logged(WorkOrder $workOrder, string $actionId, string $pastTense, CarbonInterface $at): void
+    {
+        $workOrder->logs()->create(['wol_a_id' => $actionId, 'wol_a_log' => $pastTense, 'wol_dt' => $at]);
+    }
+
+    public function test_the_status_is_right_under_the_page_title_so_a_phone_user_does_not_scroll_for_it(): void
+    {
+        foreach (['ViewAny:RequestorWorkOrderResource', 'View:RequestorWorkOrderResource', 'ViewAny:EquipmentResource', 'View:EquipmentResource'] as $permission) {
+            $this->manager->givePermissionTo(Permission::create(['name' => $permission, 'guard_name' => 'web']));
+        }
+
+        $technician = $this->technicianPage($this->firstTechnician)->assertSeeHtml('fi-header-subheading');
+        $this->assertSame('Status: In Progress', $this->underTitle($technician));
+
+        // The page shows the new status right after the button that changed it.
+        $technician->callAction('requestCompletion', $this->completionAnswers())->assertHasNoFormErrors();
+        $this->assertSame('Status: Waiting for Manager Approval', $this->underTitle($technician));
+
+        $this->actingAs($this->manager);
+        $onAsset = ['record' => $this->workOrder->wo_id, 'parentRecord' => $this->equipment];
+
+        foreach ([
+            $this->managerPage(),
+            Livewire::test(EquipmentViewWorkOrder::class, $onAsset),
+        ] as $page) {
+            $this->assertSame('Status: Pending Completion Approval', $this->underTitle($page));
+        }
+
+        $this->assertSame('Status: Pending Completion Approval', $this->underTitle(Livewire::test(ViewRequestorWorkOrder::class, ['record' => $this->workOrder->wo_id])));
+    }
+
+    public function test_a_page_with_only_an_edit_button_gives_it_an_icon_for_the_round_phone_button(): void
+    {
+        foreach (['ViewAny:DepartmentResource', 'View:DepartmentResource', 'Update:DepartmentResource'] as $permission) {
+            $this->manager->givePermissionTo(Permission::create(['name' => $permission, 'guard_name' => 'web']));
+        }
+
+        $this->actingAs($this->manager);
+
+        $edit = collect(Livewire::test(ViewDepartment::class, ['record' => 1])->instance()->getCachedHeaderActions())->last();
+
+        $this->assertSame('edit', $edit->getName());
+        $this->assertNotNull($edit->getIcon());
+        $this->assertStringContainsString('ems-floating-actions', (string) $edit->getExtraAttributeBag()->get('class'));
+    }
+
+    public function test_managers_who_may_send_completed_work_back_may_also_approve_it(): void
+    {
+        // The roles as they were: sending back was ticked for managers, approving never was.
+        Role::findByName('manager')->revokePermissionTo('ApproveCompletion:WorkOrderResource');
+        app(PermissionRegistrar::class)->forgetCachedPermissions();
+        $this->submitAsFirstTechnician();
+        $this->actingAs($this->manager->fresh());
+        $this->assertFalse(auth()->user()->can('approveCompletion', $this->workOrder->fresh()));
+
+        (require base_path('database/migrations/2026_12_18_120000_let_managers_approve_completed_work.php'))->up();
+
+        $this->actingAs($this->manager->fresh());
+        Livewire::test(ViewWorkOrder::class, ['record' => $this->workOrder->wo_id])
+            ->assertActionVisible('approve')
+            ->assertActionVisible('reject');
+        $this->assertFalse(Role::findByName('technician')->hasPermissionTo('ApproveCompletion:WorkOrderResource'));
+    }
+
+    private function underTitle(Testable $page): string
+    {
+        return trim((string) preg_replace('/\s+/', ' ', strip_tags((string) $page->instance()->getSubheading())));
+    }
+
+    private function otherWorkOrder(string $status, AppUser $technician): WorkOrder
+    {
+        $workOrder = $this->workOrder->replicate();
+        $workOrder->forceFill(['wo_no' => "WO-{$status}-{$technician->user_id}", 'wo_status_id' => $status])->save();
+        $workOrder->workers()->sync([$technician->user_id]);
+
+        return $workOrder;
+    }
+
+    public function test_a_technicians_work_order_tables_start_with_only_four_columns(): void
+    {
+        $this->actingAs($this->firstTechnician);
+
+        foreach ([ListTechnicianWorkOrders::class, MyPendingWorkOrdersWidget::class] as $page) {
+            $shown = collect(Livewire::test($page)->instance()->getTable()->getColumns())
+                ->reject(fn (Column $column): bool => $column->isHidden() || $column->isToggledHidden())
+                ->keys()
+                ->all();
+
+            $this->assertSame(['wo_no', 'equipment.eqm_name', 'priority.prio_name', 'status.status_title'], $shown, $page);
+        }
+    }
+
+    public function test_the_photos_of_the_finished_work_can_be_opened_and_downloaded(): void
+    {
+        Storage::fake(config('filament.default_filesystem_disk'));
+        $this->submitAsFirstTechnician();
+        $this->workOrder->fresh()->update(['wo_completion_attachments' => ['finished.jpg', 'gauge.png']]);
+
+        foreach ([$this->managerPage(), $this->technicianPage($this->firstTechnician)] as $page) {
+            $page->assertSeeHtml('download="finished.jpg"')
+                ->assertSeeHtml('download="gauge.png"')
+                ->assertSeeHtml('data-viewer-gallery');
+        }
+    }
+
+    public function test_the_photos_of_a_progress_update_can_be_opened_and_downloaded(): void
+    {
+        Storage::fake(config('filament.default_filesystem_disk'));
+        $update = WorkOrderLogUpdate::create([
+            'wolu_wo_id' => $this->workOrder->wo_id,
+            'wolu_update_note' => 'Hose replaced',
+            'wolu_attachments' => ['hose.jpg'],
+            'wolu_by' => $this->firstTechnician->user_id,
+            'wolu_dt' => now(),
+        ]);
+
+        foreach ([
+            [$this->manager, LogUpdatesRelationManager::class, ViewWorkOrder::class],
+            [$this->manager, EquipmentLogUpdatesRelationManager::class, ViewWorkOrder::class],
+            [$this->firstTechnician, TechnicianLogUpdatesRelationManager::class, ViewTechnicianWorkOrder::class],
+        ] as [$user, $tab, $pageClass]) {
+            $this->actingAs($user);
+
+            $component = Livewire::test($tab, ['ownerRecord' => $this->workOrder, 'pageClass' => $pageClass])
+                ->mountAction(TestAction::make('view')->table($update))
+                ->instance();
+            // The window is not part of the test page's HTML, so its layout is rendered directly.
+            $window = $component->getSchema($component->getMountedActionSchemaName())->toHtml();
+
+            $this->assertStringContainsString('download="hose.jpg"', $window, $tab);
+            $this->assertStringContainsString('data-viewer-gallery', $window, $tab);
+        }
     }
 }
