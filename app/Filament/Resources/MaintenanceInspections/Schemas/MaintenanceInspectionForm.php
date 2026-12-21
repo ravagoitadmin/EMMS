@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\MaintenanceInspections\Schemas;
 
+use App\Filament\Support\WorkOrderFields;
 use App\Models\AppUser;
 use App\Models\Department;
 use App\Models\Equipment;
@@ -165,6 +166,8 @@ class MaintenanceInspectionForm
                             ->searchable()
                             ->visible(fn (): bool => ! static::isRequestMode())
                             ->helperText('Optional. Users with the Verifier role in this department.'),
+                        WorkOrderFields::requestedAt('requested_at')
+                            ->columnSpanFull(),
                         Textarea::make('note')
                             ->label(fn (): string => static::isRequestMode() ? 'Why is it needed?' : 'Note for the technicians')
                             ->rows(3)

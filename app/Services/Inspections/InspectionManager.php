@@ -9,6 +9,7 @@ use App\Models\Equipment;
 use App\Models\InspectionChecklist;
 use App\Models\MaintenanceInspection;
 use App\Models\MaintenanceInspectionAssignment;
+use App\Models\WorkOrder;
 use Carbon\CarbonInterface;
 use Closure;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -39,7 +40,7 @@ class InspectionManager
     /**
      * A manager makes an inspection straight away for chosen technicians (and optional verifiers).
      *
-     * @param  array{department_code: string, equipment_id: int|string, inspection_checklist_id: int|string, technician_emails: list<string>, verifier_emails?: list<string>|null, note?: string|null, attachments?: list<string>|null}  $data
+     * @param  array{department_code: string, equipment_id: int|string, inspection_checklist_id: int|string, technician_emails: list<string>, verifier_emails?: list<string>|null, requested_at?: string|null, note?: string|null, attachments?: list<string>|null}  $data
      *
      * @throws AuthorizationException when the user may not create inspections for that department
      * @throws ValidationException when the equipment, checklist or people are not valid for the department
@@ -71,7 +72,7 @@ class InspectionManager
     /**
      * An asset admin or asset manager asks the department's manager for an inspection; no people are chosen yet.
      *
-     * @param  array{department_code: string, equipment_id: int|string, inspection_checklist_id: int|string, note?: string|null, attachments?: list<string>|null}  $data
+     * @param  array{department_code: string, equipment_id: int|string, inspection_checklist_id: int|string, requested_at?: string|null, note?: string|null, attachments?: list<string>|null}  $data
      *
      * @throws AuthorizationException
      * @throws ValidationException
@@ -399,9 +400,11 @@ class InspectionManager
         $department = $parts['department'];
         $equipment = $parts['equipment'];
         $checklist = $parts['checklist'];
+        // Entered late, it is numbered and dated by when it was really asked for; the history keeps the entry time.
+        $requestedAt = WorkOrder::requestedAt($data['requested_at'] ?? null, $now, 'requested_at');
 
         $inspection = MaintenanceInspection::query()->create([
-            'inspection_no' => $this->nextNumber($department->dep_code, $now),
+            'inspection_no' => $this->nextNumber($department->dep_code, $requestedAt),
             'status' => $statusCode === MaintenanceInspection::CODE_PENDING_MANAGER ? MaintenanceInspection::STATUS_PENDING_MANAGER : MaintenanceInspection::STATUS_PENDING_TECH,
             'status_code' => $statusCode,
             'department_code' => $department->dep_code,
@@ -412,7 +415,7 @@ class InspectionManager
             'inspection_checklist_id' => $checklist->id,
             'checklist_name' => $checklist->name,
             'requested_by' => $by->user_email,
-            'requested_at' => $now,
+            'requested_at' => $requestedAt,
             'created_by' => $by->user_id,
             'asset_admin_manager_note' => $this->clean($data['note'] ?? null),
             'request_attachments' => ($data['attachments'] ?? null) ?: null,

@@ -41,19 +41,20 @@ class WorkOrder extends Model
     protected $primaryKey = 'wo_id';
 
     /**
-     * The next work order number of the department for the day it is entered: WO{first letter of the department
-     * code}{yymmdd}{sequence of the day, 3 digits}, e.g. WOM261201003 for Mechanical. The day's earlier work orders
-     * keep counting whatever their format, and a number already taken (two departments with the same first letter)
-     * is skipped.
+     * The next work order number of the department for the day the work was requested: WO{first letter of the
+     * department code}{yymmdd}{sequence of that day, 3 digits}, e.g. WOM261201003 for Mechanical. The sequence
+     * follows the order of entry. That day's earlier work orders keep counting whatever their format, and a number
+     * already taken (two departments with the same first letter) is skipped.
      */
-    public static function nextNumber(int|string $departmentId, CarbonInterface $enteredAt): string
+    public static function nextNumber(int|string $departmentId, CarbonInterface $requestedAt): string
     {
         $departmentCode = (string) DB::table('departments')->where('dep_id', $departmentId)->value('dep_code');
-        $prefix = 'WO'.strtoupper(substr($departmentCode, 0, 1)).$enteredAt->format('ymd');
+        $prefix = 'WO'.strtoupper(substr($departmentCode, 0, 1)).$requestedAt->format('ymd');
 
         $sequence = DB::table('work_orders')
             ->where('wo_dep_id', $departmentId)
-            ->whereDate('wo_created_dt', $enteredAt->toDateString())
+            // Old records may have no requested time; they count on the day they were entered.
+            ->whereRaw('date(coalesce(wo_requested_dt, wo_created_dt)) = ?', [$requestedAt->toDateString()])
             ->count() + 1;
 
         $taken = DB::table('work_orders')->where('wo_no', 'like', $prefix.'%')->pluck('wo_no')->all();
@@ -67,11 +68,12 @@ class WorkOrder extends Model
 
     /**
      * When the work was requested: the chosen date and time (any time in the past, for work orders entered late),
-     * otherwise the moment it is entered. A time in the future is refused.
+     * otherwise the moment it is entered. A time in the future is refused. Inspections use it too, naming their own
+     * field for the message.
      *
      * @throws ValidationException
      */
-    public static function requestedAt(mixed $value, CarbonInterface $enteredAt): CarbonInterface
+    public static function requestedAt(mixed $value, CarbonInterface $enteredAt, string $field = 'wo_requested_dt'): CarbonInterface
     {
         if (blank($value)) {
             return $enteredAt;
@@ -80,7 +82,7 @@ class WorkOrder extends Model
         $requestedAt = Carbon::parse($value);
 
         if ($requestedAt->greaterThan($enteredAt)) {
-            throw ValidationException::withMessages(['wo_requested_dt' => 'The requested date and time cannot be in the future.']);
+            throw ValidationException::withMessages([$field => 'The requested date and time cannot be in the future.']);
         }
 
         return $requestedAt;

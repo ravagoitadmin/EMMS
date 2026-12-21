@@ -6,6 +6,7 @@ use App\Filament\Pages\WorkOrderReport;
 use App\Filament\Resources\Departments\Pages\ViewDepartment;
 use App\Filament\Resources\Equipment\Pages\ViewEquipment;
 use App\Filament\Resources\Equipment\RelationManagers\WorkOrdersRelationManager;
+use App\Filament\Resources\Equipment\Resources\WorkOrders\Pages\CreateWorkOrder as EquipmentCreateWorkOrder;
 use App\Filament\Resources\Equipment\Resources\WorkOrders\Pages\ViewWorkOrder as EquipmentViewWorkOrder;
 use App\Filament\Resources\Equipment\Resources\WorkOrders\RelationManagers\LogsRelationManager as EquipmentLogsRelationManager;
 use App\Filament\Resources\Equipment\Resources\WorkOrders\RelationManagers\LogUpdatesRelationManager as EquipmentLogUpdatesRelationManager;
@@ -559,6 +560,38 @@ class WorkOrderCompletionFlowTest extends TestCase
         Mail::assertQueued(WorkOrderAssignedMail::class, fn (WorkOrderAssignedMail $mail): bool => $mail->hasTo($this->firstTechnician->user_email)
             && $mail->hasCc($this->secondTechnician->user_email)
             && str_contains($mail->envelope()->subject, 'Action Required'));
+    }
+
+    public function test_a_work_order_the_manager_enters_late_is_numbered_by_its_date_requested(): void
+    {
+        DB::table('actions')->insert(['a_id' => 'create', 'a_name' => 'Create', 'a_past_tense' => 'Created']);
+        DB::table('priorities')->insert(['prio_id' => 1, 'prio_name' => 'High']);
+        // The equipment's page is only open to someone who may view that equipment.
+        foreach (['Create:WorkOrderResource', 'ViewAny:EquipmentResource', 'View:EquipmentResource'] as $permission) {
+            Role::findByName('manager')->givePermissionTo(Permission::create(['name' => $permission, 'guard_name' => 'web']));
+        }
+        app(PermissionRegistrar::class)->forgetCachedPermissions();
+        $this->travelTo('2026-12-21 09:00:00');
+        $this->actingAs($this->manager);
+
+        // The work orders list's own create page, and the one opened from an equipment's page.
+        foreach ([
+            [CreateWorkOrder::class, [], 'WOM261218001'],
+            [EquipmentCreateWorkOrder::class, ['parentRecord' => $this->equipment], 'WOM261218002'],
+        ] as [$page, $parameters, $expected]) {
+            Livewire::test($page, $parameters)
+                ->fillForm([
+                    'wo_eqm_id' => $this->equipment->eqm_id,
+                    'wo_prio_id' => 1,
+                    'wo_desc' => 'Hydraulic hose is leaking',
+                    'worker_ids' => [$this->firstTechnician->user_id],
+                    'wo_requested_dt' => '2026-12-18 14:30',
+                ])
+                ->call('create')
+                ->assertHasNoFormErrors();
+
+            $this->assertSame($expected, WorkOrder::query()->latest('wo_id')->value('wo_no'), $page);
+        }
     }
 
     public function test_the_managers_actions_menu_does_not_hold_a_second_actions_button(): void

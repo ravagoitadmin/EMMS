@@ -125,11 +125,11 @@ class RequestorWorkOrdersRelationManager extends RelationManager
                     ])
                     ->mutateFormDataUsing(function (array $data): array {
                         $now = now();
-                        $data['wo_no'] = WorkOrder::nextNumber($data['wo_dep_id'], $now);
+                        $data['wo_requested_dt'] = WorkOrder::requestedAt($data['wo_requested_dt'] ?? null, $now);
+                        $data['wo_no'] = WorkOrder::nextNumber($data['wo_dep_id'], $data['wo_requested_dt']);
                         $data['wo_status_id'] = 'pndwor';
                         $data['wo_created_by'] = Auth::id();
                         $data['wo_created_dt'] = $now;
-                        $data['wo_requested_dt'] = WorkOrder::requestedAt($data['wo_requested_dt'] ?? null, $now);
 
                         return $data;
                     })

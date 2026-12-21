@@ -30,6 +30,7 @@ class CreateMaintenanceInspection extends CreateRecord
                     'department_code' => (string) $data['department_code'],
                     'equipment_id' => $data['equipment_id'],
                     'inspection_checklist_id' => $data['inspection_checklist_id'],
+                    'requested_at' => $data['requested_at'] ?? null,
                     'note' => $data['note'] ?? null,
                     'attachments' => array_values((array) ($data['attachments'] ?? [])),
                 ], $user);
@@ -41,6 +42,7 @@ class CreateMaintenanceInspection extends CreateRecord
                 'inspection_checklist_id' => $data['inspection_checklist_id'],
                 'technician_emails' => array_values((array) $data['technician_emails']),
                 'verifier_emails' => array_values((array) ($data['verifier_emails'] ?? [])),
+                'requested_at' => $data['requested_at'] ?? null,
                 'note' => $data['note'] ?? null,
                 'attachments' => array_values((array) ($data['attachments'] ?? [])),
             ], $user);

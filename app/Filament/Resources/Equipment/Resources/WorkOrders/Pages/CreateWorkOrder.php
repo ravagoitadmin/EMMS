@@ -38,11 +38,11 @@ class CreateWorkOrder extends CreateRecord
                     $data['wo_dep_id'] = auth()->user()->user_dep_id;
                 }
 
-                $data['wo_no'] = WorkOrder::nextNumber($data['wo_dep_id'], $now);
+                $data['wo_requested_dt'] = WorkOrder::requestedAt($data['wo_requested_dt'] ?? null, $now);
+                $data['wo_no'] = WorkOrder::nextNumber($data['wo_dep_id'], $data['wo_requested_dt']);
                 $data['wo_status_id'] = 'inprog';
                 $data['wo_created_by'] = auth()->id();
                 $data['wo_created_dt'] = $now;
-                $data['wo_requested_dt'] = WorkOrder::requestedAt($data['wo_requested_dt'] ?? null, $now);
 
                 $workOrder = parent::handleRecordCreation($data);
 

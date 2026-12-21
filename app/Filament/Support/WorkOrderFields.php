@@ -36,11 +36,11 @@ class WorkOrderFields
     /**
      * When the work was actually requested. Empty by default, which means the moment it is submitted; a work order
      * entered later (at night, on a weekend or holiday nobody could reach EMS) can be set to any earlier date and
-     * time, never a future one. The moment it is entered is still kept separately.
+     * time, never a future one. The moment it is entered is still kept separately. Inspections ask it the same way.
      */
-    public static function requestedAt(): DateTimePicker
+    public static function requestedAt(string $name = 'wo_requested_dt'): DateTimePicker
     {
-        return DateTimePicker::make('wo_requested_dt')
+        return DateTimePicker::make($name)
             ->label('Date Requested')
             ->helperText('Only when entering it late: when the request was actually made. Leave empty to use the time you submit.')
             ->maxDate(fn (): string => now()->endOfMinute()->format('Y-m-d H:i:s'))

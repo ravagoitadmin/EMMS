@@ -16,6 +16,7 @@ use Filament\Actions\Testing\TestAction;
 use Filament\Facades\Filament;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
 
 /**
@@ -251,6 +252,68 @@ class InspectionScreensTest extends InspectionTestCase
             ->assertNotified('Request approved and the technicians are told');
 
         $this->assertSame(MaintenanceInspection::CODE_PENDING_TECH, $request->fresh()->status_code);
+    }
+
+    public function test_an_inspection_entered_late_is_numbered_and_dated_by_its_date_requested(): void
+    {
+        $this->travelTo('2026-12-21 09:00:00');
+
+        // A manager making one, and an asset admin asking for one.
+        foreach ([
+            [$this->manager, ['technician_emails' => ['tech@example.com']]],
+            [$this->assetAdmin, ['department_code' => 'MECH']],
+        ] as [$user, $answers]) {
+            $this->actingAs($user);
+
+            Livewire::test(CreateMaintenanceInspection::class)
+                ->assertSchemaStateSet(['requested_at' => null])
+                ->fillForm([
+                    ...$answers,
+                    'equipment_id' => 5,
+                    'inspection_checklist_id' => InspectionChecklist::query()->value('id'),
+                    'requested_at' => '2026-12-18 14:30',
+                ])
+                ->call('create')
+                ->assertHasNoFormErrors();
+
+            $inspection = MaintenanceInspection::query()->latest('id')->firstOrFail();
+            $this->assertSame('2026-12-18 14:30', $inspection->requested_at->format('Y-m-d H:i'));
+            $this->assertStringStartsWith('INM261218', $inspection->inspection_no);
+        }
+    }
+
+    public function test_an_inspection_without_a_date_requested_is_requested_now_and_a_future_one_is_refused(): void
+    {
+        $this->travelTo('2026-12-21 09:00:00');
+        $this->actingAs($this->manager);
+        $answers = [
+            'equipment_id' => 5,
+            'inspection_checklist_id' => InspectionChecklist::query()->value('id'),
+            'technician_emails' => ['tech@example.com'],
+        ];
+
+        Livewire::test(CreateMaintenanceInspection::class)
+            ->fillForm([...$answers, 'requested_at' => '2026-12-21 10:00'])
+            ->call('create')
+            ->assertHasFormErrors(['requested_at']);
+        $this->assertSame(0, MaintenanceInspection::query()->count());
+
+        // Refused behind the form too.
+        try {
+            $this->inspections->create([...$answers, 'department_code' => 'MECH', 'requested_at' => '2026-12-22 08:00'], $this->manager);
+            $this->fail('A date in the future cannot be requested.');
+        } catch (ValidationException $exception) {
+            $this->assertArrayHasKey('requested_at', $exception->errors());
+        }
+
+        Livewire::test(CreateMaintenanceInspection::class)
+            ->fillForm($answers)
+            ->call('create')
+            ->assertHasNoFormErrors();
+
+        $inspection = MaintenanceInspection::query()->sole();
+        $this->assertSame('2026-12-21 09:00', $inspection->requested_at->format('Y-m-d H:i'));
+        $this->assertStringStartsWith('INM261221', $inspection->inspection_no);
     }
 
     public function test_a_manager_rejects_a_request_with_a_reason(): void

@@ -2,12 +2,15 @@
 
 namespace Tests\Feature;
 
+use App\Filament\Resources\Equipment\Pages\ViewEquipment;
+use App\Filament\Resources\Equipment\RelationManagers\RequestorWorkOrdersRelationManager;
 use App\Filament\Resources\RequestorWorkOrders\Pages\CreateRequestorWorkOrder;
 use App\Models\AppUser;
 use App\Models\AssetType;
 use App\Models\Equipment;
 use App\Models\WorkOrder;
 use Carbon\CarbonImmutable;
+use Filament\Actions\Testing\TestAction;
 use Filament\Facades\Filament;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
@@ -207,18 +210,20 @@ class WorkOrderRequestedDateTest extends TestCase
         WorkOrder::requestedAt('2026-12-08 08:00', $now);
     }
 
-    public function test_work_order_numbers_have_no_dashes_and_continue_the_days_count(): void
+    public function test_work_order_numbers_follow_the_date_requested_and_continue_that_dates_count(): void
     {
         $this->travelTo(CarbonImmutable::parse('2026-12-07 08:15:00'));
 
-        // Entered earlier the same day, before the dashes were dropped.
-        WorkOrder::query()->forceCreate(['wo_no' => 'WO-MECH-261207001', 'wo_eqm_id' => $this->equipment->eqm_id, 'wo_dep_id' => 1, 'wo_created_dt' => now()->subHour()]);
+        // Requested on the 5th: one numbered before the dashes were dropped, and one entered two days later.
+        WorkOrder::query()->forceCreate(['wo_no' => 'WO-MECH-261205001', 'wo_eqm_id' => $this->equipment->eqm_id, 'wo_dep_id' => 1, 'wo_created_dt' => '2026-12-05 09:00:00']);
+        WorkOrder::query()->forceCreate(['wo_no' => 'WOM261205002', 'wo_eqm_id' => $this->equipment->eqm_id, 'wo_dep_id' => 1, 'wo_requested_dt' => '2026-12-05 10:00:00', 'wo_created_dt' => now()]);
 
-        // Numbered by the day it is entered, even when requested days earlier.
         $this->submit(['wo_requested_dt' => '2026-12-05 23:40'])->assertHasNoFormErrors();
+        $this->assertSame('WOM261205003', WorkOrder::query()->latest('wo_id')->value('wo_no'));
 
-        $this->assertSame('WOM261207002', WorkOrder::query()->latest('wo_id')->value('wo_no'));
-        $this->assertSame('WOM261208001', WorkOrder::nextNumber(1, CarbonImmutable::parse('2026-12-08 07:00')));
+        // Those entered today but requested earlier do not use up today's count.
+        $this->submit()->assertHasNoFormErrors();
+        $this->assertSame('WOM261207001', WorkOrder::query()->latest('wo_id')->value('wo_no'));
     }
 
     public function test_departments_with_the_same_first_letter_never_get_the_same_number(): void
@@ -230,6 +235,25 @@ class WorkOrderRequestedDateTest extends TestCase
 
         $this->assertSame('WOM261207001', WorkOrder::query()->value('wo_no'));
         $this->assertSame('WOM261207002', WorkOrder::nextNumber(3, now()));
+    }
+
+    public function test_a_late_request_made_from_the_equipment_page_is_numbered_by_its_date_requested(): void
+    {
+        $this->travelTo(CarbonImmutable::parse('2026-12-07 08:15:00'));
+        $this->actingAs($this->requestor);
+
+        Livewire::test(RequestorWorkOrdersRelationManager::class, ['ownerRecord' => $this->equipment, 'pageClass' => ViewEquipment::class])
+            ->callAction(TestAction::make('create')->table(), [
+                'wo_eqm_id' => $this->equipment->eqm_id,
+                'wo_dep_id' => 1,
+                'wo_prio_id' => 1,
+                'wo_title' => 'Hose leak',
+                'wo_req_desc' => 'Hydraulic hose leaking',
+                'wo_requested_dt' => '2026-12-05 23:40',
+            ])
+            ->assertHasNoFormErrors();
+
+        $this->assertSame('WOM261205001', WorkOrder::query()->sole()->wo_no);
     }
 
     public function test_a_file_path_sent_instead_of_an_upload_is_dropped(): void
