@@ -17,6 +17,7 @@ use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 
 class LifecycleLogsRelationManager extends RelationManager
@@ -138,7 +139,7 @@ class LifecycleLogsRelationManager extends RelationManager
     {
         return $table
             ->recordTitleAttribute('id')
-            ->defaultSort('logged_at', 'desc')
+            ->defaultSort(fn (Builder $query): Builder => $query->orderByDesc('logged_at')->orderByDesc('id'))
             ->columns([
                 TextColumn::make('action.a_past_tense')
                     ->label('Action')

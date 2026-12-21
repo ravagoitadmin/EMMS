@@ -20,13 +20,6 @@ use Spatie\Permission\PermissionRegistrar;
  */
 class EquipmentMovementTest extends AssetMovementTestCase
 {
-    protected function setUp(): void
-    {
-        parent::setUp();
-
-        (require base_path('database/migrations/2026_12_10_090000_create_equipment_movements_view.php'))->up();
-    }
-
     public function test_a_trip_is_one_out_row_and_one_in_row(): void
     {
         $unit = $this->makeEquipment();

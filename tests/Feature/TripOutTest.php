@@ -97,7 +97,7 @@ class TripOutTest extends TripStatusTestCase
 
     public function test_other_units_and_old_or_complete_trips_change_nothing(): void
     {
-        foreach (['dep', 'udmt', 'ret', 'dsp'] as $status) {
+        foreach (['ret', 'dsp'] as $status) {
             $this->timeOutTrip($this->unit($status), '2026-12-05 08:00:00');
         }
         $vehicle = Equipment::factory()->serviceVehicle()->create(['lifecycle_status_id' => 'idle']);
@@ -113,7 +113,7 @@ class TripOutTest extends TripStatusTestCase
         $this->assertSame(0, LifecycleLog::query()->where('action_id', 'tout')->count());
         $this->assertSame('idle', $vehicle->refresh()->lifecycle_status_id);
         $this->assertSame('idle', $madeAvailableLater->refresh()->lifecycle_status_id);
-        $this->assertSame('idle', $alreadyBack->refresh()->lifecycle_status_id);
+        $this->assertSame('tin', $alreadyBack->refresh()->lifecycle_status_id, 'its newest reading is the time in');
     }
 
     public function test_verifying_a_deployment_makes_the_unit_deployed_with_its_site_and_lessee(): void
@@ -196,12 +196,14 @@ class TripOutTest extends TripStatusTestCase
         $this->assertSame('Did not leave', $log->remarks);
 
         $fromTripIn = $this->unit('tin');
+        LifecycleLog::query()->create(['asset_id' => $fromTripIn->eqm_id, 'action_id' => 'dep', 'status_id' => 'dep', 'deploy_to_loc_id' => $this->otherYard->id, 'logged_at' => '2026-11-30 08:00:00']);
         LifecycleLog::query()->create(['asset_id' => $fromTripIn->eqm_id, 'action_id' => 'tin', 'status_id' => 'tin', 'logged_at' => '2026-12-01 08:00:00']);
         $this->timeOutTrip($fromTripIn, '2026-12-05 08:00:00');
         $this->assertSame('tout', $fromTripIn->refresh()->lifecycle_status_id);
 
+        // The time in before it was never confirmed, so it goes back to what a person last confirmed.
         app(TripOutService::class)->reject($fromTripIn, 'Wrong scan', $this->assetAdmin());
-        $this->assertSame('tin', $fromTripIn->refresh()->lifecycle_status_id);
+        $this->assertSame('dep', $fromTripIn->refresh()->lifecycle_status_id);
     }
 
     public function test_a_unit_still_in_trip_out_that_comes_back_goes_to_trip_in_and_rejecting_that_makes_it_available_in_the_yard(): void
@@ -305,7 +307,6 @@ class TripOutTest extends TripStatusTestCase
 
     public function test_the_time_out_on_equipment_movements_is_verified_with_the_form(): void
     {
-        (require base_path('database/migrations/2026_12_10_090000_create_equipment_movements_view.php'))->up();
         [$unit, $trip] = $this->unitInTripOut();
         $site = Location::create(['name' => 'NAIA Site']);
         $lessee = Lessee::query()->create(['company_name' => 'NAIA TERMINAL']);
@@ -338,7 +339,6 @@ class TripOutTest extends TripStatusTestCase
 
     public function test_a_yard_transfer_from_the_list_row(): void
     {
-        (require base_path('database/migrations/2026_12_10_090000_create_equipment_movements_view.php'))->up();
         [$unit] = $this->unitInTripOut();
         $navotas = Location::create(['name' => 'Navotas Yard']);
         $this->actingAsPageUser(['ViewAny:AssetMovementResource', 'View:AssetMovementResource', 'VerifyTripOut:EquipmentResource']);

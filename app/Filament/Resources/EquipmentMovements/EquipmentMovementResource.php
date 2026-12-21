@@ -7,11 +7,13 @@ use App\Filament\Resources\Equipment\Actions\TripOutActions;
 use App\Filament\Resources\EquipmentMovements\Pages\ListEquipmentMovements;
 use App\Filament\Resources\EquipmentMovements\Pages\ViewEquipmentMovement;
 use App\Filament\Resources\EquipmentMovements\Schemas\EquipmentMovementInfolist;
+use App\Models\AssetMovement;
 use App\Models\AssetType;
 use App\Models\EquipmentMovement;
 use App\Models\Location;
 use BackedEnum;
 use Filament\Forms\Components\DatePicker;
+use Filament\Resources\Pages\ListRecords;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
@@ -42,7 +44,7 @@ class EquipmentMovementResource extends Resource
 
     public static function getEloquentQuery(): Builder
     {
-        return parent::getEloquentQuery()->with(['asset.assetType', 'asset.lifecycleStatus', 'yard', 'trip']);
+        return parent::getEloquentQuery()->with(['asset.assetType', 'yard', 'trip']);
     }
 
     public static function canCreate(): bool
@@ -56,7 +58,10 @@ class EquipmentMovementResource extends Resource
             ->extremePaginationLinks()
             ->paginated([10, 25, 50, 100])
             ->defaultPaginationPageOption(25)
-            ->defaultSort(fn (Builder $query): Builder => $query->orderByDesc('moved_at')->orderByDesc('id'))
+            // Newest first; what waits for verification is listed oldest first, so nothing is left behind.
+            ->defaultSort(fn (Builder $query, ListRecords $livewire): Builder => $livewire->activeTab === 'for_verification'
+                ? $query->orderBy('moved_at')->orderBy('id')
+                : $query->orderByDesc('moved_at')->orderByDesc('id'))
             ->columns([
                 TextColumn::make('moved_at')
                     ->label('Date & Time')
@@ -78,10 +83,11 @@ class EquipmentMovementResource extends Resource
                     ->label('Recorded By')
                     ->formatStateUsing(fn (bool $state): string => $state ? 'Entered manually' : 'RFID scanner')
                     ->color(fn (bool $state): ?string => $state ? 'warning' : null),
-                TextColumn::make('asset.lifecycleStatus.status_title')
-                    ->label('Equipment Status')
+                TextColumn::make('check')
+                    ->label('Check')
                     ->badge()
-                    ->color(fn (EquipmentMovement $record): string => $record->asset?->lifecycleStatus?->status_color ?: 'gray')
+                    ->state(fn (EquipmentMovement $record): ?string => self::checkLabel($record))
+                    ->color(fn (EquipmentMovement $record): string => self::checkColor($record))
                     ->placeholder('—'),
                 TextColumn::make('asset.assetType.name')
                     ->label('Type')
@@ -111,13 +117,35 @@ class EquipmentMovementResource extends Resource
                         ->when($data['from'] ?? null, fn (Builder $query, string $date): Builder => $query->where('moved_at', '>=', $date.' 00:00:00'))
                         ->when($data['until'] ?? null, fn (Builder $query, string $date): Builder => $query->where('moved_at', '<=', $date.' 23:59:59'))),
             ])
-            // On the time out / time in whose unit waits in Trip Out / Trip In: Verify or Reject.
+            // On every equipment time out / time in still waiting: Verify or Reject.
             ->recordActions([
                 TripOutActions::verify('Verify')->button(),
                 TripOutActions::reject('Reject')->link(),
                 TripInActions::verify('Verify')->button(),
                 TripInActions::reject('Reject')->link(),
             ]);
+    }
+
+    /**
+     * Where the check of an equipment reading stands; service vehicles are not checked.
+     */
+    public static function checkLabel(EquipmentMovement $record): ?string
+    {
+        if (! $record->asset?->isEquipmentAsset()) {
+            return null;
+        }
+
+        return AssetMovement::checkLabels()[$record->check_status] ?? 'Not checked';
+    }
+
+    public static function checkColor(EquipmentMovement $record): string
+    {
+        return match ($record->check_status) {
+            AssetMovement::CHECK_WAITING => 'warning',
+            AssetMovement::CHECK_VERIFIED => 'success',
+            AssetMovement::CHECK_REJECTED => 'danger',
+            default => 'gray',
+        };
     }
 
     public static function infolist(Schema $schema): Schema

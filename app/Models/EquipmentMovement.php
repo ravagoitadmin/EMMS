@@ -2,7 +2,7 @@
 
 namespace App\Models;
 
-use App\Enums\LifecycleStatus;
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -47,25 +47,34 @@ class EquipmentMovement extends Model
     }
 
     /**
-     * Movements waiting for the asset team: a time out whose unit is in Trip Out, or a time in whose unit is in Trip
-     * In, and it is the unit's latest one (the one that put it there).
+     * Movements waiting for the asset team to verify or reject them: every one, not only the unit's latest.
      */
     public function scopeForVerification(Builder $query): Builder
     {
-        return $query->where(fn (Builder $waiting) => $waiting
-            ->where(fn (Builder $out) => $out
-                ->where('direction', self::OUT)
-                ->whereHas('asset', fn (Builder $asset) => $asset->where('lifecycle_status_id', LifecycleStatus::TripOut->value))
-                ->whereRaw('moved_at = (SELECT MAX(latest.time_out) FROM asset_movements AS latest WHERE latest.asset_id = equipment_movements.asset_id AND latest.disregarded_at IS NULL)'))
-            ->orWhere(fn (Builder $in) => $in
-                ->where('direction', self::IN)
-                ->whereHas('asset', fn (Builder $asset) => $asset->where('lifecycle_status_id', LifecycleStatus::TripIn->value))
-                ->whereRaw('moved_at = (SELECT MAX(latest.time_in) FROM asset_movements AS latest WHERE latest.asset_id = equipment_movements.asset_id AND latest.disregarded_at IS NULL)')));
+        return $query->where('check_status', AssetMovement::CHECK_WAITING);
     }
 
     public function isOut(): bool
     {
         return $this->direction === self::OUT;
+    }
+
+    /**
+     * Who verified or rejected this reading, when and why (from the trip).
+     */
+    public function checkedBy(): ?AppUser
+    {
+        return $this->isOut() ? $this->trip?->outCheckedBy : $this->trip?->inCheckedBy;
+    }
+
+    public function checkedAt(): ?CarbonInterface
+    {
+        return $this->isOut() ? $this->trip?->out_checked_at : $this->trip?->in_checked_at;
+    }
+
+    public function checkRemarks(): ?string
+    {
+        return $this->isOut() ? $this->trip?->out_check_remarks : $this->trip?->in_check_remarks;
     }
 
     /**

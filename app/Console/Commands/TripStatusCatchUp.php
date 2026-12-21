@@ -2,7 +2,6 @@
 
 namespace App\Console\Commands;
 
-use App\Enums\LifecycleStatus;
 use App\Models\AssetMovement;
 use App\Models\AssetType;
 use App\Models\Equipment;
@@ -13,12 +12,12 @@ use Illuminate\Console\Command;
 use Illuminate\Support\Collection;
 
 /**
- * One-time catch-up for Trip Out / Trip In: equipment that timed out or in before those statuses existed is put in
- * them now, so the asset team can verify it.
- *  - Available equipment whose latest trip is still out (timed out, not back) goes to Trip Out;
- *  - Deployed equipment whose latest trip came back after its deployment goes to Trip In, at the yard it came to.
+ * Puts right the units whose status does not match their newest reading, so the asset team can verify them:
+ *  - equipment whose newest reading is a time out goes to Trip Out;
+ *  - equipment whose newest reading is a time in goes to Trip In, at the yard it came to;
  *  - a service vehicle (no status change) whose latest trip came back to a yard gets that yard as its location.
- * Preview by default.
+ * A reading older than the unit's last lifecycle change is left alone: someone decided since. Retired and disposed
+ * units keep their status. Preview by default.
  */
 class TripStatusCatchUp extends Command
 {
@@ -27,7 +26,7 @@ class TripStatusCatchUp extends Command
         {--force : Skip the confirmation question (with --execute)}
         {--since= : Only trips that timed out / in on or after this date (YYYY-MM-DD); older ones are left as they are}';
 
-    protected $description = 'Put equipment that already timed out (Available) or in (Deployed) in Trip Out / Trip In, waiting for verification';
+    protected $description = 'Put equipment whose newest reading does not match its status in Trip Out / Trip In, waiting for verification';
 
     public function handle(TripOutService $tripOut, TripInService $tripIn): int
     {
@@ -35,18 +34,18 @@ class TripStatusCatchUp extends Command
 
         $units = Equipment::query()
             ->where('asset_type_id', AssetType::equipmentId())
-            ->whereIn('lifecycle_status_id', [LifecycleStatus::Idle->value, LifecycleStatus::Deployed->value])
+
             ->orderBy('eqm_prc_code')
             ->get();
 
+        // Each service decides whether that reading is the unit's newest, is later than its last change, and whether
+        // the status differs.
         $toTripOut = $units
-            ->where('lifecycle_status_id', LifecycleStatus::Idle->value)
             ->map(fn (Equipment $unit): ?AssetMovement => $tripOut->tripFor($unit))
             ->filter(fn (?AssetMovement $trip): bool => $trip !== null && ($since === null || $trip->time_out->gte($since)) && $tripOut->wouldMarkOnLeave($trip))
             ->values();
 
         $toTripIn = $units
-            ->where('lifecycle_status_id', LifecycleStatus::Deployed->value)
             ->map(fn (Equipment $unit): ?AssetMovement => $tripIn->tripFor($unit))
             ->filter(fn (?AssetMovement $trip): bool => $trip !== null && ($since === null || $trip->time_in->gte($since)) && $tripIn->wouldMarkOnReturn($trip))
             ->values();

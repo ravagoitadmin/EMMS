@@ -20,6 +20,7 @@ class LifecycleLog extends Model
         'asset_id',
         'action_id',
         'status_id',
+        'previous_status_id',
         'deploy_to_loc_id',
         'deploy_to_loc_name',
         'lessee_id',

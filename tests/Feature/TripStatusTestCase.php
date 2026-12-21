@@ -34,6 +34,7 @@ abstract class TripStatusTestCase extends AssetMovementTestCase
             $table->unsignedBigInteger('asset_id');
             $table->string('action_id');
             $table->string('status_id');
+            $table->string('previous_status_id')->nullable();
             $table->unsignedBigInteger('deploy_to_loc_id')->nullable();
             $table->string('deploy_to_loc_name')->nullable();
             $table->unsignedBigInteger('lessee_id')->nullable();

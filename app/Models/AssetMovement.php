@@ -44,6 +44,13 @@ class AssetMovement extends Model
 
     public const STATUS_MISSING_TIME_IN = 'missing_time_in';
 
+    /** The check of one equipment reading (out_check, in_check). Empty: an older reading nobody was asked about. */
+    public const CHECK_WAITING = 'waiting';
+
+    public const CHECK_VERIFIED = 'verified';
+
+    public const CHECK_REJECTED = 'rejected';
+
     protected static function booted(): void
     {
         // These return nothing on purpose: a listener that returns false (Cache::forget does, for a key that is not
@@ -55,11 +62,13 @@ class AssetMovement extends Model
             Cache::forget(self::STATUS_COUNTS_CACHE_KEY);
         });
 
-        // A time out puts an equipment unit that was in the yard in Trip Out; a time in puts a deployed (or Trip Out)
-        // unit in Trip In. Both wait for the asset team to verify them. A service vehicle keeps its status, but its
-        // location follows its time in. It must never stop the trip from saving.
+        // Every time out and time in of equipment waits for the asset team to check it, and the newest one puts the
+        // unit in Trip Out or Trip In. A service vehicle keeps its status, but its location follows its time in. It
+        // must never stop the trip from saving.
         static::saved(function (self $movement): void {
             try {
+                $movement->markNewReadingsWaiting();
+
                 if ($movement->time_in !== null && ($movement->wasRecentlyCreated || $movement->wasChanged(['time_in', 'yard_in_id']))) {
                     app(TripInService::class)->markOnReturn($movement);
                     app(TripInService::class)->placeServiceVehicleOnReturn($movement);
@@ -94,6 +103,14 @@ class AssetMovement extends Model
         'disregarded_by',
         'disregarded_at',
         'disregard_remarks',
+        'out_check',
+        'out_checked_by',
+        'out_checked_at',
+        'out_check_remarks',
+        'in_check',
+        'in_checked_by',
+        'in_checked_at',
+        'in_check_remarks',
     ];
 
     protected function casts(): array
@@ -105,7 +122,54 @@ class AssetMovement extends Model
             'manual_in_at' => 'datetime',
             'acknowledged_at' => 'datetime',
             'disregarded_at' => 'datetime',
+            'out_checked_at' => 'datetime',
+            'in_checked_at' => 'datetime',
         ];
+    }
+
+    /**
+     * @return array<string, string> check => label
+     */
+    public static function checkLabels(): array
+    {
+        return [
+            self::CHECK_WAITING => 'Waiting',
+            self::CHECK_VERIFIED => 'Verified',
+            self::CHECK_REJECTED => 'Rejected',
+        ];
+    }
+
+    /**
+     * A time out or time in just saved for an equipment unit starts as Waiting.
+     */
+    private function markNewReadingsWaiting(): void
+    {
+        $new = array_values(array_filter(['out', 'in'], fn (string $side): bool => $this->{"time_{$side}"} !== null
+            && ($this->wasRecentlyCreated || $this->wasChanged("time_{$side}"))
+            && $this->{"{$side}_check"} === null));
+
+        if ($new === [] || $this->disregarded_at !== null || ! Equipment::query()->find($this->asset_id)?->isEquipmentAsset()) {
+            return;
+        }
+
+        foreach ($new as $side) {
+            $this->markWaiting($side);
+        }
+    }
+
+    /**
+     * Leaves a check someone already made as it is. Written without model events, so it does not save the trip again.
+     *
+     * @param  'out'|'in'  $side
+     */
+    public function markWaiting(string $side): void
+    {
+        self::query()->whereKey($this->getKey())->whereNull("{$side}_check")->update(["{$side}_check" => self::CHECK_WAITING]);
+
+        if ($this->{"{$side}_check"} === null) {
+            $this->setAttribute("{$side}_check", self::CHECK_WAITING);
+            $this->syncOriginalAttribute("{$side}_check");
+        }
     }
 
     /**
@@ -208,6 +272,16 @@ class AssetMovement extends Model
     public function acknowledgedBy(): BelongsTo
     {
         return $this->belongsTo(AppUser::class, 'acknowledged_by', 'user_id');
+    }
+
+    public function outCheckedBy(): BelongsTo
+    {
+        return $this->belongsTo(AppUser::class, 'out_checked_by', 'user_id');
+    }
+
+    public function inCheckedBy(): BelongsTo
+    {
+        return $this->belongsTo(AppUser::class, 'in_checked_by', 'user_id');
     }
 
     public function disregardedBy(): BelongsTo

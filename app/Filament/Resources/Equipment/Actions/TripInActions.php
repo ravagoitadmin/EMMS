@@ -2,7 +2,6 @@
 
 namespace App\Filament\Resources\Equipment\Actions;
 
-use App\Enums\LifecycleStatus;
 use App\Filament\Resources\ArrivalReports\Actions\CreateArrivalReportAction;
 use App\Models\AppUser;
 use App\Models\ArrivalReport;
@@ -27,13 +26,14 @@ use Illuminate\Support\Facades\Auth;
 use Livewire\Component;
 
 /**
- * "Verify trip in" and "Reject trip in" on a unit in Trip In (a deployed equipment unit that timed in).
+ * "Verify trip in" and "Reject trip in" on an equipment time in that is waiting to be checked.
  *
- * Verifying makes it Available where it timed in and can add the operator's arrival report in the same form;
- * rejecting (a wrong time in) puts it back to Deployed at its last site.
+ * Verifying the unit's newest reading makes it Available where it timed in and can add the operator's arrival report
+ * in the same form; rejecting it (a wrong time in) puts the unit back to the last status a person confirmed. Checking
+ * an older time in only completes its record: the unit's status does not change.
  *
- * Shown on the unit's page, and on the time in (Equipment Movements) and the trip (Equipment Trips) that put it in
- * Trip In; there they act on that unit.
+ * Shown on the unit's page (for its newest time in), and on every waiting time in (Equipment Movements) and its trip
+ * (Equipment Trips).
  */
 class TripInActions
 {
@@ -45,7 +45,7 @@ class TripInActions
             ->color('success')
             ->visible(fn (Model $record): bool => self::can('verifyTripIn', $record))
             ->modalHeading('Verify trip in')
-            ->modalDescription(fn (Model $record): string => self::description(self::unit($record)).' It becomes Available there.')
+            ->modalDescription(fn (Model $record): string => self::description($record).(self::isCurrent($record) ? ' It becomes Available there.' : ''))
             ->modalIcon(Heroicon::OutlinedCheckBadge)
             ->modalWidth(Width::ThreeExtraLarge)
             ->modalSubmitActionLabel('Verify')
@@ -56,11 +56,9 @@ class TripInActions
                     return [];
                 }
 
-                $trip = app(TripInService::class)->tripFor($unit);
-
                 return [
-                    'with_arrival_report' => self::canAddReport($unit),
-                    'arrival_report' => app(ArrivalReportService::class)->defaultsFor($unit, $trip),
+                    'with_arrival_report' => self::canAddReport($record),
+                    'arrival_report' => app(ArrivalReportService::class)->defaultsFor($unit, self::trip($record)),
                 ];
             })
             ->schema(fn (Model $record): array => [
@@ -75,10 +73,10 @@ class TripInActions
                     ->label('Add the operator\'s arrival report')
                     ->helperText('The managers of the maintenance departments are told when it is saved. You can also add it later from Arrival Reports.')
                     ->live()
-                    ->visible(self::canAddReport(self::unit($record))),
+                    ->visible(self::canAddReport($record)),
                 Section::make('Equipment arrival report')
                     ->description('Copy what the operator wrote on the paper form.')
-                    ->visible(fn (Get $get): bool => self::canAddReport(self::unit($record)) && (bool) $get('with_arrival_report'))
+                    ->visible(fn (Get $get): bool => self::canAddReport($record) && (bool) $get('with_arrival_report'))
                     ->schema([
                         Group::make(CreateArrivalReportAction::fields(askForAsset: false))
                             ->statePath('arrival_report')
@@ -88,8 +86,10 @@ class TripInActions
             ->action(function (array $data, Model $record, Action $action, Component $livewire): void {
                 $report = ($data['with_arrival_report'] ?? false) ? ($data['arrival_report'] ?? null) : null;
 
+                $current = self::isCurrent($record);
+
                 try {
-                    $created = app(TripInService::class)->verify(self::unitOrFail($record), (string) $data['remarks'], self::user(), $report);
+                    $created = app(TripInService::class)->verify(self::unitOrFail($record), (string) $data['remarks'], self::user(), $report, self::trip($record));
                 } catch (DomainException $exception) {
                     Notification::make()->title($exception->getMessage())->danger()->send();
                     $action->halt();
@@ -99,7 +99,8 @@ class TripInActions
 
                 Notification::make()
                     ->title('Trip in verified')
-                    ->body($created === null ? 'The unit is now Available.' : 'The unit is now Available, and the managers of the maintenance departments were notified of the arrival report.')
+                    ->body(($current ? 'The unit is now Available' : 'Saved. The unit\'s status was not changed')
+                        .($created === null ? '.' : ', and the managers of the maintenance departments were notified of the arrival report.'))
                     ->success()
                     ->send();
 
@@ -115,7 +116,9 @@ class TripInActions
             ->color('danger')
             ->visible(fn (Model $record): bool => self::can('rejectTripIn', $record))
             ->modalHeading('Reject trip in')
-            ->modalDescription(fn (Model $record): string => self::description(self::unit($record)).' Rejecting puts it back to what it was before the gate read it: Available in the yard, or Deployed at its site with its lessee. To also remove the wrong trip, disregard it in Equipment Trips.')
+            ->modalDescription(fn (Model $record): string => self::description($record).(self::isCurrent($record)
+                ? ' Rejecting puts the unit back to the last status a person confirmed, for example Deployed at its site with its lessee.'
+                : ''))
             ->modalIcon(Heroicon::OutlinedXCircle)
             ->modalIconColor('danger')
             ->modalWidth(Width::Medium)
@@ -131,7 +134,7 @@ class TripInActions
             ])
             ->action(function (array $data, Model $record, Action $action, Component $livewire): void {
                 try {
-                    $status = app(TripInService::class)->reject(self::unitOrFail($record), (string) $data['reason'], self::user());
+                    $status = app(TripInService::class)->reject(self::unitOrFail($record), (string) $data['reason'], self::user(), self::trip($record));
                 } catch (DomainException $exception) {
                     Notification::make()->title($exception->getMessage())->danger()->send();
                     $action->halt();
@@ -139,15 +142,19 @@ class TripInActions
                     return;
                 }
 
-                Notification::make()->title('Trip in rejected')->body("The unit is now {$status->label()}.")->success()->send();
+                Notification::make()
+                    ->title('Trip in rejected')
+                    ->body($status === null ? 'Saved. The unit\'s status was not changed.' : "The unit is now {$status->label()}.")
+                    ->success()
+                    ->send();
 
                 self::reload($livewire);
             });
     }
 
     /**
-     * The unit the button acts on: the unit itself on its page; on a time in or a trip, its unit, but only when that
-     * is the time in that put the unit in Trip In (its latest one).
+     * The unit the button acts on: the unit itself on its page; on a time in or a trip, its unit while that time in is
+     * waiting to be checked.
      */
     private static function unit(Model $record): ?Equipment
     {
@@ -155,33 +162,58 @@ class TripInActions
             return $record;
         }
 
-        [$asset, $tripId] = match (true) {
-            $record instanceof EquipmentMovement => [$record->direction === EquipmentMovement::IN ? $record->asset : null, $record->asset_movement_id],
-            $record instanceof AssetMovement => [$record->asset, $record->getKey()],
-            default => [null, null],
+        $asset = match (true) {
+            $record instanceof EquipmentMovement && $record->direction === EquipmentMovement::IN && $record->check_status === AssetMovement::CHECK_WAITING => $record->asset,
+            $record instanceof AssetMovement && $record->in_check === AssetMovement::CHECK_WAITING && $record->disregarded_at === null => $record->asset,
+            default => null,
         };
 
-        // Only a unit in Trip In needs the trip looked up, so a list of movements stays cheap.
-        if ($asset === null || $asset->lifecycle() !== LifecycleStatus::TripIn || (int) app(TripInService::class)->tripFor($asset)?->getKey() !== (int) $tripId) {
-            return null;
-        }
-
-        return $asset;
+        return $asset?->isEquipmentAsset() ? $asset : null;
     }
 
     /**
-     * @throws DomainException when the unit is no longer waiting (for example another time in came since)
+     * The reading the button is on; on the unit's page, its latest time in.
+     */
+    private static function trip(Model $record): ?AssetMovement
+    {
+        return match (true) {
+            $record instanceof EquipmentMovement => $record->trip,
+            $record instanceof AssetMovement => $record,
+            $record instanceof Equipment => app(TripInService::class)->tripFor($record),
+            default => null,
+        };
+    }
+
+    private static function isCurrent(Model $record): bool
+    {
+        $unit = self::unit($record);
+
+        return $unit !== null && app(TripInService::class)->isCurrent($unit, self::trip($record));
+    }
+
+    /**
+     * @throws DomainException when it was checked in the meantime
      */
     private static function unitOrFail(Model $record): Equipment
     {
-        return self::unit($record) ?? throw new DomainException('This unit is no longer waiting for trip in verification.');
+        return self::unit($record) ?? throw new DomainException('This time in is no longer waiting for verification.');
     }
 
+    /**
+     * On the unit's page the unit must be in Trip In. A waiting time in can be checked even after the unit moved
+     * again, so there only the permission counts.
+     */
     private static function can(string $ability, Model $record): bool
     {
         $unit = self::unit($record);
 
-        return $unit !== null && (Auth::user()?->can($ability, $unit) ?? false);
+        if ($unit === null) {
+            return false;
+        }
+
+        return $record instanceof Equipment
+            ? (Auth::user()?->can($ability, $unit) ?? false)
+            : (Auth::user()?->can(ucfirst($ability).':EquipmentResource') ?? false);
     }
 
     /**
@@ -197,31 +229,30 @@ class TripInActions
     /**
      * The arrival report section is offered when the trip can still get one and the user may create reports.
      */
-    private static function canAddReport(?Equipment $record): bool
+    private static function canAddReport(Model $record): bool
     {
-        if ($record === null) {
-            return false;
-        }
-
-        $trip = app(TripInService::class)->tripFor($record);
+        $trip = self::unit($record) === null ? null : self::trip($record);
 
         return $trip !== null
             && (Auth::user()?->can('create', ArrivalReport::class) ?? false)
             && app(ArrivalReportService::class)->canReportTrip($trip);
     }
 
-    private static function description(?Equipment $record): string
+    private static function description(Model $record): string
     {
-        if ($record === null) {
+        $unit = self::unit($record);
+
+        if ($unit === null) {
             return '';
         }
 
-        $trip = app(TripInService::class)->tripFor($record);
-        $yard = $record->location?->name ?? 'the yard';
-
-        return $trip?->time_in === null
+        $trip = self::trip($record);
+        $yard = $trip?->yardIn?->name ?? $unit->location?->name ?? 'the yard';
+        $text = $trip?->time_in === null
             ? "Timed in at {$yard}."
             : "Timed in at {$yard} on {$trip->time_in->format('M d, Y h:i A')}.";
+
+        return self::isCurrent($record) ? $text : "{$text} This only completes the record: the unit's status will not change.";
     }
 
     private static function user(): AppUser

@@ -4,6 +4,7 @@ namespace App\Filament\Resources\EquipmentMovements\Schemas;
 
 use App\Filament\Resources\AssetMovements\AssetMovementResource;
 use App\Filament\Resources\Equipment\EquipmentResource;
+use App\Filament\Resources\EquipmentMovements\EquipmentMovementResource;
 use App\Models\AssetMovement;
 use App\Models\EquipmentMovement;
 use Filament\Infolists\Components\TextEntry;
@@ -67,6 +68,31 @@ class EquipmentMovementInfolist
                         ->state(fn (EquipmentMovement $record): ?string => $record->manualRemarks())
                         ->placeholder('—')
                         ->visible(fn (EquipmentMovement $record): bool => $record->is_manual)
+                        ->inlineLabel(),
+                ]),
+            Section::make('Check')
+                ->visible(fn (EquipmentMovement $record): bool => EquipmentMovementResource::checkLabel($record) !== null)
+                ->schema([
+                    TextEntry::make('check')
+                        ->label('Check')
+                        ->badge()
+                        ->state(fn (EquipmentMovement $record): ?string => EquipmentMovementResource::checkLabel($record))
+                        ->color(fn (EquipmentMovement $record): string => EquipmentMovementResource::checkColor($record))
+                        ->inlineLabel(),
+                    TextEntry::make('checked_by')
+                        ->label('Checked By')
+                        ->state(fn (EquipmentMovement $record): ?string => $record->checkedBy()?->full_name)
+                        ->placeholder('—')
+                        ->inlineLabel(),
+                    TextEntry::make('checked_at')
+                        ->label('Checked On')
+                        ->state(fn (EquipmentMovement $record): ?string => $record->checkedAt()?->format('M d, Y h:i A'))
+                        ->placeholder('—')
+                        ->inlineLabel(),
+                    TextEntry::make('check_remarks')
+                        ->label('Check Remarks')
+                        ->state(fn (EquipmentMovement $record): ?string => $record->checkRemarks())
+                        ->placeholder('—')
                         ->inlineLabel(),
                 ]),
             Section::make('Trip')

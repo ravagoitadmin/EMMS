@@ -6,19 +6,19 @@ use App\Enums\LifecycleStatus;
 use App\Models\AppUser;
 use App\Models\AssetMovement;
 use App\Models\Equipment;
-use App\Models\LifecycleLog;
+use Carbon\CarbonInterface;
 use DomainException;
 use Illuminate\Support\Facades\DB;
 
 /**
- * "Trip Out": an equipment unit (not a service vehicle or accessory) that was in the yard (Available, or Trip In not
- * yet verified) and times out waits in Trip Out until the asset team verifies why it left:
+ * "Trip Out": an equipment unit (not a service vehicle or accessory) whose newest reading is a time out waits in Trip
+ * Out until the asset team verifies why it left:
  *  - a deployment: it becomes Deployed at the site, with the lessee;
  *  - a yard transfer (for parking): it becomes Available at the other yard;
- * or rejects it (a wrong scan): it goes back to the status it had before.
+ * or rejects it (a wrong scan): it goes back to the last status a person confirmed.
  *
- * Only the latest trip counts, and only when its time out is later than the unit's last lifecycle change, so an old
- * or late record (an import, a trip typed afterwards) cannot undo a change made since.
+ * Only the newest reading moves the unit (see ReadingChecks). An older time out still waiting can be verified or
+ * rejected too; that only completes its record.
  */
 class TripOutService
 {
@@ -27,6 +27,8 @@ class TripOutService
     public const DEPLOYMENT = 'deployment';
 
     public const YARD_TRANSFER = 'yard_transfer';
+
+    public function __construct(private readonly ReadingChecks $checks) {}
 
     /**
      * @return array<string, string>
@@ -55,6 +57,8 @@ class TripOutService
                 return false;
             }
 
+            $previous = $asset->lifecycle_status_id;
+
             $asset->update(['lifecycle_status_id' => LifecycleStatus::TripOut->value]);
 
             // Logged at the time out itself, so a time in that comes with it (a batch of scans) is still later.
@@ -62,6 +66,7 @@ class TripOutService
                 'asset_id' => $asset->getKey(),
                 'action_id' => LifecycleStatus::TripOut->actionId(),
                 'status_id' => LifecycleStatus::TripOut->value,
+                'previous_status_id' => $previous,
                 'deploy_to_loc_id' => $movement->yard_out_id,
                 'remarks' => 'Timed out of the yard on '.$movement->time_out->format('M d, Y h:i A').($movement->isManualOut() ? ' (entered by hand).' : ' (RFID scan).'),
                 'performed_by' => null,
@@ -77,6 +82,8 @@ class TripOutService
                     'asset_movement_id' => $movement->getKey(),
                 ])
                 ->log('Marked as Trip Out (timed out of the yard)');
+
+            $movement->markWaiting('out');
 
             return true;
         });
@@ -107,11 +114,23 @@ class TripOutService
     }
 
     /**
+     * Whether this time out is the one the unit's Trip Out status comes from, so checking it changes the unit.
+     */
+    public function isCurrent(Equipment $asset, ?AssetMovement $trip): bool
+    {
+        return $this->checks->isCurrent($asset, $trip, $this->tripFor($asset), LifecycleStatus::TripOut);
+    }
+
+    /**
+     * Records why the unit left. For its newest reading the unit becomes Deployed or Available; for an older one only
+     * the history is completed, dated when it left.
+     *
      * @param  array{purpose: string, location_id: int|string, lessee_id?: int|string|null, remarks: string}  $data
+     * @param  AssetMovement|null  $trip  the reading to verify; the unit's latest time out when not given
      *
      * @throws DomainException
      */
-    public function verify(Equipment $asset, array $data, AppUser $by): void
+    public function verify(Equipment $asset, array $data, AppUser $by, ?AssetMovement $trip = null): void
     {
         $deployment = ($data['purpose'] ?? null) === self::DEPLOYMENT;
 
@@ -123,48 +142,64 @@ class TripOutService
             throw new DomainException($deployment ? 'Choose where it was deployed to and the lessee.' : 'Choose the yard it was transferred to.');
         }
 
-        DB::transaction(function () use ($asset, $data, $by, $deployment): void {
-            $locked = $this->lockTripOut($asset);
+        DB::transaction(function () use ($asset, $data, $by, $deployment, $trip): void {
+            $locked = Equipment::query()->lockForUpdate()->findOrFail($asset->getKey());
+            [$reading, $current] = $this->checks->reading($locked, $trip, $this->tripFor($locked), 'out', LifecycleStatus::TripOut);
+
             $status = $deployment ? LifecycleStatus::Deployed : LifecycleStatus::Idle;
             $locationId = (int) $data['location_id'];
 
-            $locked->update([
-                'lifecycle_status_id' => $status->value,
-                'location_id' => $locationId,
-            ]);
+            if ($current) {
+                $locked->update([
+                    'lifecycle_status_id' => $status->value,
+                    'location_id' => $locationId,
+                ]);
+            }
+
+            $this->checks->record($reading, 'out', true, (string) $data['remarks'], $by);
 
             $this->log($locked, 'vtout', $status, $locationId, (string) $data['remarks'], $by, $deployment ? (int) $data['lessee_id'] : null,
-                $deployment ? 'Trip out verified: deployed' : 'Trip out verified: yard transfer (marked as Available)');
+                $reading?->time_out, $deployment ? 'Trip out verified: deployed' : 'Trip out verified: yard transfer (marked as Available)');
         });
     }
 
     /**
-     * The time out was wrong (the unit did not really leave): it goes back to the status it had before.
+     * The time out was wrong (the unit did not really leave). For its newest reading the unit goes back to the last
+     * status a person confirmed; an older one is only marked.
+     *
+     * @return LifecycleStatus|null the status the unit went back to, or null when its status was not changed
      *
      * @throws DomainException
      */
-    public function reject(Equipment $asset, string $reason, AppUser $by): void
+    public function reject(Equipment $asset, string $reason, AppUser $by, ?AssetMovement $trip = null): ?LifecycleStatus
     {
-        DB::transaction(function () use ($asset, $reason, $by): void {
-            $locked = $this->lockTripOut($asset);
+        return DB::transaction(function () use ($asset, $reason, $by, $trip): ?LifecycleStatus {
+            $locked = Equipment::query()->lockForUpdate()->findOrFail($asset->getKey());
+            [$reading, $current] = $this->checks->reading($locked, $trip, $this->tripFor($locked), 'out', LifecycleStatus::TripOut);
 
-            $tripOutLogId = LifecycleLog::query()
-                ->where('asset_id', $locked->getKey())
-                ->where('action_id', LifecycleStatus::TripOut->actionId())
-                ->max('id');
+            $this->checks->record($reading, 'out', false, $reason, $by);
 
-            $before = LifecycleLog::query()
-                ->where('asset_id', $locked->getKey())
-                ->when($tripOutLogId, fn ($logs, $id) => $logs->where('id', '<', $id))
-                ->latest('id')
-                ->value('status_id');
+            if (! $current) {
+                activity()
+                    ->performedOn($locked)
+                    ->causedBy($by)
+                    ->withProperties(['asset_movement_id' => $reading?->getKey(), 'remarks' => $reason])
+                    ->log('An older trip out was rejected (status not changed)');
 
-            $status = LifecycleStatus::tryFrom((string) $before);
-            $status = $status === null || $status === LifecycleStatus::TripOut ? LifecycleStatus::Idle : $status;
+                return null;
+            }
 
-            $locked->update(['lifecycle_status_id' => $status->value]);
+            $before = $this->checks->statusBefore($locked, LifecycleStatus::TripOut);
 
-            $this->log($locked, 'rtout', $status, $locked->location_id, $reason, $by, null, "Trip out rejected (back to {$status->label()})");
+            $locked->update([
+                'lifecycle_status_id' => $before['status']->value,
+                'location_id' => $before['location_id'],
+            ]);
+
+            $this->log($locked, 'rtout', $before['status'], $before['location_id'], $reason, $by, $before['lessee_id'],
+                $reading?->time_out, "Trip out rejected (back to {$before['status']->label()})");
+
+            return $before['status'];
         });
     }
 
@@ -172,45 +207,20 @@ class TripOutService
     {
         return $movement->time_out !== null
             && $movement->time_in === null
-            && $movement->disregarded_at === null;
+            && $movement->disregarded_at === null
+            && ! $this->checks->isChecked($movement, 'out');
+    }
+
+    private function unitCanBeMarkedBy(Equipment $asset, AssetMovement $movement): bool
+    {
+        return $this->checks->canMove($asset, $movement, $movement->time_out, LifecycleStatus::TripOut);
     }
 
     /**
-     * An equipment unit in the yard (Available, or Trip In not yet verified), whose last lifecycle change is older
-     * than the time out, and with no later trip.
+     * A check is dated at the reading it is about, not when it was clicked, so the history stays in the order things
+     * happened.
      */
-    private function unitCanBeMarkedBy(Equipment $asset, AssetMovement $movement): bool
-    {
-        if (! $asset->isEquipmentAsset() || ! in_array($asset->lifecycle(), [LifecycleStatus::Idle, LifecycleStatus::TripIn], true)) {
-            return false;
-        }
-
-        $changedAt = LifecycleLog::query()->where('asset_id', $asset->getKey())->max('logged_at');
-
-        if ($changedAt !== null && $movement->time_out->lessThanOrEqualTo($changedAt)) {
-            return false;
-        }
-
-        return ! AssetMovement::query()
-            ->where('asset_id', $asset->getKey())
-            ->whereKeyNot($movement->getKey())
-            ->whereNull('disregarded_at')
-            ->where(fn ($later) => $later->where('time_out', '>', $movement->time_out)->orWhere('time_in', '>', $movement->time_out))
-            ->exists();
-    }
-
-    private function lockTripOut(Equipment $asset): Equipment
-    {
-        $locked = Equipment::query()->lockForUpdate()->findOrFail($asset->getKey());
-
-        if ($locked->lifecycle() !== LifecycleStatus::TripOut) {
-            throw new DomainException('This unit is no longer waiting for trip out verification.');
-        }
-
-        return $locked;
-    }
-
-    private function log(Equipment $asset, string $actionId, LifecycleStatus $status, ?int $locationId, string $remarks, AppUser $by, ?int $lesseeId, string $activity): void
+    private function log(Equipment $asset, string $actionId, LifecycleStatus $status, ?int $locationId, string $remarks, AppUser $by, ?int $lesseeId, ?CarbonInterface $at, string $activity): void
     {
         $asset->lifecycleLogs()->create([
             'asset_id' => $asset->getKey(),
@@ -220,7 +230,7 @@ class TripOutService
             'lessee_id' => $lesseeId,
             'remarks' => $remarks,
             'performed_by' => $by->getKey(),
-            'logged_at' => now(),
+            'logged_at' => $at ?? now(),
         ]);
 
         activity()

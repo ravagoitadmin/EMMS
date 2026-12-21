@@ -73,7 +73,7 @@ class TripInTest extends TripStatusTestCase
         $this->deployedAt($unit, '2026-12-01 08:00:00');
         $trip = AssetMovement::query()->create(['asset_id' => $unit->eqm_id, 'time_out' => '2026-12-02 08:00:00', 'yard_out_id' => $this->otherYard->id]);
 
-        $this->assertSame('dep', $unit->refresh()->lifecycle_status_id);
+        $this->assertSame('tout', $unit->refresh()->lifecycle_status_id);
 
         $trip->update(['time_in' => '2026-12-05 17:00:00', 'yard_in_id' => $this->yard->id]);
 
@@ -119,9 +119,9 @@ class TripInTest extends TripStatusTestCase
         $this->assertSame('tin', $unit->lifecycle_status_id);
     }
 
-    public function test_units_that_are_not_deployed_stay_as_they_are(): void
+    public function test_retired_and_disposed_units_stay_as_they_are(): void
     {
-        foreach (['udmt', 'ret', 'dsp', 'idle'] as $status) {
+        foreach (['ret', 'dsp'] as $status) {
             $unit = $this->unit($status);
 
             $this->timeInTrip($unit, '2026-12-05 17:00:00');
@@ -239,7 +239,7 @@ class TripInTest extends TripStatusTestCase
 
         $old->update(['time_in' => '2026-12-04 17:00:00', 'yard_in_id' => $this->yard->id]);
 
-        $this->assertSame('dep', $unit->refresh()->lifecycle_status_id);
+        $this->assertSame('tout', $unit->refresh()->lifecycle_status_id);
     }
 
     public function test_the_catch_up_command_previews_then_puts_units_that_already_came_back_in_trip_in(): void
@@ -260,17 +260,17 @@ class TripInTest extends TripStatusTestCase
         });
 
         $this->artisan('assets:trip-status-catch-up')
-            ->expectsOutputToContain('0 unit(s) would go to Trip Out and 1 to Trip In')
+            ->expectsOutputToContain('1 unit(s) would go to Trip Out and 1 to Trip In')
             ->assertSuccessful();
         $this->assertSame('dep', $back->refresh()->lifecycle_status_id);
 
         $this->artisan('assets:trip-status-catch-up', ['--execute' => true, '--force' => true])
-            ->expectsOutputToContain('0 unit(s) put in Trip Out and 1 in Trip In')
+            ->expectsOutputToContain('1 unit(s) put in Trip Out and 1 in Trip In')
             ->assertSuccessful();
 
         $this->assertSame('tin', $back->refresh()->lifecycle_status_id);
         $this->assertSame($this->yard->id, $back->location_id);
-        $this->assertSame('dep', $stillOut->refresh()->lifecycle_status_id);
+        $this->assertSame('tout', $stillOut->refresh()->lifecycle_status_id);
         $this->assertSame('dep', $returnedEarlier->refresh()->lifecycle_status_id);
 
         $this->artisan('assets:trip-status-catch-up')
@@ -540,7 +540,6 @@ class TripInTest extends TripStatusTestCase
 
     public function test_the_time_in_on_equipment_movements_has_the_verify_and_reject_buttons(): void
     {
-        (require base_path('database/migrations/2026_12_10_090000_create_equipment_movements_view.php'))->up();
         [$unit, $trip] = $this->unitInTripIn();
         $this->actingAsPageUser(['ViewAny:AssetMovementResource', 'View:AssetMovementResource']);
         $in = EquipmentMovement::query()->where('direction', 'in')->sole();
@@ -565,7 +564,6 @@ class TripInTest extends TripStatusTestCase
 
     public function test_the_verify_button_on_an_equipment_movements_row_verifies_the_trip_in(): void
     {
-        (require base_path('database/migrations/2026_12_10_090000_create_equipment_movements_view.php'))->up();
         [$unit] = $this->unitInTripIn();
         $this->actingAsPageUser(['ViewAny:AssetMovementResource', 'View:AssetMovementResource']);
         $in = EquipmentMovement::query()->where('direction', 'in')->sole();
@@ -580,33 +578,28 @@ class TripInTest extends TripStatusTestCase
         $this->assertSame('idle', $unit->refresh()->lifecycle_status_id);
     }
 
-    public function test_the_for_verification_tab_lists_only_time_ins_waiting_in_trip_in(): void
+    public function test_the_for_verification_tab_lists_what_is_still_waiting(): void
     {
-        (require base_path('database/migrations/2026_12_10_090000_create_equipment_movements_view.php'))->up();
         [$waiting, $trip] = $this->unitInTripIn();
-        $older = AssetMovement::query()->create(['asset_id' => $waiting->eqm_id, 'time_out' => '2026-11-01 08:00:00', 'time_in' => '2026-11-02 08:00:00', 'yard_in_id' => $this->yard->id]);
-        $available = $this->unit('idle');
-        $this->timeInTrip($available, '2026-12-05 17:00:00');
         $this->actingAsPageUser(['ViewAny:AssetMovementResource', 'View:AssetMovementResource']);
 
-        $expected = EquipmentMovement::query()->where('asset_movement_id', $trip->id)->where('direction', 'in')->get();
-        $this->assertCount(1, $expected);
-        $this->assertSame($expected->modelKeys(), EquipmentMovement::query()->forVerification()->get()->modelKeys());
+        $expected = EquipmentMovement::query()->where('asset_movement_id', $trip->id)->orderBy('moved_at')->get();
+        $this->assertCount(2, $expected);
 
         Livewire::test(ListEquipmentMovements::class)
             ->set('activeTab', 'for_verification')
-            ->assertCanSeeTableRecords($expected)
-            ->assertCountTableRecords(1)
-            ->assertSee('Trip In');
+            ->assertCanSeeTableRecords($expected, inOrder: true)
+            ->assertCountTableRecords(2)
+            ->assertSee('Waiting');
 
         app(TripInService::class)->verify($waiting, 'OK', AppUser::query()->firstOrFail());
-        $this->assertSame(0, EquipmentMovement::query()->forVerification()->count());
-        $this->assertNotNull($older);
+
+        // The time out before it is checked on its own.
+        $this->assertSame(['out'], EquipmentMovement::query()->forVerification()->pluck('direction')->all());
     }
 
-    public function test_an_older_time_in_does_not_get_the_buttons(): void
+    public function test_an_older_time_in_still_waiting_gets_the_buttons_and_leaves_the_unit_in_trip_in(): void
     {
-        (require base_path('database/migrations/2026_12_10_090000_create_equipment_movements_view.php'))->up();
         [$unit, $latest] = $this->unitInTripIn();
         $older = AssetMovement::query()->create(['asset_id' => $unit->eqm_id, 'time_out' => '2026-11-01 08:00:00', 'time_in' => '2026-11-02 08:00:00', 'yard_in_id' => $this->yard->id]);
         $this->actingAsPageUser(['ViewAny:AssetMovementResource', 'View:AssetMovementResource']);
@@ -614,9 +607,12 @@ class TripInTest extends TripStatusTestCase
         $olderIn = EquipmentMovement::query()->where('asset_movement_id', $older->id)->where('direction', 'in')->sole();
 
         Livewire::test(ViewEquipmentMovement::class, ['record' => $olderIn->id])
-            ->assertActionHidden('verifyTripIn')
-            ->assertActionHidden('rejectTripIn');
+            ->assertActionVisible('verifyTripIn')
+            ->callAction('rejectTripIn', ['reason' => 'Wrong scan'])
+            ->assertHasNoFormErrors();
         $this->assertSame('tin', $unit->refresh()->lifecycle_status_id);
+        $this->assertSame('rejected', $older->refresh()->in_check);
+        $this->assertSame('waiting', $latest->refresh()->in_check);
     }
 
     public function test_the_trip_page_has_the_reject_button(): void

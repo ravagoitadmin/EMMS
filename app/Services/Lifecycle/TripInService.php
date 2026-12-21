@@ -7,25 +7,28 @@ use App\Models\AppUser;
 use App\Models\ArrivalReport;
 use App\Models\AssetMovement;
 use App\Models\Equipment;
-use App\Models\LifecycleLog;
 use App\Services\ArrivalReports\ArrivalReportService;
+use Carbon\CarbonInterface;
 use DomainException;
 use Illuminate\Support\Facades\DB;
 
 /**
- * "Trip In": a deployed equipment unit (not a service vehicle or accessory) that times in is back in a yard (the
- * scanner is at Valenzuela; a time in typed by hand can be any yard). It waits in Trip In, at that yard, until the
- * asset team verifies it (it becomes Available, optionally with the operator's arrival report) or rejects it (a
- * wrong scan: it goes back to what it was before, Deployed at its last site or Available in the yard).
+ * "Trip In": an equipment unit (not a service vehicle or accessory) whose newest reading is a time in is back in a
+ * yard (the scanner is at Valenzuela; a time in typed by hand can be any yard). It waits in Trip In, at that yard,
+ * until the asset team verifies it (it becomes Available, optionally with the operator's arrival report) or rejects
+ * it (a wrong scan: it goes back to the last status a person confirmed).
  *
- * Only a Deployed unit is moved to Trip In, and only when the time in is later than its latest deployment, so an
- * old or late record (an import, a scan entered afterwards) cannot undo a deployment made since.
+ * Only the newest reading moves the unit (see ReadingChecks). An older time in still waiting can be verified or
+ * rejected too; that only completes its record.
  */
 class TripInService
 {
     public const PERFORMER_NAME = 'System';
 
-    public function __construct(private readonly ArrivalReportService $arrivalReports) {}
+    public function __construct(
+        private readonly ArrivalReportService $arrivalReports,
+        private readonly ReadingChecks $checks,
+    ) {}
 
     /**
      * @return bool whether the unit was moved to Trip In
@@ -43,6 +46,8 @@ class TripInService
                 return false;
             }
 
+            $previous = $asset->lifecycle_status_id;
+
             $asset->update([
                 'lifecycle_status_id' => LifecycleStatus::TripIn->value,
                 'location_id' => $movement->yard_in_id,
@@ -52,11 +57,12 @@ class TripInService
                 'asset_id' => $asset->getKey(),
                 'action_id' => LifecycleStatus::TripIn->actionId(),
                 'status_id' => LifecycleStatus::TripIn->value,
+                'previous_status_id' => $previous,
                 'deploy_to_loc_id' => $movement->yard_in_id,
                 'remarks' => 'Timed in at the yard on '.$movement->time_in->format('M d, Y h:i A').($movement->isManualIn() ? ' (entered by hand).' : ' (RFID scan).'),
                 'performed_by' => null,
                 'performed_by_name' => self::PERFORMER_NAME,
-                'logged_at' => now(),
+                'logged_at' => $movement->time_in,
             ]);
 
             activity()
@@ -68,6 +74,8 @@ class TripInService
                     'asset_movement_id' => $movement->getKey(),
                 ])
                 ->log('Marked as Trip In (timed in at the yard)');
+
+            $movement->markWaiting('in');
 
             return true;
         });
@@ -137,35 +145,13 @@ class TripInService
         return $movement->time_in !== null
             && $movement->yard_in_id !== null
             && $movement->disregarded_at === null
-            && ($onlyYards === [] || in_array($movement->yard_in_id, $onlyYards, true));
+            && ($onlyYards === [] || in_array($movement->yard_in_id, $onlyYards, true))
+            && ! $this->checks->isChecked($movement, 'in');
     }
 
-    /**
-     * A Deployed equipment unit, whose latest deployment is older than the time in, and that has not gone out again
-     * since (a late time in typed for an old trip must not bring back a unit that is out).
-     */
     private function unitCanBeMarkedBy(Equipment $asset, AssetMovement $movement): bool
     {
-        // Deployed, or Trip Out (it left and came back before anyone verified why it left).
-        if (! $asset->isEquipmentAsset() || ! in_array($asset->lifecycle(), [LifecycleStatus::Deployed, LifecycleStatus::TripOut], true)) {
-            return false;
-        }
-
-        $deployedAt = LifecycleLog::query()
-            ->where('asset_id', $asset->getKey())
-            ->whereIn('status_id', [LifecycleStatus::Deployed->value, LifecycleStatus::TripOut->value])
-            ->max('logged_at');
-
-        if ($deployedAt !== null && $movement->time_in->lessThanOrEqualTo($deployedAt)) {
-            return false;
-        }
-
-        return ! AssetMovement::query()
-            ->where('asset_id', $asset->getKey())
-            ->whereKeyNot($movement->getKey())
-            ->whereNull('disregarded_at')
-            ->where('time_out', '>', $movement->time_in)
-            ->exists();
+        return $this->checks->canMove($asset, $movement, $movement->time_in, LifecycleStatus::TripIn);
     }
 
     /**
@@ -182,21 +168,35 @@ class TripInService
     }
 
     /**
-     * The unit becomes Available where it timed in. With $arrivalReport, the operator's arrival report is created in
-     * the same step (all or nothing).
+     * Whether this time in is the one the unit's Trip In status comes from, so checking it changes the unit.
+     */
+    public function isCurrent(Equipment $asset, ?AssetMovement $trip): bool
+    {
+        return $this->checks->isCurrent($asset, $trip, $this->tripFor($asset), LifecycleStatus::TripIn);
+    }
+
+    /**
+     * For its newest reading the unit becomes Available where it timed in; for an older one only the history is
+     * completed. With $arrivalReport, the operator's arrival report is created in the same step (all or nothing).
      *
      * @param  array<string, mixed>|null  $arrivalReport
+     * @param  AssetMovement|null  $trip  the reading to verify; the unit's latest time in when not given
      *
      * @throws DomainException
      */
-    public function verify(Equipment $asset, string $remarks, AppUser $by, ?array $arrivalReport = null): ?ArrivalReport
+    public function verify(Equipment $asset, string $remarks, AppUser $by, ?array $arrivalReport = null, ?AssetMovement $trip = null): ?ArrivalReport
     {
-        return DB::transaction(function () use ($asset, $remarks, $by, $arrivalReport): ?ArrivalReport {
-            $locked = $this->lockTripIn($asset);
+        return DB::transaction(function () use ($asset, $remarks, $by, $arrivalReport, $trip): ?ArrivalReport {
+            $locked = Equipment::query()->lockForUpdate()->findOrFail($asset->getKey());
+            [$reading, $current] = $this->checks->reading($locked, $trip, $this->tripFor($locked), 'in', LifecycleStatus::TripIn);
 
-            $locked->update(['lifecycle_status_id' => LifecycleStatus::Idle->value]);
+            if ($current) {
+                $locked->update(['lifecycle_status_id' => LifecycleStatus::Idle->value]);
+            }
 
-            $this->log($locked, 'vtin', LifecycleStatus::Idle, $locked->location_id, $remarks, $by);
+            $this->checks->record($reading, 'in', true, $remarks, $by);
+
+            $this->log($locked, 'vtin', LifecycleStatus::Idle, $current ? $locked->location_id : $reading?->yard_in_id, $remarks, $by, $reading?->time_in);
 
             return $arrivalReport === null
                 ? null
@@ -205,78 +205,50 @@ class TripInService
     }
 
     /**
-     * The time in was wrong: the unit goes back to what it was before the gate read it, never to Trip Out (nobody
-     * confirmed it left). A unit that was Deployed is Deployed again, at the site and with the lessee of its latest
-     * deployment; a unit the gate first read leaving the yard was in the yard, so it is Available where it was read.
+     * The time in was wrong. For its newest reading the unit goes back to the last status a person confirmed (never
+     * Trip Out): Deployed at the site and with the lessee of its latest deployment, or what it was in the yard. An
+     * older one is only marked.
      *
-     * @return LifecycleStatus the status the unit went back to
+     * @return LifecycleStatus|null the status the unit went back to, or null when its status was not changed
      *
      * @throws DomainException
      */
-    public function reject(Equipment $asset, string $reason, AppUser $by): LifecycleStatus
+    public function reject(Equipment $asset, string $reason, AppUser $by, ?AssetMovement $trip = null): ?LifecycleStatus
     {
-        return DB::transaction(function () use ($asset, $reason, $by): LifecycleStatus {
-            $locked = $this->lockTripIn($asset);
+        return DB::transaction(function () use ($asset, $reason, $by, $trip): ?LifecycleStatus {
+            $locked = Equipment::query()->lockForUpdate()->findOrFail($asset->getKey());
+            [$reading, $current] = $this->checks->reading($locked, $trip, $this->tripFor($locked), 'in', LifecycleStatus::TripIn);
 
-            if ($this->wasInTheYard($locked)) {
-                $locked->update(['lifecycle_status_id' => LifecycleStatus::Idle->value]);
-                $this->log($locked, 'rtin', LifecycleStatus::Idle, $locked->location_id, $reason, $by);
+            $this->checks->record($reading, 'in', false, $reason, $by);
 
-                return LifecycleStatus::Idle;
+            if (! $current) {
+                activity()
+                    ->performedOn($locked)
+                    ->causedBy($by)
+                    ->withProperties(['asset_movement_id' => $reading?->getKey(), 'remarks' => $reason])
+                    ->log('An older trip in was rejected (status not changed)');
+
+                return null;
             }
 
-            $deployment = LifecycleLog::query()
-                ->where('asset_id', $locked->getKey())
-                ->deployments()
-                ->latest('logged_at')
-                ->latest('id')
-                ->first();
-
-            $locationId = $deployment?->deploy_to_loc_id ?? $locked->location_id;
+            $before = $this->checks->statusBefore($locked, LifecycleStatus::TripIn);
 
             $locked->update([
-                'lifecycle_status_id' => LifecycleStatus::Deployed->value,
-                'location_id' => $locationId,
+                'lifecycle_status_id' => $before['status']->value,
+                'location_id' => $before['location_id'],
             ]);
 
-            $this->log($locked, 'rtin', LifecycleStatus::Deployed, $locationId, $reason, $by, $deployment?->lessee_id);
+            $this->log($locked, 'rtin', $before['status'], $before['location_id'], $reason, $by, $reading?->time_in, $before['lessee_id']);
 
-            return LifecycleStatus::Deployed;
+            return $before['status'];
         });
     }
 
     /**
-     * Whether the first gate reading since the last status a person confirmed was a time out: only a unit in the yard
-     * goes to Trip Out. A time in first means it was out.
+     * A check is dated at the reading it is about, not when it was clicked, so the history stays in the order things
+     * happened.
      */
-    private function wasInTheYard(Equipment $asset): bool
-    {
-        $readings = [LifecycleStatus::TripOut->value, LifecycleStatus::TripIn->value];
-        $logs = fn () => LifecycleLog::query()->where('asset_id', $asset->getKey());
-
-        $confirmedId = $logs()->whereNotIn('status_id', $readings)->max('id');
-
-        $firstReading = $logs()
-            ->when($confirmedId, fn ($query, $id) => $query->where('id', '>', $id))
-            ->whereIn('status_id', $readings)
-            ->oldest('id')
-            ->value('status_id');
-
-        return $firstReading === LifecycleStatus::TripOut->value;
-    }
-
-    private function lockTripIn(Equipment $asset): Equipment
-    {
-        $locked = Equipment::query()->lockForUpdate()->findOrFail($asset->getKey());
-
-        if ($locked->lifecycle() !== LifecycleStatus::TripIn) {
-            throw new DomainException('This unit is no longer waiting for trip in verification.');
-        }
-
-        return $locked;
-    }
-
-    private function log(Equipment $asset, string $actionId, LifecycleStatus $status, ?int $locationId, string $remarks, AppUser $by, ?int $lesseeId = null): void
+    private function log(Equipment $asset, string $actionId, LifecycleStatus $status, ?int $locationId, string $remarks, AppUser $by, ?CarbonInterface $at, ?int $lesseeId = null): void
     {
         $asset->lifecycleLogs()->create([
             'asset_id' => $asset->getKey(),
@@ -286,7 +258,7 @@ class TripInService
             'lessee_id' => $lesseeId,
             'remarks' => $remarks,
             'performed_by' => $by->getKey(),
-            'logged_at' => now(),
+            'logged_at' => $at ?? now(),
         ]);
 
         activity()

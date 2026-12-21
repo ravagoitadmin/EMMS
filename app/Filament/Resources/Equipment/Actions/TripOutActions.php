@@ -2,7 +2,6 @@
 
 namespace App\Filament\Resources\Equipment\Actions;
 
-use App\Enums\LifecycleStatus;
 use App\Filament\Resources\Lessees\LesseeResource;
 use App\Models\AppUser;
 use App\Models\AssetMovement;
@@ -28,14 +27,15 @@ use Illuminate\Support\Facades\Auth;
 use Livewire\Component;
 
 /**
- * "Verify trip out" and "Reject trip out" on a unit in Trip Out (an equipment unit that timed out of the yard).
+ * "Verify trip out" and "Reject trip out" on an equipment time out that is waiting to be checked.
  *
- * Verifying asks why it left: a deployment (where to, the lessee and remarks; it becomes Deployed) or a yard transfer
- * for parking (which yard and remarks; it becomes Available there). Rejecting (a wrong time out) puts it back to the
- * status it had before.
+ * Verifying asks why it left: a deployment (where to, the lessee and remarks) or a yard transfer for parking (which
+ * yard and remarks). For the unit's newest reading it becomes Deployed or Available, and rejecting it (a wrong time
+ * out) puts it back to the last status a person confirmed. Checking an older time out only completes its record: the
+ * unit's status does not change.
  *
- * Shown on the unit's page, and on the time out (Equipment Movements) and the trip (Equipment Trips) that put it in
- * Trip Out; there they act on that unit.
+ * Shown on the unit's page (for its newest time out), and on every waiting time out (Equipment Movements) and its
+ * trip (Equipment Trips).
  */
 class TripOutActions
 {
@@ -47,7 +47,7 @@ class TripOutActions
             ->color('success')
             ->visible(fn (Model $record): bool => self::can('verifyTripOut', $record))
             ->modalHeading('Verify trip out')
-            ->modalDescription(fn (Model $record): string => self::description(self::unit($record)))
+            ->modalDescription(fn (Model $record): string => self::description($record))
             ->modalIcon(Heroicon::OutlinedCheckBadge)
             ->modalWidth(Width::Large)
             ->modalSubmitActionLabel('Verify')
@@ -96,13 +96,15 @@ class TripOutActions
             ->action(function (array $data, Model $record, Action $action, Component $livewire): void {
                 $deployment = ($data['purpose'] ?? null) === TripOutService::DEPLOYMENT;
 
+                $current = self::isCurrent($record);
+
                 try {
                     app(TripOutService::class)->verify(self::unitOrFail($record), [
                         'purpose' => $data['purpose'] ?? null,
                         'location_id' => $deployment ? ($data['deploy_to_id'] ?? null) : ($data['transfer_to_id'] ?? null),
                         'lessee_id' => $deployment ? ($data['lessee_id'] ?? null) : null,
                         'remarks' => (string) ($data['remarks'] ?? ''),
-                    ], self::user());
+                    ], self::user(), self::trip($record));
                 } catch (DomainException $exception) {
                     Notification::make()->title($exception->getMessage())->danger()->send();
                     $action->halt();
@@ -112,7 +114,11 @@ class TripOutActions
 
                 Notification::make()
                     ->title('Trip out verified')
-                    ->body($deployment ? 'The unit is now Deployed.' : 'The unit is now Available at the other yard.')
+                    ->body(match (true) {
+                        ! $current => 'Saved. The unit\'s status was not changed.',
+                        $deployment => 'The unit is now Deployed.',
+                        default => 'The unit is now Available at the other yard.',
+                    })
                     ->success()
                     ->send();
 
@@ -128,7 +134,9 @@ class TripOutActions
             ->color('danger')
             ->visible(fn (Model $record): bool => self::can('rejectTripOut', $record))
             ->modalHeading('Reject trip out')
-            ->modalDescription(fn (Model $record): string => self::description(self::unit($record)).' Rejecting puts it back to the status it had before. To also remove the wrong trip, disregard it in Equipment Trips.')
+            ->modalDescription(fn (Model $record): string => self::description($record).(self::isCurrent($record)
+                ? ' Rejecting puts the unit back to the last status a person confirmed.'
+                : ''))
             ->modalIcon(Heroicon::OutlinedXCircle)
             ->modalIconColor('danger')
             ->modalWidth(Width::Medium)
@@ -144,7 +152,7 @@ class TripOutActions
             ])
             ->action(function (array $data, Model $record, Action $action, Component $livewire): void {
                 try {
-                    app(TripOutService::class)->reject(self::unitOrFail($record), (string) $data['reason'], self::user());
+                    $status = app(TripOutService::class)->reject(self::unitOrFail($record), (string) $data['reason'], self::user(), self::trip($record));
                 } catch (DomainException $exception) {
                     Notification::make()->title($exception->getMessage())->danger()->send();
                     $action->halt();
@@ -152,15 +160,19 @@ class TripOutActions
                     return;
                 }
 
-                Notification::make()->title('Trip out rejected')->body('The unit is back to its status before this time out.')->success()->send();
+                Notification::make()
+                    ->title('Trip out rejected')
+                    ->body($status === null ? 'Saved. The unit\'s status was not changed.' : "The unit is now {$status->label()}.")
+                    ->success()
+                    ->send();
 
                 self::reload($livewire);
             });
     }
 
     /**
-     * The unit the button acts on: the unit itself on its page; on a time out or a trip, its unit, but only when that
-     * is the time out that put the unit in Trip Out (its latest one).
+     * The unit the button acts on: the unit itself on its page; on a time out or a trip, its unit while that time out
+     * is waiting to be checked.
      */
     private static function unit(Model $record): ?Equipment
     {
@@ -168,33 +180,58 @@ class TripOutActions
             return $record;
         }
 
-        [$asset, $tripId] = match (true) {
-            $record instanceof EquipmentMovement => [$record->direction === EquipmentMovement::OUT ? $record->asset : null, $record->asset_movement_id],
-            $record instanceof AssetMovement => [$record->asset, $record->getKey()],
-            default => [null, null],
+        $asset = match (true) {
+            $record instanceof EquipmentMovement && $record->direction === EquipmentMovement::OUT && $record->check_status === AssetMovement::CHECK_WAITING => $record->asset,
+            $record instanceof AssetMovement && $record->out_check === AssetMovement::CHECK_WAITING && $record->disregarded_at === null => $record->asset,
+            default => null,
         };
 
-        // Only a unit in Trip Out needs the trip looked up, so a list of movements stays cheap.
-        if ($asset === null || $asset->lifecycle() !== LifecycleStatus::TripOut || (int) app(TripOutService::class)->tripFor($asset)?->getKey() !== (int) $tripId) {
-            return null;
-        }
-
-        return $asset;
+        return $asset?->isEquipmentAsset() ? $asset : null;
     }
 
     /**
-     * @throws DomainException when the unit is no longer waiting (for example it came back since)
+     * The reading the button is on; on the unit's page, its latest time out.
+     */
+    private static function trip(Model $record): ?AssetMovement
+    {
+        return match (true) {
+            $record instanceof EquipmentMovement => $record->trip,
+            $record instanceof AssetMovement => $record,
+            $record instanceof Equipment => app(TripOutService::class)->tripFor($record),
+            default => null,
+        };
+    }
+
+    private static function isCurrent(Model $record): bool
+    {
+        $unit = self::unit($record);
+
+        return $unit !== null && app(TripOutService::class)->isCurrent($unit, self::trip($record));
+    }
+
+    /**
+     * @throws DomainException when it was checked in the meantime
      */
     private static function unitOrFail(Model $record): Equipment
     {
-        return self::unit($record) ?? throw new DomainException('This unit is no longer waiting for trip out verification.');
+        return self::unit($record) ?? throw new DomainException('This time out is no longer waiting for verification.');
     }
 
+    /**
+     * On the unit's page the unit must be in Trip Out. A waiting time out can be checked even after the unit moved
+     * again, so there only the permission counts.
+     */
     private static function can(string $ability, Model $record): bool
     {
         $unit = self::unit($record);
 
-        return $unit !== null && (Auth::user()?->can($ability, $unit) ?? false);
+        if ($unit === null) {
+            return false;
+        }
+
+        return $record instanceof Equipment
+            ? (Auth::user()?->can($ability, $unit) ?? false)
+            : (Auth::user()?->can(ucfirst($ability).':EquipmentResource') ?? false);
     }
 
     /**
@@ -207,17 +244,19 @@ class TripOutActions
         }
     }
 
-    private static function description(?Equipment $record): string
+    private static function description(Model $record): string
     {
-        $trip = $record === null ? null : app(TripOutService::class)->tripFor($record);
-
-        if ($trip?->time_out === null) {
-            return 'Timed out of the yard.';
+        if (self::unit($record) === null) {
+            return '';
         }
 
-        $yard = $trip->yardOut?->name ?? 'the yard';
+        $trip = self::trip($record);
+        $yard = $trip?->yardOut?->name ?? 'the yard';
+        $text = $trip?->time_out === null
+            ? 'Timed out of the yard.'
+            : "Timed out of {$yard} on {$trip->time_out->format('M d, Y h:i A')}.";
 
-        return "Timed out of {$yard} on {$trip->time_out->format('M d, Y h:i A')}.";
+        return self::isCurrent($record) ? $text : "{$text} This only completes the record: the unit's status will not change.";
     }
 
     private static function user(): AppUser
