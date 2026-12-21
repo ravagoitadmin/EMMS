@@ -3,7 +3,9 @@
 namespace App\Filament\Resources\WorkOrders\RelationManagers;
 
 use App\Filament\Resources\Equipment\RelationManagers\MaintenanceInspectionsRelationManager;
+use App\Filament\Support\WorkOrderFields;
 use App\Models\WorkOrder;
+use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Model;
 
 /**
@@ -18,5 +20,10 @@ class InspectionsRelationManager extends MaintenanceInspectionsRelationManager
         return $ownerRecord instanceof WorkOrder
             && $ownerRecord->equipment !== null
             && parent::canViewForRecord($ownerRecord, $pageClass);
+    }
+
+    public function table(Table $table): Table
+    {
+        return parent::table($table)->poll(WorkOrderFields::REFRESH_EVERY);
     }
 }

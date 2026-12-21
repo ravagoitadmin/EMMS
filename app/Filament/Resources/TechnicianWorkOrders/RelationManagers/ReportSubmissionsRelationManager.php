@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\TechnicianWorkOrders\RelationManagers;
 
+use App\Filament\Support\WorkOrderFields;
 use Filament\Actions\AssociateAction;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\CreateAction;
@@ -44,6 +45,7 @@ class ReportSubmissionsRelationManager extends RelationManager
     public function table(Table $table): Table
     {
         return $table
+            ->poll(WorkOrderFields::REFRESH_EVERY)
             ->recordTitleAttribute('rs_id')
             ->columns([
                 TextColumn::make('rs_work_date')

@@ -39,16 +39,16 @@ return [
     'departments' => [
         'MECH' => [
             'default_work_type' => '1',
-            'work_types' => ['1', '3'],
+            'work_types' => ['1'],
             'failure_codes' => ['ARLK', 'ALRM', 'BRNG', 'CALB', 'DIRT', 'ADJS', 'XLUB', 'NOIS', 'VIBR', 'LLUB', 'ALIN', 'NAIR', 'OLLK', 'XHOT', 'BROK', 'OTHERS'],
         ],
         'ELEC' => [
             'default_work_type' => '2',
-            'work_types' => ['2', '3'],
+            'work_types' => ['2'],
             'failure_codes' => ['ALRM', 'CALB', 'DIRT', 'ADJS', 'NOIS', 'VIBR', 'WIRE', 'NPWR', 'XHOT', 'BROK', 'SHRT', 'OTHERS'],
         ],
         'PREV' => [
-            'work_types' => ['4', '5', '6', '7', '8', '9'],
+            'work_types' => ['3', '4', '5', '6', '7', '8', '9'],
             'failure_codes' => ['ARLK', 'DIRT', 'ADJS', 'XLUB', 'LLUB', 'OLLK', 'NPWR', 'WIRE', 'XHOT', 'BROK', 'OTHERS'],
         ],
     ],

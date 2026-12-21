@@ -7,17 +7,25 @@ use App\Filament\Resources\Departments\Pages\ViewDepartment;
 use App\Filament\Resources\Equipment\Pages\ViewEquipment;
 use App\Filament\Resources\Equipment\RelationManagers\WorkOrdersRelationManager;
 use App\Filament\Resources\Equipment\Resources\WorkOrders\Pages\ViewWorkOrder as EquipmentViewWorkOrder;
+use App\Filament\Resources\Equipment\Resources\WorkOrders\RelationManagers\LogsRelationManager as EquipmentLogsRelationManager;
 use App\Filament\Resources\Equipment\Resources\WorkOrders\RelationManagers\LogUpdatesRelationManager as EquipmentLogUpdatesRelationManager;
+use App\Filament\Resources\Equipment\Resources\WorkOrders\RelationManagers\NotesRelationManager as EquipmentNotesRelationManager;
 use App\Filament\Resources\Equipment\Resources\WorkOrders\WorkOrderResource as EquipmentWorkOrderResource;
 use App\Filament\Resources\RequestorWorkOrders\Pages\ViewRequestorWorkOrder;
 use App\Filament\Resources\TechnicianWorkOrders\Pages\ListTechnicianWorkOrders;
 use App\Filament\Resources\TechnicianWorkOrders\Pages\ViewTechnicianWorkOrder;
+use App\Filament\Resources\TechnicianWorkOrders\RelationManagers\LogsRelationManager as TechnicianLogsRelationManager;
 use App\Filament\Resources\TechnicianWorkOrders\RelationManagers\LogUpdatesRelationManager as TechnicianLogUpdatesRelationManager;
+use App\Filament\Resources\TechnicianWorkOrders\RelationManagers\ReportSubmissionsRelationManager as TechnicianReportSubmissionsRelationManager;
 use App\Filament\Resources\TechnicianWorkOrders\TechnicianWorkOrderResource;
 use App\Filament\Resources\WorkOrders\Pages\CreateWorkOrder;
 use App\Filament\Resources\WorkOrders\Pages\ListWorkOrders;
 use App\Filament\Resources\WorkOrders\Pages\ViewWorkOrder;
+use App\Filament\Resources\WorkOrders\RelationManagers\ArrivalReportsRelationManager;
+use App\Filament\Resources\WorkOrders\RelationManagers\InspectionsRelationManager;
+use App\Filament\Resources\WorkOrders\RelationManagers\LogsRelationManager;
 use App\Filament\Resources\WorkOrders\RelationManagers\LogUpdatesRelationManager;
+use App\Filament\Resources\WorkOrders\RelationManagers\NotesRelationManager;
 use App\Filament\Resources\WorkOrders\RelationManagers\ReportSubmissionsRelationManager;
 use App\Filament\Resources\WorkOrders\WorkOrderResource;
 use App\Filament\Support\WorkOrderFields;
@@ -41,6 +49,7 @@ use Filament\Facades\Filament;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Wizard;
 use Filament\Tables\Columns\Column;
+use Filament\Tables\Table;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
@@ -218,7 +227,7 @@ class WorkOrderCompletionFlowTest extends TestCase
 
         foreach ([
             'manager' => ['ViewAny:WorkOrderResource', 'View:WorkOrderResource', 'AddUpdate:WorkOrderResource', 'ApproveCompletion:WorkOrderResource', 'RejectCompletion:WorkOrderResource', 'CancelWorkOrder:WorkOrderResource', 'View:WorkOrderReport'],
-            'technician' => ['ViewAny:TechnicianWorkOrderResource', 'View:TechnicianWorkOrderResource', 'AddUpdate:TechnicianWorkOrderResource', 'RequestCompletion:TechnicianWorkOrderResource'],
+            'technician' => ['ViewAny:TechnicianWorkOrderResource', 'View:TechnicianWorkOrderResource', 'AddUpdate:TechnicianWorkOrderResource', 'AddReport:TechnicianWorkOrderResource', 'RequestCompletion:TechnicianWorkOrderResource'],
         ] as $roleName => $permissions) {
             $role = Role::create(['name' => $roleName, 'guard_name' => 'web']);
 
@@ -428,9 +437,10 @@ class WorkOrderCompletionFlowTest extends TestCase
             ['dep_id' => 4, 'dep_code' => 'OPS', 'dep_name' => 'Operations'],
         ]);
 
-        $this->assertSame([1, 3], array_keys(WorkOrderFields::workTypeOptions(1)));
-        $this->assertSame([2, 3], array_keys(WorkOrderFields::workTypeOptions(2)));
-        $this->assertSame([4, 5, 6, 7, 8, 9], array_keys(WorkOrderFields::workTypeOptions(3)));
+        // Welding (3) belongs to the preventive department only.
+        $this->assertSame([1], array_keys(WorkOrderFields::workTypeOptions(1)));
+        $this->assertSame([2], array_keys(WorkOrderFields::workTypeOptions(2)));
+        $this->assertSame([3, 4, 5, 6, 7, 8, 9], array_keys(WorkOrderFields::workTypeOptions(3)));
         $this->assertCount(9, WorkOrderFields::workTypeOptions(4), 'A department with no rules sees every work type.');
         $this->assertCount(9, WorkOrderFields::workTypeOptions(null));
 
@@ -465,7 +475,7 @@ class WorkOrderCompletionFlowTest extends TestCase
 
         $this->assertSame('1', WorkOrderFields::defaultWorkType(1));
         $this->assertSame('2', WorkOrderFields::defaultWorkType(2));
-        $this->assertNull(WorkOrderFields::defaultWorkType(3), 'Preventive has six types, so nothing is chosen for them.');
+        $this->assertNull(WorkOrderFields::defaultWorkType(3), 'Preventive has seven types, so nothing is chosen for them.');
         $this->assertNull(WorkOrderFields::defaultWorkType(null));
     }
 
@@ -484,7 +494,7 @@ class WorkOrderCompletionFlowTest extends TestCase
     {
         $workType = WorkOrderFields::typeFields(fn (): ?int => 1)[0];
 
-        $this->assertSame([1, 3], array_keys($workType->getOptions()));
+        $this->assertSame([1], array_keys($workType->getOptions()));
     }
 
     public function test_the_manager_creates_a_work_order_on_one_form_without_a_next_step(): void
@@ -784,10 +794,10 @@ class WorkOrderCompletionFlowTest extends TestCase
             ->assertDontSee('Pending Completion Approval');
     }
 
-    public function test_the_managers_work_order_page_refreshes_itself_every_30_seconds(): void
+    public function test_the_managers_work_order_page_refreshes_itself_every_20_seconds(): void
     {
         $page = $this->managerPage()
-            ->assertSeeHtml('wire:poll.30s="$refresh"')
+            ->assertSeeHtml('wire:poll.20s="$refresh"')
             ->assertActionHidden('approve');
 
         $this->submitAsFirstTechnician();
@@ -797,6 +807,78 @@ class WorkOrderCompletionFlowTest extends TestCase
         $page->call('$refresh')
             ->assertSee('Pending Completion Approval')
             ->assertActionVisible('approve');
+    }
+
+    public function test_the_technicians_work_order_page_refreshes_itself_every_20_seconds(): void
+    {
+        $this->technicianPage($this->firstTechnician)->assertSeeHtml('wire:poll.20s="$refresh"');
+    }
+
+    public function test_the_work_order_tables_of_technicians_and_managers_refresh_every_20_seconds(): void
+    {
+        // The list sorts its filter choices with MySQL's FIELD(), which SQLite does not have.
+        DB::connection()->getPdo()->sqliteCreateFunction('FIELD', fn ($value, ...$list): int => (int) array_search($value, $list, false) + 1);
+        $onPage = fn (string $pageClass): array => ['ownerRecord' => $this->workOrder, 'pageClass' => $pageClass];
+
+        $tables = [
+            [$this->manager, ListWorkOrders::class, []],
+            [$this->manager, ApprovalsQueueWidget::class, []],
+            [$this->manager, LogUpdatesRelationManager::class, $onPage(ViewWorkOrder::class)],
+            [$this->manager, ReportSubmissionsRelationManager::class, $onPage(ViewWorkOrder::class)],
+            [$this->manager, LogsRelationManager::class, $onPage(ViewWorkOrder::class)],
+            [$this->manager, EquipmentLogUpdatesRelationManager::class, $onPage(EquipmentViewWorkOrder::class)],
+            [$this->manager, EquipmentLogsRelationManager::class, $onPage(EquipmentViewWorkOrder::class)],
+            [$this->manager, WorkOrdersRelationManager::class, ['ownerRecord' => $this->equipment, 'pageClass' => ViewEquipment::class]],
+            [$this->firstTechnician, ListTechnicianWorkOrders::class, []],
+            [$this->firstTechnician, MyPendingWorkOrdersWidget::class, []],
+            [$this->firstTechnician, TechnicianLogUpdatesRelationManager::class, $onPage(ViewTechnicianWorkOrder::class)],
+            [$this->firstTechnician, TechnicianReportSubmissionsRelationManager::class, $onPage(ViewTechnicianWorkOrder::class)],
+            [$this->firstTechnician, TechnicianLogsRelationManager::class, $onPage(ViewTechnicianWorkOrder::class)],
+        ];
+
+        foreach ($tables as [$user, $component, $parameters]) {
+            $this->actingAs($user);
+
+            $this->assertSame('20s', Livewire::test($component, $parameters)->instance()->getTable()->getPollingInterval(), $component);
+        }
+
+        // These read records this test database does not have; ask the table itself instead of drawing it.
+        foreach ([ArrivalReportsRelationManager::class, InspectionsRelationManager::class, NotesRelationManager::class, EquipmentNotesRelationManager::class] as $component) {
+            $instance = app($component);
+            $instance->ownerRecord = $this->workOrder;
+            $instance->pageClass = ViewWorkOrder::class;
+
+            $this->assertSame('20s', $instance->table(Table::make($instance))->getPollingInterval(), $component);
+        }
+    }
+
+    public function test_technicians_named_in_a_daily_report_become_assigned_technicians(): void
+    {
+        $this->technicianPage($this->firstTechnician)
+            ->callAction('addReport', [
+                'rs_work_date' => today()->toDateString(),
+                'rs_worker_ids' => [$this->firstTechnician->user_id, $this->outsideTechnician->user_id],
+            ])
+            ->assertHasNoFormErrors()
+            ->assertNotified('Report submitted successfully.');
+
+        // Added without a duplicate, and nobody already assigned is taken off.
+        $this->assertEqualsCanonicalizing(
+            [$this->firstTechnician->user_id, $this->secondTechnician->user_id, $this->outsideTechnician->user_id],
+            $this->workOrder->workers()->pluck('user_id')->all(),
+        );
+        $this->technicianPage($this->outsideTechnician)->assertActionVisible('requestCompletion');
+    }
+
+    public function test_the_work_order_page_says_who_the_defective_parts_were_returned_to(): void
+    {
+        $this->submitAsFirstTechnician();
+
+        foreach ([$this->managerPage(), $this->technicianPage($this->firstTechnician)] as $page) {
+            $page->assertSee('Defective Parts Returned To')
+                ->assertSee('Warehouse')
+                ->assertDontSee('Returned to Warehouse');
+        }
     }
 
     public function test_the_managers_lists_show_pending_completion_approval_too(): void

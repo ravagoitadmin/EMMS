@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\WorkOrders\RelationManagers;
 
 use App\Filament\Resources\ArrivalReports\Tables\ArrivalReportsTable;
+use App\Filament\Support\WorkOrderFields;
 use App\Models\ArrivalReport;
 use App\Models\WorkOrder;
 use Filament\Resources\RelationManagers\RelationManager;
@@ -39,6 +40,6 @@ class ArrivalReportsRelationManager extends RelationManager
 
     public function table(Table $table): Table
     {
-        return ArrivalReportsTable::configure($table);
+        return ArrivalReportsTable::configure($table)->poll(WorkOrderFields::REFRESH_EVERY);
     }
 }

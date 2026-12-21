@@ -64,6 +64,6 @@ class ApprovalsQueueWidget extends BaseWidget
             ->recordUrl(fn (WorkOrder $record): string => WorkOrderResource::getUrl('view', ['record' => $record]))
             ->paginated([5, 10, 25])
             ->defaultPaginationPageOption(5)
-            ->poll('120s');
+            ->poll(WorkOrderFields::REFRESH_EVERY);
     }
 }

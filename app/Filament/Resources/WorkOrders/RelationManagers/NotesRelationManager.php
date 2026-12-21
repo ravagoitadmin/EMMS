@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\WorkOrders\RelationManagers;
 
+use App\Filament\Support\WorkOrderFields;
 use App\Models\WorkOrderNote;
 use Filament\Actions\AssociateAction;
 use Filament\Actions\BulkActionGroup;
@@ -93,6 +94,7 @@ class NotesRelationManager extends RelationManager
     public function table(Table $table): Table
     {
         return $table
+            ->poll(WorkOrderFields::REFRESH_EVERY)
             ->modifyQueryUsing(function (Builder $query) {
                 return $query->with(['creator']);
             })

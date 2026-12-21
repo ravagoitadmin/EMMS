@@ -98,6 +98,7 @@ class LogUpdatesRelationManager extends RelationManager
     public function table(Table $table): Table
     {
         return $table
+            ->poll(WorkOrderFields::REFRESH_EVERY)
             ->recordTitleAttribute('wolu_id')
             ->defaultSort('wolu_dt', 'desc')
             ->columns([

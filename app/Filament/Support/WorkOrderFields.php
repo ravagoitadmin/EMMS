@@ -30,6 +30,9 @@ use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
  */
 class WorkOrderFields
 {
+    /** How often work order pages and lists reload themselves, so technicians and managers see each other's changes. */
+    public const REFRESH_EVERY = '20s';
+
     /**
      * When the work was actually requested. Empty by default, which means the moment it is submitted; a work order
      * entered later (at night, on a weekend or holiday nobody could reach EMS) can be set to any earlier date and
@@ -385,8 +388,8 @@ class WorkOrderFields
                     ->state(fn (WorkOrder $record): ?string => $record->wo_parts_replaced === null ? null : ($record->wo_parts_replaced ? ($record->wo_parts_details ?: 'Yes') : 'None'))
                     ->placeholder('-'),
                 TextEntry::make('wo_defective_parts')
-                    ->label('Defective Parts')
-                    ->state(fn (WorkOrder $record): ?string => $record->wo_defective_parts === null ? null : ($record->wo_defective_parts ? 'Returned to '.($record->wo_defective_returned_to ?: '-') : 'None'))
+                    ->label('Defective Parts Returned To')
+                    ->state(fn (WorkOrder $record): ?string => $record->wo_defective_parts === null ? null : ($record->wo_defective_parts ? ($record->wo_defective_returned_to ?: '-') : 'None'))
                     ->placeholder('-'),
                 TextEntry::make('wo_failure_codes')
                     ->label('Failure Codes')

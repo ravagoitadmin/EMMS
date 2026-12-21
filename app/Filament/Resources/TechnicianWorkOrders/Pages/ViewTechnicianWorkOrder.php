@@ -4,6 +4,7 @@ namespace App\Filament\Resources\TechnicianWorkOrders\Pages;
 
 use App\Filament\Concerns\HasDetailsTab;
 use App\Filament\Concerns\HasRecordNavigation;
+use App\Filament\Concerns\RefreshesWorkOrderPage;
 use App\Filament\Concerns\ShowsStatusUnderHeading;
 use App\Filament\Resources\TechnicianWorkOrders\RelationManagers\LogsRelationManager;
 use App\Filament\Resources\TechnicianWorkOrders\RelationManagers\LogUpdatesRelationManager;
@@ -36,6 +37,7 @@ class ViewTechnicianWorkOrder extends ViewRecord
 {
     use HasDetailsTab;
     use HasRecordNavigation;
+    use RefreshesWorkOrderPage;
     use ShowsStatusUnderHeading;
 
     protected function getRecordNavigationOrder(): array
@@ -174,6 +176,8 @@ class ViewTechnicianWorkOrder extends ViewRecord
                             ]);
 
                             $report->workers()->sync($data['rs_worker_ids']);
+                            // Whoever worked on it is an assigned technician from now on.
+                            $workOrder->workers()->syncWithoutDetaching($data['rs_worker_ids']);
                         });
 
                         Notification::make()

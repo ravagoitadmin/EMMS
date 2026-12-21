@@ -113,7 +113,7 @@ class WorkOrderPrintForm
      */
     public function fields(WorkOrder $workOrder): array
     {
-        $workOrder->loadMissing(['equipment', 'priority', 'createdBy', 'workers', 'logs.by', 'logUpdates.by']);
+        $workOrder->loadMissing(['equipment', 'priority', 'createdBy', 'completionRequestedBy', 'workers', 'logs.by', 'logUpdates.by']);
 
         $logs = $workOrder->logs->sortByDesc('wol_id');
         $isCompleted = $workOrder->wo_status_id === 'cmp';
@@ -169,6 +169,7 @@ class WorkOrderPrintForm
     /**
      * "Remarks/Testing": why the work order was cancelled or rejected, the technician's remarks and the manager's note
      * at completion, then the updates (added in EMS or replied by email), newest first so the latest are never the ones cut off.
+     * Each says who wrote it: "Name; remark".
      *
      * @param  Collection<int, WorkOrderLog>  $logs  Newest first.
      * @return list<string>
@@ -185,14 +186,16 @@ class WorkOrderPrintForm
         /** @var ?WorkOrderLog $refusal */
         $refusal = $action === null ? null : $logs->firstWhere('wol_a_id', $action);
 
+        $signed = fn (?string $writer, ?string $remark): ?string => filled($remark) && filled($writer) ? "{$writer}; {$remark}" : $remark;
+
         $updates = $workOrder->logUpdates->sortByDesc('wolu_id')->map(fn (WorkOrderLogUpdate $update): string => trim(
             ($update->wolu_dt ? Carbon::parse($update->wolu_dt)->format('M d h:i A') : '').' '.$update->by?->full_name
-        ).': '.$update->wolu_update_note);
+        ).'; '.$update->wolu_update_note);
 
         return array_values(array_filter([
-            $refusal ? trim("{$label} by {$refusal->by?->full_name}").(filled($refusal->wol_note) ? ": {$refusal->wol_note}" : '') : null,
-            $workOrder->wo_completion_remarks,
-            $completion?->wol_note,
+            $refusal ? trim("{$label} by {$refusal->by?->full_name}").(filled($refusal->wol_note) ? "; {$refusal->wol_note}" : '') : null,
+            $signed($workOrder->completionRequestedBy?->full_name, $workOrder->wo_completion_remarks),
+            $signed($completion?->by?->full_name, $completion?->wol_note),
             ...$updates->values()->all(),
         ], filled(...)));
     }

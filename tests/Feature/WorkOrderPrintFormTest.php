@@ -42,7 +42,8 @@ class WorkOrderPrintFormTest extends TestCase
         $this->assertSame('Cracked hose', $form['problem']);
         $this->assertSame('Replaced the hose', $form['solution']);
         $this->assertSame('Worn hose', $form['cause']);
-        $this->assertSame(['Load tested'], $form['remarks']);
+        // Each remark says who wrote it.
+        $this->assertSame(['Mia Manager; Load tested'], $form['remarks']);
         // The machine is named by its asset code, not by the asset's name.
         $this->assertSame('CRN-1', $form['machine']);
         $this->assertSame('Dec 07, 2026 08:15 AM', $form['date_requested']);
@@ -76,7 +77,7 @@ class WorkOrderPrintFormTest extends TestCase
             'wo_work_started_at' => '2026-12-07 08:00:00',
             'wo_work_ended_at' => '2026-12-07 10:30:00',
             'wo_completion_remarks' => 'Tested for 10 minutes, no leak',
-        ]));
+        ])->setRelation('completionRequestedBy', $this->user('Tess', 'Technician')));
 
         $this->assertSame('1 - Mechanical', $form['work_type']);
         $this->assertSame('A2', $form['critical_type']);
@@ -87,7 +88,7 @@ class WorkOrderPrintFormTest extends TestCase
         $this->assertSame('Warehouse', $form['defective_returned_to']);
         $this->assertSame(['ARLK', 'BRNG'], $form['failure_codes']);
         $this->assertSame(['08:00', '10:30', '2:30'], [$form['time_begin'], $form['time_end'], $form['time_total']]);
-        $this->assertSame('Tested for 10 minutes, no leak', $form['remarks'][0]);
+        $this->assertSame('Tess Technician; Tested for 10 minutes, no leak', $form['remarks'][0]);
 
         $pdf = app(WorkOrderPrintForm::class)->pdf($this->workOrder([
             'wo_critical_type' => 'A1',
@@ -134,10 +135,19 @@ class WorkOrderPrintFormTest extends TestCase
         ]));
 
         $this->assertSame([
-            'Load tested',
-            'Dec 07 03:30 PM Tess Technician: Hose installed',
-            'Dec 07 10:00 AM Tess Technician: Ordered a new hose',
+            'Mia Manager; Load tested',
+            'Dec 07 03:30 PM Tess Technician; Hose installed',
+            'Dec 07 10:00 AM Tess Technician; Ordered a new hose',
         ], app(WorkOrderPrintForm::class)->fields($workOrder)['remarks']);
+    }
+
+    public function test_a_remark_whose_writer_is_unknown_is_printed_on_its_own(): void
+    {
+        $workOrder = $this->workOrder(['wo_completion_remarks' => 'Tested, no leak'])
+            ->setRelation('completionRequestedBy', null)
+            ->setRelation('logs', collect());
+
+        $this->assertSame(['Tested, no leak'], app(WorkOrderPrintForm::class)->fields($workOrder)['remarks']);
     }
 
     public function test_a_cancelled_work_order_shows_the_reason_and_no_completion(): void
@@ -149,7 +159,7 @@ class WorkOrderPrintFormTest extends TestCase
 
         $this->assertNull($form['approved_by']);
         $this->assertNull($form['date_completed']);
-        $this->assertSame(['Cancelled by Mia Manager: Unit was sold'], $form['remarks']);
+        $this->assertSame(['Cancelled by Mia Manager; Unit was sold'], $form['remarks']);
     }
 
     public function test_each_remark_starts_on_its_own_line_and_the_rest_is_marked_as_cut(): void

@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Equipment\Resources\WorkOrders\RelationManagers;
 
+use App\Filament\Support\WorkOrderFields;
 use App\Models\WorkOrderLog;
 use Filament\Actions\ViewAction;
 use Filament\Forms\Components\DateTimePicker;
@@ -83,6 +84,7 @@ class LogsRelationManager extends RelationManager
     public function table(Table $table): Table
     {
         return $table
+            ->poll(WorkOrderFields::REFRESH_EVERY)
             ->recordTitleAttribute('wol_id')
             ->defaultSort('wol_dt', 'desc')
             ->columns([

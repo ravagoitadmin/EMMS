@@ -26,6 +26,7 @@ class WorkOrdersTable
     public static function configure(Table $table): Table
     {
         return $table
+            ->poll(WorkOrderFields::REFRESH_EVERY)
             ->defaultSort('wo_requested_dt', 'desc')
             ->columns([
                 TextColumn::make('wo_no')

@@ -3,6 +3,7 @@
 namespace App\Filament\Widgets;
 
 use App\Filament\Resources\TechnicianWorkOrders\TechnicianWorkOrderResource;
+use App\Filament\Support\WorkOrderFields;
 use App\Models\TechnicianWorkOrder;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
@@ -61,6 +62,6 @@ class MyPendingWorkOrdersWidget extends BaseWidget
             ->recordUrl(fn (TechnicianWorkOrder $record): string => TechnicianWorkOrderResource::getUrl('view', ['record' => $record]))
             ->paginated([5, 10, 25])
             ->defaultPaginationPageOption(5)
-            ->poll('120s');
+            ->poll(WorkOrderFields::REFRESH_EVERY);
     }
 }

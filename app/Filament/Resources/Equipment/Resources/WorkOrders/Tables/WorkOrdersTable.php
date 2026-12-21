@@ -26,6 +26,7 @@ class WorkOrdersTable
     public static function configure(Table $table): Table
     {
         return $table
+            ->poll(WorkOrderFields::REFRESH_EVERY)
             ->modifyQueryUsing(function (Builder $query): Builder {
                 $query->with(['status', 'equipment', 'department', 'priority', 'workers']);
 
