@@ -41,8 +41,8 @@ class ArrivalReport extends Model
     {
         return [
             'report_date' => 'date',
-            'pulled_out_at' => 'datetime',
-            'arrived_at' => 'datetime',
+            'pulled_out_at' => 'date',
+            'arrived_at' => 'date',
         ];
     }
 

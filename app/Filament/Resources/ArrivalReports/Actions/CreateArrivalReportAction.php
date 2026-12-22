@@ -15,7 +15,6 @@ use CodeWithDennis\FilamentSelectTree\SelectTree;
 use DomainException;
 use Filament\Actions\Action;
 use Filament\Forms\Components\DatePicker;
-use Filament\Forms\Components\DateTimePicker;
 use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
@@ -171,14 +170,12 @@ class CreateArrivalReportAction
                 ->label('Operator / Driver')
                 ->required()
                 ->maxLength(255),
-            DateTimePicker::make('pulled_out_at')
-                ->label('Date pulled out')
-                ->seconds(false),
-            DateTimePicker::make('arrived_at')
+            DatePicker::make('pulled_out_at')
+                ->label('Date pulled out'),
+            DatePicker::make('arrived_at')
                 ->label('Date arrived at yard')
-                ->seconds(false)
                 ->required()
-                ->maxDate(now()->endOfMinute()),
+                ->maxDate(now()),
             SelectTree::make('yard_id')
                 ->label('Yard')
                 ->query(fn (): Builder => Location::query(), 'name', 'parent_id')

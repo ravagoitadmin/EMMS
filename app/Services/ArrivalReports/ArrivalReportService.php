@@ -80,8 +80,8 @@ class ArrivalReportService
             'asset_id' => $asset->getKey(),
             'asset_movement_id' => $trip?->getKey(),
             'report_date' => now()->toDateString(),
-            'pulled_out_at' => $trip?->time_out,
-            'arrived_at' => $trip?->time_in,
+            'pulled_out_at' => $trip?->time_out?->toDateString(),
+            'arrived_at' => $trip?->time_in?->toDateString(),
             'yard_id' => $trip?->yard_in_id,
             'lessee_id' => $lessee?->lessee_id,
         ];

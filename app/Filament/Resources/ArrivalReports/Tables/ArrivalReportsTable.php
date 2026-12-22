@@ -24,7 +24,7 @@ class ArrivalReportsTable
                 ->searchable(['eqm_prc_code', 'eqm_name']),
             TextColumn::make('arrived_at')
                 ->label('Date Arrived')
-                ->dateTime('M d, Y h:i A')
+                ->date('M d, Y')
                 ->placeholder('—')
                 ->sortable(),
             TextColumn::make('lessee_name')->label('Lessee')->placeholder('—')->searchable(),

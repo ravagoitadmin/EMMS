@@ -99,6 +99,7 @@ abstract class AssetMovementTestCase extends TestCase
             $table->dateTime('wo_created_dt')->nullable();
         });
         (require base_path('database/migrations/2026_12_09_150000_create_arrival_reports_tables.php'))->up();
+        (require base_path('database/migrations/2026_12_22_090000_make_arrival_report_dates_date_only.php'))->up();
         // The check columns and the Equipment Movements view.
         (require base_path('database/migrations/2026_12_21_100000_add_checks_to_asset_movements.php'))->up();
         (require base_path('database/migrations/2026_11_03_120549_create_rfid_raw_logs_table.php'))->up();

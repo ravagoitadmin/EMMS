@@ -193,7 +193,7 @@ class ArrivalReportTest extends AssetMovementTestCase
             'asset_id' => $unit->eqm_id,
             'report_date' => now()->toDateString(),
             'operator_name' => 'Juan Dela Cruz',
-            'arrived_at' => now()->subHour(),
+            'arrived_at' => now()->toDateString(),
             'yard_id' => $this->yard->id,
             'problem_during_operation' => 'Hydraulic leak',
             'reported_by_name' => 'Juan Dela Cruz',
@@ -391,7 +391,8 @@ class ArrivalReportTest extends AssetMovementTestCase
         $this->assertSame($latest->id, $defaults['asset_movement_id']);
         $this->assertSame($this->yard->id, $defaults['yard_id']);
         $this->assertSame($lessee->id, $defaults['lessee_id']);
-        $this->assertSame($latest->time_out->toDateTimeString(), $defaults['pulled_out_at']->toDateTimeString());
+        $this->assertSame($latest->time_out->toDateString(), $defaults['pulled_out_at']);
+        $this->assertSame($latest->time_in->toDateString(), $defaults['arrived_at']);
         $this->assertNotSame($older->id, $defaults['asset_movement_id']);
     }
 
@@ -743,7 +744,8 @@ class ArrivalReportTest extends AssetMovementTestCase
                 'asset_id' => $unit->eqm_id,
                 'report_date' => now()->toDateString(),
                 'operator_name' => 'Juan',
-                'arrived_at' => now()->subHour()->toDateTimeString(),
+                'pulled_out_at' => now()->subDays(2)->toDateString(),
+                'arrived_at' => now()->toDateString(),
                 'yard_id' => $this->yard->id,
                 'damages' => 'Cracked mirror',
                 'reported_by_name' => 'Juan',
@@ -752,6 +754,10 @@ class ArrivalReportTest extends AssetMovementTestCase
 
         $report = ArrivalReport::query()->sole();
         $this->assertSame('Cracked mirror', $report->damages);
+        $this->assertSame(now()->subDays(2)->toDateString(), $report->pulled_out_at->toDateString());
+        $this->assertSame(now()->toDateString(), $report->arrived_at->toDateString());
+        $this->assertSame('date', Schema::getColumnType('arrival_reports', 'pulled_out_at'));
+        $this->assertSame('date', Schema::getColumnType('arrival_reports', 'arrived_at'));
         $this->assertSame($this->assetAdmin->getKey(), $report->created_by);
     }
 

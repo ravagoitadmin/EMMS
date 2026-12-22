@@ -378,7 +378,7 @@ class TripInTest extends TripStatusTestCase
             'report_date' => '2026-12-06',
             'lessee_id' => $lessee->id,
             'operator_name' => 'Juan',
-            'arrived_at' => '2026-12-05 17:00:00',
+            'arrived_at' => '2026-12-05',
             'yard_id' => $this->yard->id,
             'damages' => 'Cracked mirror',
             'reported_by_name' => 'Juan',
@@ -402,7 +402,7 @@ class TripInTest extends TripStatusTestCase
                 'asset_movement_id' => $otherTrip->id,
                 'report_date' => '2026-12-06',
                 'operator_name' => 'Juan',
-                'arrived_at' => '2026-12-05 17:00:00',
+                'arrived_at' => '2026-12-05',
                 'yard_id' => $this->yard->id,
                 'reported_by_name' => 'Juan',
             ]);
