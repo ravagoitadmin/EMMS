@@ -23,8 +23,8 @@ use Spatie\Permission\Models\Permission;
 
 /**
  * An equipment unit that was in the yard and times out goes to Trip Out by itself, then the asset team verifies why it
- * left (a deployment: Deployed at the site with the lessee; a yard transfer: Available at the other yard) or rejects
- * it (back to its previous status).
+ * left (a deployment: Deployed at the site with the lessee; a yard transfer: Available at the other yard; transit:
+ * Available, still of its yard) or rejects it (back to its previous status).
  */
 class TripOutTest extends TripStatusTestCase
 {
@@ -165,6 +165,44 @@ class TripOutTest extends TripStatusTestCase
         $this->assertNull($log->lessee_id);
     }
 
+    public function test_verifying_transit_makes_the_unit_available_without_moving_it_to_that_place(): void
+    {
+        [$unit, $trip] = $this->unitInTripOut();
+        $yard = $unit->location_id;
+        $supplier = Location::create(['name' => 'Supplier Warehouse']);
+
+        app(TripOutService::class)->verify($unit, ['purpose' => 'transit', 'location_id' => $supplier->id, 'remarks' => 'Got accessories'], $this->assetAdmin());
+
+        $unit->refresh();
+        $this->assertSame('idle', $unit->lifecycle_status_id);
+        $this->assertSame($yard, $unit->location_id);
+        $this->assertNull($unit->currentLesseeName());
+
+        $log = LifecycleLog::query()->where('action_id', 'vtout')->sole();
+        $this->assertSame('idle', $log->status_id);
+        $this->assertSame('Supplier Warehouse', $log->deploy_to_loc_name);
+        $this->assertNull($log->lessee_id);
+        $this->assertSame('Transit: Got accessories', $log->remarks);
+        $this->assertSame('Transit: Got accessories', $trip->refresh()->out_check_remarks);
+    }
+
+    public function test_a_unit_back_from_transit_goes_to_trip_in_and_stays_of_its_yard_when_rejected(): void
+    {
+        [$unit] = $this->unitInTripOut();
+        $supplier = Location::create(['name' => 'Supplier Warehouse']);
+        $admin = $this->assetAdmin();
+        app(TripOutService::class)->verify($unit, ['purpose' => 'transit', 'location_id' => $supplier->id, 'remarks' => 'Got accessories'], $admin);
+
+        $this->travelTo('2026-12-05 17:00:00');
+        $this->timeInTrip($unit, '2026-12-05 17:00:00');
+        $this->assertSame('tin', $unit->refresh()->lifecycle_status_id);
+
+        app(TripInService::class)->reject($unit, 'Wrong scan', $admin);
+
+        $this->assertSame('idle', $unit->refresh()->lifecycle_status_id);
+        $this->assertNotSame($supplier->id, $unit->location_id);
+    }
+
     public function test_a_deployment_needs_its_site_and_lessee(): void
     {
         [$unit] = $this->unitInTripOut();
@@ -172,6 +210,7 @@ class TripOutTest extends TripStatusTestCase
         foreach ([
             ['purpose' => 'deployment', 'location_id' => $this->yard->id, 'remarks' => 'x'],
             ['purpose' => 'yard_transfer', 'remarks' => 'x'],
+            ['purpose' => 'transit', 'remarks' => 'x'],
             ['purpose' => 'other', 'location_id' => $this->yard->id, 'remarks' => 'x'],
         ] as $data) {
             try {
@@ -350,6 +389,33 @@ class TripOutTest extends TripStatusTestCase
 
         $this->assertSame('idle', $unit->refresh()->lifecycle_status_id);
         $this->assertSame($navotas->id, $unit->location_id);
+    }
+
+    public function test_transit_is_offered_and_verified_from_the_list_row(): void
+    {
+        [$unit] = $this->unitInTripOut();
+        $yard = $unit->location_id;
+        $supplier = Location::create(['name' => 'Supplier Warehouse']);
+        $this->actingAsPageUser(['ViewAny:AssetMovementResource', 'View:AssetMovementResource', 'VerifyTripOut:EquipmentResource']);
+        $out = EquipmentMovement::query()->sole();
+
+        Livewire::test(ListEquipmentMovements::class)
+            ->mountAction(TestAction::make('verifyTripOut')->table($out))
+            ->assertMountedActionModalSee(['Transit / Passing through', 'Goes to or passes a place, with no assigned work.'])
+            ->setActionData(['purpose' => 'transit'])
+            ->assertMountedActionModalSee('Where did it go?')
+            ->assertMountedActionModalDontSee('Lessee')
+            ->setActionData(['remarks' => 'Got accessories'])
+            ->callMountedAction()
+            ->assertHasFormErrors(['transit_to_id' => 'required']);
+
+        Livewire::test(ListEquipmentMovements::class)
+            ->callAction(TestAction::make('verifyTripOut')->table($out), ['purpose' => 'transit', 'transit_to_id' => $supplier->id, 'remarks' => 'Got accessories'])
+            ->assertHasNoActionErrors()
+            ->assertNotified('Trip out verified');
+
+        $this->assertSame('idle', $unit->refresh()->lifecycle_status_id);
+        $this->assertSame($yard, $unit->location_id);
     }
 
     public function test_the_catch_up_command_puts_available_units_that_are_out_in_trip_out(): void

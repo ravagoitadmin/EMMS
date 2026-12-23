@@ -29,10 +29,10 @@ use Livewire\Component;
 /**
  * "Verify trip out" and "Reject trip out" on an equipment time out that is waiting to be checked.
  *
- * Verifying asks why it left: a deployment (where to, the lessee and remarks) or a yard transfer for parking (which
- * yard and remarks). For the unit's newest reading it becomes Deployed or Available, and rejecting it (a wrong time
- * out) puts it back to the last status a person confirmed. Checking an older time out only completes its record: the
- * unit's status does not change.
+ * Verifying asks why it left: a deployment (where to, the lessee and remarks), a yard transfer for parking (which
+ * yard and remarks) or transit (where it went and remarks; it stays of its yard). For the unit's newest reading it
+ * becomes Deployed or Available, and rejecting it (a wrong time out) puts it back to the last status a person
+ * confirmed. Checking an older time out only completes its record: the unit's status does not change.
  *
  * Shown on the unit's page (for its newest time out), and on every waiting time out (Equipment Movements) and its
  * trip (Equipment Trips).
@@ -55,6 +55,7 @@ class TripOutActions
                 Radio::make('purpose')
                     ->label('Why did it leave?')
                     ->options(TripOutService::purposes())
+                    ->descriptions([TripOutService::TRANSIT => 'Goes to or passes a place, with no assigned work.'])
                     ->required()
                     ->live(),
                 SelectTree::make('deploy_to_id')
@@ -85,6 +86,15 @@ class TripOutActions
                     ->rule('exists:locations,id')
                     ->required()
                     ->visible(fn (Get $get): bool => $get('purpose') === TripOutService::YARD_TRANSFER),
+                SelectTree::make('transit_to_id')
+                    ->label('Where did it go?')
+                    ->query(fn (): Builder => Location::query(), 'name', 'parent_id')
+                    ->withCount()
+                    ->searchable()
+                    ->enableBranchNode()
+                    ->rule('exists:locations,id')
+                    ->required()
+                    ->visible(fn (Get $get): bool => $get('purpose') === TripOutService::TRANSIT),
                 Textarea::make('remarks')
                     ->label('Remarks')
                     ->required()
@@ -94,14 +104,19 @@ class TripOutActions
                     ->visible(fn (Get $get): bool => filled($get('purpose'))),
             ])
             ->action(function (array $data, Model $record, Action $action, Component $livewire): void {
-                $deployment = ($data['purpose'] ?? null) === TripOutService::DEPLOYMENT;
+                $purpose = $data['purpose'] ?? null;
+                $deployment = $purpose === TripOutService::DEPLOYMENT;
 
                 $current = self::isCurrent($record);
 
                 try {
                     app(TripOutService::class)->verify(self::unitOrFail($record), [
-                        'purpose' => $data['purpose'] ?? null,
-                        'location_id' => $deployment ? ($data['deploy_to_id'] ?? null) : ($data['transfer_to_id'] ?? null),
+                        'purpose' => $purpose,
+                        'location_id' => match ($purpose) {
+                            TripOutService::DEPLOYMENT => $data['deploy_to_id'] ?? null,
+                            TripOutService::YARD_TRANSFER => $data['transfer_to_id'] ?? null,
+                            default => $data['transit_to_id'] ?? null,
+                        },
                         'lessee_id' => $deployment ? ($data['lessee_id'] ?? null) : null,
                         'remarks' => (string) ($data['remarks'] ?? ''),
                     ], self::user(), self::trip($record));
@@ -117,6 +132,7 @@ class TripOutActions
                     ->body(match (true) {
                         ! $current => 'Saved. The unit\'s status was not changed.',
                         $deployment => 'The unit is now Deployed.',
+                        $purpose === TripOutService::TRANSIT => 'The unit is now Available. Its yard did not change.',
                         default => 'The unit is now Available at the other yard.',
                     })
                     ->success()

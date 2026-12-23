@@ -15,6 +15,7 @@ use Illuminate\Support\Facades\DB;
  * Out until the asset team verifies why it left:
  *  - a deployment: it becomes Deployed at the site, with the lessee;
  *  - a yard transfer (for parking): it becomes Available at the other yard;
+ *  - transit (passing through, with no assigned work): it becomes Available and stays of its yard;
  * or rejects it (a wrong scan): it goes back to the last status a person confirmed.
  *
  * Only the newest reading moves the unit (see ReadingChecks). An older time out still waiting can be verified or
@@ -28,6 +29,8 @@ class TripOutService
 
     public const YARD_TRANSFER = 'yard_transfer';
 
+    public const TRANSIT = 'transit';
+
     public function __construct(private readonly ReadingChecks $checks) {}
 
     /**
@@ -38,6 +41,7 @@ class TripOutService
         return [
             self::DEPLOYMENT => 'Deployment',
             self::YARD_TRANSFER => 'Yard transfer (for parking)',
+            self::TRANSIT => 'Transit / Passing through',
         ];
     }
 
@@ -123,7 +127,8 @@ class TripOutService
 
     /**
      * Records why the unit left. For its newest reading the unit becomes Deployed or Available; for an older one only
-     * the history is completed, dated when it left.
+     * the history is completed, dated when it left. `location_id` is where it went: its new site or yard, or for
+     * transit the place it passed by, which does not become its location.
      *
      * @param  array{purpose: string, location_id: int|string, lessee_id?: int|string|null, remarks: string}  $data
      * @param  AssetMovement|null  $trip  the reading to verify; the unit's latest time out when not given
@@ -132,34 +137,45 @@ class TripOutService
      */
     public function verify(Equipment $asset, array $data, AppUser $by, ?AssetMovement $trip = null): void
     {
-        $deployment = ($data['purpose'] ?? null) === self::DEPLOYMENT;
+        $purpose = (string) ($data['purpose'] ?? '');
 
-        if (! $deployment && ($data['purpose'] ?? null) !== self::YARD_TRANSFER) {
-            throw new DomainException('Choose whether it left for a deployment or a yard transfer.');
+        if (! array_key_exists($purpose, self::purposes())) {
+            throw new DomainException('Choose why it left: a deployment, a yard transfer or transit.');
         }
+
+        $deployment = $purpose === self::DEPLOYMENT;
 
         if (empty($data['location_id']) || ($deployment && empty($data['lessee_id']))) {
-            throw new DomainException($deployment ? 'Choose where it was deployed to and the lessee.' : 'Choose the yard it was transferred to.');
+            throw new DomainException(match ($purpose) {
+                self::DEPLOYMENT => 'Choose where it was deployed to and the lessee.',
+                self::YARD_TRANSFER => 'Choose the yard it was transferred to.',
+                default => 'Choose where it went.',
+            });
         }
 
-        DB::transaction(function () use ($asset, $data, $by, $deployment, $trip): void {
+        DB::transaction(function () use ($asset, $data, $by, $purpose, $deployment, $trip): void {
             $locked = Equipment::query()->lockForUpdate()->findOrFail($asset->getKey());
             [$reading, $current] = $this->checks->reading($locked, $trip, $this->tripFor($locked), 'out', LifecycleStatus::TripOut);
 
             $status = $deployment ? LifecycleStatus::Deployed : LifecycleStatus::Idle;
             $locationId = (int) $data['location_id'];
+            // Marked as transit, so it can be told apart from a yard transfer in the history.
+            $remarks = $purpose === self::TRANSIT ? "Transit: {$data['remarks']}" : (string) $data['remarks'];
 
             if ($current) {
                 $locked->update([
                     'lifecycle_status_id' => $status->value,
-                    'location_id' => $locationId,
+                    ...($purpose === self::TRANSIT ? [] : ['location_id' => $locationId]),
                 ]);
             }
 
-            $this->checks->record($reading, 'out', true, (string) $data['remarks'], $by);
+            $this->checks->record($reading, 'out', true, $remarks, $by);
 
-            $this->log($locked, 'vtout', $status, $locationId, (string) $data['remarks'], $by, $deployment ? (int) $data['lessee_id'] : null,
-                $reading?->time_out, $deployment ? 'Trip out verified: deployed' : 'Trip out verified: yard transfer (marked as Available)');
+            $this->log($locked, 'vtout', $status, $locationId, $remarks, $by, $deployment ? (int) $data['lessee_id'] : null, $reading?->time_out, match ($purpose) {
+                self::DEPLOYMENT => 'Trip out verified: deployed',
+                self::YARD_TRANSFER => 'Trip out verified: yard transfer (marked as Available)',
+                default => 'Trip out verified: transit (marked as Available)',
+            });
         });
     }
 

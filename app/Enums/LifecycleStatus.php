@@ -7,8 +7,8 @@ namespace App\Enums;
  *
  * Trip In is a deployed equipment unit that timed in and waits for the asset team to verify it (it becomes
  * Available) or reject it (back to what it was before). Trip Out is an available equipment unit that timed out and waits to be
- * verified as a deployment (Deployed) or a yard transfer (Available at the other yard), or rejected (back to what it
- * was).
+ * verified as a deployment (Deployed), a yard transfer (Available at the other yard) or transit (Available, still of
+ * its yard), or rejected (back to what it was).
  *
  * Retired and Disposed assets are out of service: they get no new work orders, trips, maintenance
  * reminders or category assignments. A Retired asset can be put back in service; Disposed is final.

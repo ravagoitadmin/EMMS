@@ -259,8 +259,8 @@ class EquipmentPolicy
     }
 
     /**
-     * A unit in Trip Out (an available equipment unit that timed out) is verified as a deployment or a yard transfer,
-     * or rejected (back to its previous status), by the asset team.
+     * A unit in Trip Out (an available equipment unit that timed out) is verified as a deployment, a yard transfer or
+     * transit, or rejected (back to its previous status), by the asset team.
      */
     public function verifyTripOut(AuthUser $authUser, Equipment $equipment): bool
     {
