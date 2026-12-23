@@ -10,6 +10,7 @@ use App\Filament\Resources\EquipmentMovements\Pages\ViewEquipmentMovement;
 use App\Models\AppUser;
 use App\Models\ArrivalReport;
 use App\Models\AssetMovement;
+use App\Models\Department;
 use App\Models\Equipment;
 use App\Models\EquipmentMovement;
 use App\Models\Lessee;
@@ -375,6 +376,7 @@ class TripInTest extends TripStatusTestCase
 
         $report = app(TripInService::class)->verify($unit, 'OK', $this->assetAdmin(), [
             'asset_movement_id' => $trip->id,
+            'department_ids' => [Department::query()->value('dep_id')],
             'report_date' => '2026-12-06',
             'lessee_id' => $lessee->id,
             'operator_name' => 'Juan',
@@ -400,6 +402,7 @@ class TripInTest extends TripStatusTestCase
         try {
             app(TripInService::class)->verify($unit, 'OK', $this->assetAdmin(), [
                 'asset_movement_id' => $otherTrip->id,
+                'department_ids' => [Department::query()->value('dep_id')],
                 'report_date' => '2026-12-06',
                 'operator_name' => 'Juan',
                 'arrived_at' => '2026-12-05',
@@ -506,6 +509,8 @@ class TripInTest extends TripStatusTestCase
                 'remarks' => 'Checked at the gate',
                 'with_arrival_report' => true,
                 'arrival_report' => [
+                    'department_ids' => [Department::query()->value('dep_id')],
+                    'needs_work_order' => true,
                     'operator_name' => 'Juan',
                     'reported_by_name' => 'Juan',
                     'damages' => 'None',

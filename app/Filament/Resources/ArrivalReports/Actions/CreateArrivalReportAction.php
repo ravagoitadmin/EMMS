@@ -19,6 +19,7 @@ use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
+use Filament\Forms\Components\ToggleButtons;
 use Filament\Notifications\Notification;
 use Filament\Schemas\Components\Component;
 use Filament\Schemas\Components\Utilities\Set;
@@ -70,8 +71,8 @@ class CreateArrivalReportAction
             ->visible(fn (ArrivalReport $record): bool => $record->canBeEdited())
             ->fillForm(fn (ArrivalReport $record): array => $record->only([
                 'asset_id', 'report_date', 'lessee_id', 'operator_name', 'pulled_out_at', 'arrived_at', 'yard_id',
-                'problem_during_operation', 'problem_during_travel', 'damages', 'reported_by_name',
-            ]))
+                'problem_during_operation', 'problem_during_travel', 'damages', 'reported_by_name', 'needs_work_order',
+            ]) + ['department_ids' => $record->responses()->pluck('department_id')->all()])
             ->schema(self::fields(askForAsset: false))
             ->action(function (array $data, ArrivalReport $record, Action $action, ViewArrivalReport $livewire): void {
                 try {
@@ -95,7 +96,7 @@ class CreateArrivalReportAction
             ->icon(Heroicon::OutlinedClipboardDocumentCheck)
             ->color('primary')
             ->modalHeading('Equipment arrival report')
-            ->modalDescription('Copy what the operator wrote on the paper form. The managers of the maintenance departments are told when you save it.')
+            ->modalDescription('Copy what the operator wrote on the paper form. The managers of the departments you send it to are told when you save it.')
             ->modalSubmitActionLabel('Create report')
             ->modalWidth(Width::ThreeExtraLarge)
             ->authorize(fn (): bool => Auth::user()?->can('create', ArrivalReport::class) ?? false);
@@ -117,7 +118,7 @@ class CreateArrivalReportAction
 
         Notification::make()
             ->title('Arrival report created')
-            ->body('The managers of the maintenance departments were notified.')
+            ->body('The managers of the chosen departments were notified.')
             ->success()
             ->send();
 
@@ -155,6 +156,20 @@ class CreateArrivalReportAction
                     })
                 : Hidden::make('asset_id'),
             Hidden::make('asset_movement_id'),
+            Select::make('department_ids')
+                ->label('Send to department')
+                ->options(fn (): array => app(ArrivalReportService::class)->maintenanceDepartments()->pluck('dep_name', 'dep_id')->all())
+                ->multiple()
+                ->required()
+                ->helperText('Only the departments you choose receive this report and its email.')
+                ->columnSpanFull(),
+            ToggleButtons::make('needs_work_order')
+                ->label('Do these departments need to make a work order?')
+                ->boolean(trueLabel: 'Needs a work order', falseLabel: 'No need to create work order (info only)')
+                ->colors([1 => 'primary', 0 => 'gray'])
+                ->inline()
+                ->required()
+                ->columnSpanFull(),
             DatePicker::make('report_date')
                 ->label('Date')
                 ->default(now())

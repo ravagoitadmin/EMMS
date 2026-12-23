@@ -41,7 +41,7 @@ class CreateWorkOrder extends CreateRecord
 
         $report = ArrivalReport::query()->with('asset')->find($this->arrivalReportId);
 
-        return $report !== null && (auth()->user()?->can('respond', $report) ?? false) ? $report : null;
+        return $report !== null && $report->needs_work_order && (auth()->user()?->can('respond', $report) ?? false) ? $report : null;
     }
 
     protected function fillForm(): void

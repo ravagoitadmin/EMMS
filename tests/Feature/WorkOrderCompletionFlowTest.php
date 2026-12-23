@@ -34,6 +34,7 @@ use App\Filament\Widgets\ApprovalsQueueWidget;
 use App\Filament\Widgets\DashboardStatsOverview;
 use App\Filament\Widgets\InspectionsWaitingWidget;
 use App\Filament\Widgets\MyPendingWorkOrdersWidget;
+use App\Mail\WorkOrderApprovalMail;
 use App\Mail\WorkOrderAssignedMail;
 use App\Models\AppUser;
 use App\Models\AssetType;
@@ -171,6 +172,7 @@ class WorkOrderCompletionFlowTest extends TestCase
             $table->dateTime('wo_work_ended_at')->nullable();
             $table->text('wo_completion_remarks')->nullable();
             $table->json('wo_completion_attachments')->nullable();
+            $table->json('wo_completion_corrections')->nullable();
             $table->unsignedBigInteger('wo_completion_requested_by')->nullable();
             $table->dateTime('wo_completion_requested_dt')->nullable();
             $table->unsignedBigInteger('wo_created_by')->nullable();
@@ -300,6 +302,48 @@ class WorkOrderCompletionFlowTest extends TestCase
         ];
     }
 
+    public function test_a_technician_previews_the_report_of_a_completed_work_order_with_nothing_to_download(): void
+    {
+        $this->allowReportPreview();
+        $this->completeTheWorkOrder();
+
+        $this->technicianPage($this->firstTechnician)
+            ->assertActionVisible('previewReport')
+            ->mountAction('previewReport')
+            ->assertMountedActionModalSeeHtml('<iframe')
+            ->assertMountedActionModalSee(['WOM261204001', 'Replaced the hose', 'Isara'])
+            ->assertMountedActionModalDontSee(['this.print', '.pdf', route('work-orders.print', $this->workOrder)]);
+    }
+
+    public function test_the_report_preview_can_be_switched_off_in_the_role_permissions(): void
+    {
+        $this->allowReportPreview();
+        $this->completeTheWorkOrder();
+        Role::findByName('technician')->revokePermissionTo('PreviewReport:TechnicianWorkOrderResource');
+        app(PermissionRegistrar::class)->forgetCachedPermissions();
+
+        $this->technicianPage($this->firstTechnician)->assertActionHidden('previewReport');
+        $this->assertContains('previewReport', config('filament-shield.resources.manage.'.TechnicianWorkOrderResource::class));
+    }
+
+    public function test_there_is_no_report_to_preview_before_the_work_order_is_completed(): void
+    {
+        $this->allowReportPreview();
+
+        $this->technicianPage($this->firstTechnician)->assertActionHidden('previewReport');
+    }
+
+    /** Runs the migration that creates the permission and gives it to technicians. */
+    private function allowReportPreview(): void
+    {
+        (require base_path('database/migrations/2026_12_23_110000_add_technician_report_preview_permission.php'))->up();
+    }
+
+    private function completeTheWorkOrder(): void
+    {
+        $this->workOrder->forceFill(['wo_status_id' => 'cmp', 'wo_corrective_action' => 'Replaced the hose', 'wo_closed_dt' => now()])->save();
+    }
+
     private function technicianPage(AppUser $technician): Testable
     {
         $this->actingAs($technician);
@@ -396,6 +440,65 @@ class WorkOrderCompletionFlowTest extends TestCase
             ]);
 
         $this->assertSame('inprog', $this->workOrder->fresh()->wo_status_id);
+    }
+
+    public function test_the_technicians_submit_form_is_in_tagalog(): void
+    {
+        $this->technicianPage($this->firstTechnician)
+            ->mountAction('requestCompletion')
+            ->assertMountedActionModalSee([
+                'I-submit ang Natapos na Trabaho',
+                'Ipadala para Aprubahan',
+                'Kanselahin',
+                'Ano ang nakita mong sira?',
+                'Ano ang dahilan ng pagkasira?',
+                'Ano ang ginawa mo para maayos ito?',
+                'May pinalitan bang parts?',
+                'Walang pinalitan',
+                'May sirang parts ba?',
+                'Kailan nagsimula ang trabaho?',
+                'Kailan natapos ang trabaho?',
+                'Paano mo sinubukan?',
+                'Mga Photo ng Natapos na Trabaho',
+            ]);
+
+        $this->technicianPage($this->firstTechnician)
+            ->callAction('requestCompletion', $this->completionAnswers(['wo_problem_found' => '']))
+            ->assertHasFormErrors(['wo_problem_found' => 'required'])
+            ->assertMountedActionModalSee('Kailangan itong sagutan.');
+    }
+
+    public function test_the_technicians_update_and_daily_report_forms_are_in_tagalog(): void
+    {
+        $this->technicianPage($this->firstTechnician)
+            ->mountAction('addUpdate')
+            ->assertMountedActionModalSee([
+                'Magdagdag ng Update sa Trabaho',
+                'Ano na ang nagawa?',
+                'Mga Photo',
+                'Ipadala',
+                'Kanselahin',
+            ]);
+
+        $this->technicianPage($this->firstTechnician)
+            ->callAction('addUpdate', ['wolu_update_note' => ''])
+            ->assertHasFormErrors(['wolu_update_note' => 'required'])
+            ->assertMountedActionModalSee('Kailangan itong sagutan.');
+
+        $this->technicianPage($this->firstTechnician)
+            ->mountAction('addReport')
+            ->assertMountedActionModalSee([
+                'Magdagdag ng Daily Work Report',
+                'Petsa ng Trabaho',
+                'Mga naka-assign na technician',
+                'Ipadala',
+                'Kanselahin',
+            ]);
+
+        $this->technicianPage($this->firstTechnician)
+            ->callAction('addReport', ['rs_work_date' => today()->addDay()->toDateString(), 'rs_worker_ids' => []])
+            ->assertHasFormErrors(['rs_work_date', 'rs_worker_ids' => 'required'])
+            ->assertMountedActionModalSee(['Hindi puwedeng lampas sa araw na ito.', 'Kailangan itong sagutan.']);
     }
 
     public function test_parts_details_and_the_returned_to_place_are_required_when_they_apply(): void
@@ -585,7 +688,7 @@ class WorkOrderCompletionFlowTest extends TestCase
                     'wo_prio_id' => 1,
                     'wo_desc' => 'Hydraulic hose is leaking',
                     'worker_ids' => [$this->firstTechnician->user_id],
-                    'wo_requested_dt' => '2026-12-18 14:30',
+                    'wo_requested_dt' => '2026-12-18',
                 ])
                 ->call('create')
                 ->assertHasNoFormErrors();
@@ -667,6 +770,117 @@ class WorkOrderCompletionFlowTest extends TestCase
         $log = DB::table('work_order_logs')->where('wol_a_id', 'approve')->sole();
         $this->assertSame('cmp', $log->wol_status_id);
         $this->assertSame($this->manager->user_id, (int) $log->wol_by);
+    }
+
+    public function test_the_manager_reads_the_answers_first_and_opens_them_only_to_correct_them(): void
+    {
+        $this->submitAsFirstTechnician();
+
+        $this->managerPage()
+            ->assertSee('Review &amp; Approve', escape: false)
+            ->mountAction('approve')
+            ->assertMountedActionModalSee(['What Was Found Wrong', 'Hose cracked near the fitting', 'Correct the answers'])
+            ->assertMountedActionModalDontSee(['Reason for the Correction', 'Ano ang nakita mong sira?'])
+            ->setActionData(['correct_answers' => true])
+            ->assertMountedActionModalSee(['Reason for the Correction', 'What Was Found Wrong'])
+            ->assertMountedActionModalDontSee('Ano ang nakita mong sira?');
+    }
+
+    public function test_switching_on_corrections_without_changing_anything_is_a_plain_approval(): void
+    {
+        $this->submitAsFirstTechnician();
+
+        $this->managerPage()
+            ->callAction('approve', ['correct_answers' => true])
+            ->assertHasNoFormErrors();
+
+        $workOrder = $this->workOrder->fresh();
+        $this->assertSame('cmp', $workOrder->wo_status_id);
+        $this->assertNull($workOrder->wo_completion_corrections);
+        $this->assertSame('Approved', DB::table('work_order_logs')->where('wol_a_id', 'approve')->sole()->wol_a_log);
+    }
+
+    public function test_a_correction_needs_a_reason(): void
+    {
+        $this->submitAsFirstTechnician();
+
+        $this->managerPage()
+            ->callAction('approve', ['correct_answers' => true, 'correction' => ['wo_root_cause' => 'Loose clamp']])
+            ->assertHasFormErrors(['correction_reason' => 'required']);
+
+        $this->assertSame('pca', $this->workOrder->fresh()->wo_status_id);
+        $this->assertSame('Worn hose', $this->workOrder->fresh()->wo_root_cause);
+    }
+
+    public function test_the_managers_correction_is_saved_and_what_the_technician_wrote_is_kept(): void
+    {
+        $this->submitAsFirstTechnician();
+
+        $this->managerPage()
+            ->callAction('approve', [
+                'correct_answers' => true,
+                'correction' => ['wo_root_cause' => 'Loose clamp'],
+                'correction_reason' => 'The clamp was the problem',
+                'wol_note' => 'Good work',
+            ])
+            ->assertHasNoFormErrors();
+
+        $workOrder = $this->workOrder->fresh();
+        $this->assertSame('cmp', $workOrder->wo_status_id);
+        $this->assertSame('Loose clamp', $workOrder->wo_root_cause);
+        $this->assertSame('Replaced the hose', $workOrder->wo_corrective_action);
+        $this->assertSame([
+            'by_name' => $this->manager->full_name,
+            'reason' => 'The clamp was the problem',
+            'changes' => [['field' => 'Cause of the Damage', 'from' => 'Worn hose', 'to' => 'Loose clamp']],
+        ], $workOrder->wo_completion_corrections);
+
+        $log = DB::table('work_order_logs')->where('wol_a_id', 'approve')->sole();
+        $this->assertSame('Approved with Corrections', $log->wol_a_log);
+        $this->assertSame('Good work', $log->wol_note);
+
+        Mail::assertQueued(WorkOrderApprovalMail::class, fn (WorkOrderApprovalMail $mail): bool => str_contains($mail->render(), 'Cause of the Damage: Worn hose → Loose clamp'));
+
+        foreach ([$this->managerPage(), $this->technicianPage($this->firstTechnician)] as $page) {
+            // One row per corrected answer, so the two versions sit side by side.
+            $page->assertSee(['Corrected by Manager', 'The clamp was the problem', "Technician's Answer", "Manager's Correction"])
+                ->assertSeeInOrder(["Technician's Answer", "Manager's Correction", 'Cause of the Damage', 'Worn hose', 'Loose clamp'])
+                ->assertDontSee('Worn hose → Loose clamp');
+        }
+    }
+
+    public function test_correcting_parts_replaced_to_none_clears_the_details_and_records_it(): void
+    {
+        $this->submitAsFirstTechnician();
+
+        $this->managerPage()
+            ->callAction('approve', ['correct_answers' => true, 'correction' => ['wo_parts_replaced' => 0], 'correction_reason' => 'No part was taken out'])
+            ->assertHasNoFormErrors();
+
+        $workOrder = $this->workOrder->fresh();
+        $this->assertFalse($workOrder->wo_parts_replaced);
+        $this->assertNull($workOrder->wo_parts_details);
+        $this->assertSame([['field' => 'Parts Replaced', 'from' => 'Hose 1/2 inch, part no. H-120', 'to' => 'No parts replaced']], $workOrder->wo_completion_corrections['changes']);
+    }
+
+    public function test_a_correction_cannot_finish_the_work_before_it_started_and_never_touches_the_photos(): void
+    {
+        Storage::fake(config('filament.default_filesystem_disk'));
+        $this->submitAsFirstTechnician();
+        $this->workOrder->fresh()->forceFill(['wo_completion_attachments' => ['work-orders/after.jpg']])->save();
+
+        $this->managerPage()
+            ->callAction('approve', ['correct_answers' => true, 'correction' => ['wo_work_ended_at' => '2026-12-17 07:00:00'], 'correction_reason' => 'Wrong time'])
+            ->assertHasFormErrors(['correction.wo_work_ended_at']);
+
+        $this->managerPage()
+            ->callAction('approve', ['correct_answers' => true, 'correction' => ['wo_work_ended_at' => '2026-12-17 11:00:00'], 'correction_reason' => 'Wrong time'])
+            ->assertHasNoFormErrors();
+
+        $workOrder = $this->workOrder->fresh();
+        $this->assertSame('11:00', $workOrder->wo_work_ended_at->format('H:i'));
+        $this->assertSame(['work-orders/after.jpg'], $workOrder->wo_completion_attachments);
+        $this->assertSame(['Work Time'], array_column($workOrder->wo_completion_corrections['changes'], 'field'));
     }
 
     public function test_the_manager_must_say_what_to_fix_when_sending_the_work_back(): void

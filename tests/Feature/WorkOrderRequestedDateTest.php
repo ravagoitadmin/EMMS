@@ -108,6 +108,7 @@ class WorkOrderRequestedDateTest extends TestCase
         });
 
         (require base_path('database/migrations/2026_12_04_084149_add_requested_date_to_work_orders_table.php'))->up();
+        (require base_path('database/migrations/2026_12_23_090000_make_work_order_requested_date_only.php'))->up();
 
         Schema::create('work_order_logs', function (Blueprint $table): void {
             $table->id('wol_id');
@@ -166,15 +167,16 @@ class WorkOrderRequestedDateTest extends TestCase
     {
         $this->travelTo(CarbonImmutable::parse('2026-12-07 08:15:00'));
 
-        $this->submit(['wo_requested_dt' => '2026-12-05 23:40'])->assertHasNoFormErrors();
+        $this->submit(['wo_requested_dt' => '2026-12-05'])->assertHasNoFormErrors();
 
         $workOrder = WorkOrder::query()->sole();
-        $this->assertSame('2026-12-05 23:40', $workOrder->wo_requested_dt->format('Y-m-d H:i'));
+        $this->assertSame('2026-12-05', DB::table('work_orders')->value('wo_requested_dt'));
+        $this->assertSame('date', Schema::getColumnType('work_orders', 'wo_requested_dt'));
         $this->assertSame('2026-12-07 08:15', $workOrder->wo_created_dt->format('Y-m-d H:i'));
         $this->assertTrue($workOrder->wasEnteredLate());
     }
 
-    public function test_the_requested_date_and_time_is_empty_and_left_empty_means_the_time_submitted(): void
+    public function test_the_requested_date_is_empty_and_left_empty_means_the_day_submitted(): void
     {
         $this->travelTo(CarbonImmutable::parse('2026-12-07 08:15:00'));
         $this->actingAs($this->requestor);
@@ -184,7 +186,7 @@ class WorkOrderRequestedDateTest extends TestCase
         $this->submit(['wo_requested_dt' => null])->assertHasNoFormErrors();
 
         $workOrder = WorkOrder::query()->sole();
-        $this->assertSame('2026-12-07 08:15', $workOrder->wo_requested_dt->format('Y-m-d H:i'));
+        $this->assertSame('2026-12-07', $workOrder->wo_requested_dt->format('Y-m-d'));
         $this->assertFalse($workOrder->wasEnteredLate());
     }
 
@@ -192,11 +194,11 @@ class WorkOrderRequestedDateTest extends TestCase
     {
         $this->travelTo(CarbonImmutable::parse('2026-12-07 08:15:00'));
 
-        $this->submit(['wo_requested_dt' => '2026-12-07 09:00'])->assertHasFormErrors(['wo_requested_dt']);
+        $this->submit(['wo_requested_dt' => '2026-12-08'])->assertHasFormErrors(['wo_requested_dt']);
         $this->assertSame(0, WorkOrder::query()->count());
 
-        $this->submit(['wo_requested_dt' => '2024-01-15 03:00'])->assertHasNoFormErrors();
-        $this->assertSame('2024-01-15 03:00', WorkOrder::query()->sole()->wo_requested_dt->format('Y-m-d H:i'));
+        $this->submit(['wo_requested_dt' => '2024-01-15'])->assertHasNoFormErrors();
+        $this->assertSame('2024-01-15', WorkOrder::query()->sole()->wo_requested_dt->format('Y-m-d'));
     }
 
     public function test_the_backend_refuses_a_future_requested_time(): void
@@ -218,7 +220,7 @@ class WorkOrderRequestedDateTest extends TestCase
         WorkOrder::query()->forceCreate(['wo_no' => 'WO-MECH-261205001', 'wo_eqm_id' => $this->equipment->eqm_id, 'wo_dep_id' => 1, 'wo_created_dt' => '2026-12-05 09:00:00']);
         WorkOrder::query()->forceCreate(['wo_no' => 'WOM261205002', 'wo_eqm_id' => $this->equipment->eqm_id, 'wo_dep_id' => 1, 'wo_requested_dt' => '2026-12-05 10:00:00', 'wo_created_dt' => now()]);
 
-        $this->submit(['wo_requested_dt' => '2026-12-05 23:40'])->assertHasNoFormErrors();
+        $this->submit(['wo_requested_dt' => '2026-12-05'])->assertHasNoFormErrors();
         $this->assertSame('WOM261205003', WorkOrder::query()->latest('wo_id')->value('wo_no'));
 
         // Those entered today but requested earlier do not use up today's count.
@@ -249,7 +251,7 @@ class WorkOrderRequestedDateTest extends TestCase
                 'wo_prio_id' => 1,
                 'wo_title' => 'Hose leak',
                 'wo_req_desc' => 'Hydraulic hose leaking',
-                'wo_requested_dt' => '2026-12-05 23:40',
+                'wo_requested_dt' => '2026-12-05',
             ])
             ->assertHasNoFormErrors();
 
@@ -269,6 +271,7 @@ class WorkOrderRequestedDateTest extends TestCase
         DB::table('work_orders')->insert(['wo_no' => 'WO-MECH-1', 'wo_eqm_id' => $this->equipment->eqm_id, 'wo_created_dt' => '2026-11-02 14:30:00']);
 
         (require base_path('database/migrations/2026_12_04_084149_add_requested_date_to_work_orders_table.php'))->up();
+        (require base_path('database/migrations/2026_12_23_090000_make_work_order_requested_date_only.php'))->up();
 
         $this->assertSame('2026-11-02 14:30:00', DB::table('work_orders')->value('wo_requested_dt'));
     }

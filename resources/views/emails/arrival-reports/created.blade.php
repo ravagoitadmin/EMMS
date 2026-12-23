@@ -1,6 +1,8 @@
 @include('emails.partials.details-card', [
     'title' => 'Equipment arrival report',
-    'intro' => 'A unit came back to the yard. Please make a work order for it, or say that none is needed.',
+    'intro' => $report->needs_work_order
+        ? 'A unit came back to the yard. Please make a work order for it, or say that none is needed.'
+        : 'A unit came back to the yard. For your information only. No work order is needed.',
     'rows' => [
         'Unit' => trim(($report->asset?->eqm_prc_code ? $report->asset->eqm_prc_code.' — ' : '').($report->asset?->eqm_name ?? '')),
         'Lessee' => $report->lessee_name,
@@ -14,5 +16,5 @@
         'Reported by' => $report->reported_by_name,
     ],
     'button' => 'Open the report',
-    'footer' => 'Sent by EMS to the managers of the maintenance departments.',
+    'footer' => 'Sent by EMS to the managers of the departments this report was sent to.',
 ])

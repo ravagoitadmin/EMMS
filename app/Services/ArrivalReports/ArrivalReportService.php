@@ -20,7 +20,7 @@ use Illuminate\Support\Facades\DB;
 use Throwable;
 
 /**
- * The rules of the Equipment Arrival Report: making one, each maintenance department answering it, and the answer
+ * The rules of the Equipment Arrival Report: making one, each department it was sent to answering it, and the answer
  * going back to Pending when its work order is cancelled or rejected. Everything that happens is written to the
  * report's history.
  */
@@ -134,7 +134,9 @@ class ArrivalReportService
             }
         }
 
-        $report = DB::transaction(function () use ($data, $by, $asset): ArrivalReport {
+        $departmentIds = $this->departmentsToSendTo($data);
+
+        $report = DB::transaction(function () use ($data, $by, $asset, $departmentIds): ArrivalReport {
             $report = ArrivalReport::query()->create($this->attributes($data) + [
                 'asset_id' => $asset->getKey(),
                 'asset_movement_id' => $data['asset_movement_id'] ?? null,
@@ -142,11 +144,9 @@ class ArrivalReportService
                 'created_by_name' => $by->full_name,
             ]);
 
-            foreach ($this->maintenanceDepartments() as $department) {
-                $report->responses()->create(['department_id' => $department->getKey(), 'status' => ArrivalReportResponse::PENDING]);
-            }
+            $this->sendTo($report, $departmentIds);
 
-            $this->log($report, 'created', 'Report created.', $by);
+            $this->log($report, 'created', $report->needs_work_order ? 'Report created.' : 'Report created, for information only.', $by);
 
             return $report;
         });
@@ -163,17 +163,37 @@ class ArrivalReportService
      */
     public function update(ArrivalReport $report, array $data, AppUser $by): void
     {
-        DB::transaction(function () use ($report, $data, $by): void {
+        $added = DB::transaction(function () use ($report, $data, $by): array {
             $report = ArrivalReport::query()->lockForUpdate()->findOrFail($report->getKey());
 
             if (! $report->canBeEdited()) {
                 throw new DomainException('A department has already answered this report, so it can no longer be changed.');
             }
 
+            $neededWorkOrder = $report->needs_work_order;
             $report->update($this->attributes($data));
 
+            $added = array_key_exists('department_ids', $data)
+                ? $this->sendTo($report, $this->departmentsToSendTo($data))
+                : [];
+
+            if ($report->needs_work_order !== $neededWorkOrder) {
+                $report->responses()->update(['status' => $this->unanswered($report)]);
+
+                // Departments that only had it for information are now asked to answer, so all of them are told.
+                if ($report->needs_work_order) {
+                    $added = $report->responses()->pluck('department_id')->map(fn ($id): int => (int) $id)->all();
+                }
+            }
+
             $this->log($report, 'edited', 'Report edited.', $by);
+
+            return $added;
         });
+
+        if ($added !== []) {
+            $this->notifier->reportSent($report->refresh(), $added);
+        }
     }
 
     /**
@@ -187,6 +207,7 @@ class ArrivalReportService
     public function linkWorkOrders(ArrivalReport $report, int $departmentId, array $workOrderIds, AppUser $by): void
     {
         $this->assertDepartment($departmentId);
+        $this->assertAsked($report, $departmentId);
 
         if ($workOrderIds === []) {
             throw new DomainException('Choose at least one work order.');
@@ -232,13 +253,12 @@ class ArrivalReportService
      *
      * @throws DomainException
      */
-    public function markNotNeeded(ArrivalReport $report, int $departmentId, string $reason, AppUser $by): void
+    public function markNotNeeded(ArrivalReport $report, int $departmentId, ?string $reason, AppUser $by): void
     {
         $this->assertDepartment($departmentId);
+        $this->assertAsked($report, $departmentId);
 
-        if (trim($reason) === '') {
-            throw new DomainException('Say why no work order is needed.');
-        }
+        $reason = filled($reason) ? trim($reason) : null;
 
         DB::transaction(function () use ($report, $departmentId, $reason, $by): void {
             $linked = WorkOrder::query()
@@ -254,7 +274,8 @@ class ArrivalReportService
             $this->respond($report, $departmentId, ArrivalReportResponse::NOT_NEEDED, $reason, $by);
 
             $unlinked = $linked->isEmpty() ? '' : ' Unlinked '.$linked->pluck('wo_no')->implode(', ').' (not cancelled).';
-            $this->log($report, 'not_needed', "No work order needed: {$reason}.{$unlinked}", $by, $departmentId);
+            $why = $reason === null ? '' : ": {$reason}";
+            $this->log($report, 'not_needed', "No work order needed{$why}.{$unlinked}", $by, $departmentId);
         });
     }
 
@@ -336,6 +357,67 @@ class ArrivalReportService
     }
 
     /**
+     * The maintenance departments chosen on the form to receive the report.
+     *
+     * @param  array<string, mixed>  $data
+     * @return list<int>
+     *
+     * @throws DomainException
+     */
+    private function departmentsToSendTo(array $data): array
+    {
+        $chosen = array_values(array_unique(array_map('intval', (array) ($data['department_ids'] ?? []))));
+        $maintenance = $this->maintenanceDepartments()->map(fn (Department $department): int => (int) $department->getKey())->all();
+
+        if ($chosen === [] || array_diff($chosen, $maintenance) !== []) {
+            throw new DomainException('Choose the maintenance department that will receive the report.');
+        }
+
+        return $chosen;
+    }
+
+    /**
+     * Each department the report is sent to gets its own row, waiting for an answer unless the report is for
+     * information only; one that is no longer chosen loses its own. Only
+     * used while nobody has answered.
+     *
+     * @param  list<int>  $departmentIds
+     * @return list<int> the departments that did not have the report before
+     */
+    private function sendTo(ArrivalReport $report, array $departmentIds): array
+    {
+        $current = $report->responses()->pluck('department_id')->map(fn ($id): int => (int) $id)->all();
+        $added = array_values(array_diff($departmentIds, $current));
+
+        $report->responses()->whereNotIn('department_id', $departmentIds)->delete();
+
+        foreach ($added as $departmentId) {
+            $report->responses()->create(['department_id' => $departmentId, 'status' => $this->unanswered($report)]);
+        }
+
+        return $added;
+    }
+
+    private function unanswered(ArrivalReport $report): string
+    {
+        return $report->needs_work_order ? ArrivalReportResponse::PENDING : ArrivalReportResponse::FOR_INFO;
+    }
+
+    /**
+     * @throws DomainException
+     */
+    private function assertAsked(ArrivalReport $report, int $departmentId): void
+    {
+        if (! $report->needs_work_order) {
+            throw new DomainException('This report is for information only, so there is nothing to answer.');
+        }
+
+        if (! $report->responses()->where('department_id', $departmentId)->exists()) {
+            throw new DomainException('This report was not sent to your department.');
+        }
+    }
+
+    /**
      * @throws DomainException
      */
     private function assertLinkable(ArrivalReport $report, int $departmentId, WorkOrder $workOrder): void
@@ -367,7 +449,7 @@ class ArrivalReportService
     {
         $attributes = array_intersect_key($data, array_flip([
             'report_date', 'lessee_id', 'operator_name', 'pulled_out_at', 'arrived_at', 'yard_id',
-            'problem_during_operation', 'problem_during_travel', 'damages', 'reported_by_name',
+            'problem_during_operation', 'problem_during_travel', 'damages', 'reported_by_name', 'needs_work_order',
         ]));
 
         $attributes['lessee_name'] = filled($attributes['lessee_id'] ?? null) ? Lessee::query()->whereKey($attributes['lessee_id'])->value('company_name') : null;

@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\ArrivalReports\Schemas;
 
 use App\Filament\Resources\ArrivalReports\Support\DepartmentAnswer;
+use App\Filament\Resources\Equipment\EquipmentResource;
 use App\Models\ArrivalReport;
 use App\Models\ArrivalReportResponse;
 use App\Services\ArrivalReports\ArrivalReportService;
@@ -11,6 +12,7 @@ use Filament\Schemas\Components\Group;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
 use Filament\Support\Enums\FontWeight;
+use Filament\Support\Enums\IconPosition;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Auth;
 
@@ -27,7 +29,19 @@ class ArrivalReportInfolist
                     TextEntry::make('report_date')->label('Date')->date('M d, Y'),
                     TextEntry::make('asset.eqm_name')
                         ->label('Unit')
-                        ->state(fn (ArrivalReport $record): string => trim(($record->asset?->eqm_prc_code ? $record->asset->eqm_prc_code.' — ' : '').($record->asset?->eqm_name ?? ''))),
+                        ->state(fn (ArrivalReport $record): string => trim(($record->asset?->eqm_prc_code ? $record->asset->eqm_prc_code.' — ' : '').($record->asset?->eqm_name ?? '')))
+                        // Opens the unit's page, for whoever may see it.
+                        ->url(fn (ArrivalReport $record): ?string => $record->asset !== null && (Auth::user()?->can('view', $record->asset) ?? false)
+                            ? EquipmentResource::getUrl('view', ['record' => $record->asset_id])
+                            : null)
+                        ->color(fn (TextEntry $component): ?string => $component->getUrl() === null ? null : 'primary')
+                        ->icon(fn (TextEntry $component): ?string => $component->getUrl() === null ? null : 'heroicon-o-arrow-top-right-on-square')
+                        ->iconPosition(IconPosition::After),
+                    TextEntry::make('needs_work_order')
+                        ->label('Work order')
+                        ->badge()
+                        ->formatStateUsing(fn (bool $state): string => $state ? 'Needs a work order' : 'No need to create work order (info only)')
+                        ->color(fn (bool $state): string => $state ? 'warning' : 'gray'),
                     TextEntry::make('lessee_name')->label('Lessee')->placeholder('—'),
                     TextEntry::make('operator_name')->label('Operator / Driver')->placeholder('—'),
                     TextEntry::make('pulled_out_at')->label('Date pulled out')->date('M d, Y')->placeholder('—'),
@@ -83,7 +97,8 @@ class ArrivalReportInfolist
             TextEntry::make("{$name}_answered_by")
                 ->label('Answered by')
                 ->state($response->responded_at === null ? null : "{$response->responded_by_name} · {$response->responded_at->format('M d, Y h:i A')}")
-                ->placeholder('—'),
+                ->placeholder('—')
+                ->visible($response->status !== ArrivalReportResponse::FOR_INFO),
         ]);
     }
 }

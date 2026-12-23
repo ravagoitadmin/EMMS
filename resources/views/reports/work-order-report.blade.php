@@ -100,6 +100,15 @@
         .ref td, .ref th { border: 0.5pt solid #000; padding: 0.4pt 3pt; line-height: 6.4pt; text-align: left; font-weight: normal; }
         .ref th { font-weight: bold; }
         .center { text-align: center; }
+
+        @if ($isPreview ?? false)
+            /* On screen: the margins of the paper, and nothing clipped when a phone uses another font. */
+            html { overflow: hidden; }
+            body { width: 564pt; padding: 8pt; }
+            .rule { height: auto; min-height: 14pt; white-space: normal; }
+            .plain { white-space: normal; }
+            @media print { body { display: none; } }
+        @endif
     </style>
 </head>
 

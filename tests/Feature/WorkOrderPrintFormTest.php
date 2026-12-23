@@ -46,7 +46,7 @@ class WorkOrderPrintFormTest extends TestCase
         $this->assertSame(['Mia Manager; Load tested'], $form['remarks']);
         // The machine is named by its asset code, not by the asset's name.
         $this->assertSame('CRN-1', $form['machine']);
-        $this->assertSame('Dec 07, 2026 08:15 AM', $form['date_requested']);
+        $this->assertSame('Dec 07, 2026', $form['date_requested']);
         $this->assertSame(['Requested: Rey Requester', 'Reviewed: Mia Manager'], $form['requested_by']);
         $this->assertSame('Urgent', $form['priority']);
         $this->assertSame(['Tess Technician'], $form['workers']);

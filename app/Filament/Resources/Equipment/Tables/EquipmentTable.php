@@ -49,7 +49,8 @@ class EquipmentTable
         return $table
             ->extremePaginationLinks()
             ->poll('30s')
-            // The resource query also serves the view/edit pages, which need model, type and brand; the list does not show them.
+            // The resource query also serves the view/edit pages, which need model, type and brand. The list loads each
+            // only while its column is shown.
             ->modifyQueryUsing(fn (Builder $query): Builder => $query->without(['equipmentModel', 'type', 'brand']))
             ->paginated([10, 25, 50, 100])
             ->defaultPaginationPageOption(10)
@@ -65,6 +66,12 @@ class EquipmentTable
                     ->disabledClick(),
                 TextColumn::make('eqm_name')
                     ->label('Name')
+                    ->toggleable()
+                    ->sortable()
+                    ->searchable(),
+                TextColumn::make('equipmentModel.eqmm_name')
+                    ->label('Model')
+                    ->placeholder('—')
                     ->toggleable()
                     ->sortable()
                     ->searchable(),
@@ -130,6 +137,55 @@ class EquipmentTable
                     ->toggleable()
                     ->searchable()
                     ->sortable(),
+                // The rest of the asset's details: off until picked from the columns button.
+                TextColumn::make('brand.eqmb_name')
+                    ->label('Brand')
+                    ->placeholder('—')
+                    ->toggleable(isToggledHiddenByDefault: true)
+                    ->sortable()
+                    ->searchable(),
+                TextColumn::make('type.eqmt_name')
+                    ->label(fn (): string => EquipmentResource::currentAssetTypeCode() === AssetType::ACCESSORY ? 'Accessory Type' : 'Equipment Type')
+                    ->placeholder('—')
+                    ->toggleable(isToggledHiddenByDefault: true)
+                    ->sortable()
+                    ->searchable(),
+                TextColumn::make('eqm_plate_num')
+                    ->label('Plate #')
+                    ->placeholder('—')
+                    ->toggleable(isToggledHiddenByDefault: true)
+                    ->sortable()
+                    ->searchable(),
+                TextColumn::make('eqm_chassis_no')
+                    ->label('Chassis #')
+                    ->placeholder('—')
+                    ->toggleable(isToggledHiddenByDefault: true)
+                    ->sortable()
+                    ->searchable(),
+                TextColumn::make('year_model')
+                    ->label('Year Model')
+                    ->placeholder('—')
+                    ->toggleable(isToggledHiddenByDefault: true)
+                    ->sortable(),
+                TextColumn::make('eqm_date_purchased')
+                    ->label('Date Purchased')
+                    ->date('M d, Y')
+                    ->placeholder('—')
+                    ->toggleable(isToggledHiddenByDefault: true)
+                    ->sortable(),
+                TextColumn::make('categories.eqmc_name')
+                    ->label('Tags')
+                    ->badge()
+                    ->placeholder('—')
+                    ->toggleable(isToggledHiddenByDefault: true),
+                TextColumn::make('eqm_next_pm_due_at')
+                    ->label('Next PM Due')
+                    ->date('M d, Y')
+                    ->placeholder('—')
+                    ->toggleable(isToggledHiddenByDefault: true)
+                    ->sortable()
+                    // Only equipment has a preventive maintenance schedule.
+                    ->visible(fn (): bool => in_array(EquipmentResource::currentAssetTypeCode(), [null, AssetType::EQUIPMENT], true)),
             ])
             // ->defaultSort('eqm_name', 'asc')
             ->filters([

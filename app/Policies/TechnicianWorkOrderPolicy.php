@@ -101,6 +101,14 @@ class TechnicianWorkOrderPolicy
             && $authUser->can('RequestCompletion:TechnicianWorkOrderResource');
     }
 
+    /** Reading the report of a completed work order on screen, with no file to download. */
+    public function previewReport(AuthUser $authUser, TechnicianWorkOrder $technicianWorkOrder): bool
+    {
+        return $technicianWorkOrder->wo_status_id === 'cmp'
+            && $this->view($authUser, $technicianWorkOrder)
+            && $authUser->can('PreviewReport:TechnicianWorkOrderResource');
+    }
+
     /** The work order is in progress (or sent back) and the user is one of its assigned technicians. */
     private function isWorkingOn(AuthUser $authUser, TechnicianWorkOrder $technicianWorkOrder): bool
     {

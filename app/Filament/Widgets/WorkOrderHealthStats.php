@@ -73,8 +73,10 @@ class WorkOrderHealthStats extends StatsOverviewWidget
             ->where('wo_status_id', 'cmp')
             ->whereNotNull('wo_closed_dt')
             ->where('wo_closed_dt', '>=', now()->subDays(self::AVERAGE_OVER_DAYS))
-            ->get(['wo_requested_dt', 'wo_closed_dt'])
-            ->map(fn (WorkOrder $workOrder): float => Carbon::parse($workOrder->wo_requested_dt)->diffInMinutes(Carbon::parse($workOrder->wo_closed_dt)) / 60);
+            ->get(['wo_requested_dt', 'wo_created_dt', 'wo_closed_dt'])
+            // The date requested has no time, so it starts the clock only for a work order entered on a later day.
+            ->map(fn (WorkOrder $workOrder): float => Carbon::parse($workOrder->wasEnteredLate() ? $workOrder->wo_requested_dt : ($workOrder->wo_created_dt ?? $workOrder->wo_requested_dt))
+                ->diffInMinutes(Carbon::parse($workOrder->wo_closed_dt)) / 60);
 
         if ($hours->isEmpty()) {
             return '—';

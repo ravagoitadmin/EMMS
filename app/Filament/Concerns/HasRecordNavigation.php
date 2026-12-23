@@ -70,7 +70,8 @@ trait HasRecordNavigation
         [$column, $sort] = $this->getRecordNavigationOrder();
 
         $keyName = $record->getKeyName();
-        $value = $record->getAttribute($column);
+        // As the database holds it, so a date column is compared with a date.
+        $value = $record->getAttributes()[$column] ?? null;
 
         // "Next" = the next row down the list, so it depends on the list's sort direction.
         $towardLarger = ($direction === 'next') === ($sort === 'asc');

@@ -7,6 +7,8 @@ use App\Models\WorkOrder;
 use App\Models\WorkOrderLogUpdate;
 use App\Support\Media\UpdateAttachments;
 use Closure;
+use Filament\Actions\Action;
+use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\DateTimePicker;
 use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Select;
@@ -14,14 +16,18 @@ use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\ToggleButtons;
 use Filament\Infolists\Components\ImageEntry;
+use Filament\Infolists\Components\RepeatableEntry;
+use Filament\Infolists\Components\RepeatableEntry\TableColumn;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Schemas\Components\Callout;
 use Filament\Schemas\Components\Component;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
+use Filament\Support\Enums\FontWeight;
 use Filament\Tables\Columns\TextColumn;
 use finfo;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Storage;
 use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
 
@@ -34,11 +40,23 @@ class WorkOrderFields
     public const REFRESH_EVERY = '20s';
 
     /**
-     * When the work was actually requested. Empty by default, which means the moment it is submitted; a work order
-     * entered later (at night, on a weekend or holiday nobody could reach EMS) can be set to any earlier date and
-     * time, never a future one. The moment it is entered is still kept separately. Inspections ask it the same way.
+     * The day the work was actually requested. Empty by default, which means the day it is submitted; a work order
+     * entered later (on a weekend or holiday nobody could reach EMS) can be set to any earlier date, never a future
+     * one. The moment it is entered is still kept separately.
      */
-    public static function requestedAt(string $name = 'wo_requested_dt'): DateTimePicker
+    public static function requestedDate(): DatePicker
+    {
+        return DatePicker::make('wo_requested_dt')
+            ->label('Date Requested')
+            ->helperText('Only when entering it late: the day the request was actually made. Leave empty to use today.')
+            ->maxDate(fn (): string => now()->toDateString())
+            // The browser's own picker: the date is typed in directly.
+            ->native()
+            ->visibleOn('create');
+    }
+
+    /** The same for inspections, which keep the time as well. */
+    public static function requestedAt(string $name): DateTimePicker
     {
         return DateTimePicker::make($name)
             ->label('Date Requested')
@@ -66,7 +84,7 @@ class WorkOrderFields
      * GIF), judged on their content. Photos are resized before they are stored. Only newly uploaded files are
      * accepted, never a path typed into the request, since the photos are emailed to the people on the work order.
      */
-    public static function updateAttachments(string $name = 'wolu_attachments'): FileUpload
+    public static function updateAttachments(string $name = 'wolu_attachments', string $onlyPhotosMessage = 'Only photos are accepted (JPG, PNG, WebP or GIF).'): FileUpload
     {
         return FileUpload::make($name)
             ->label('Photos')
@@ -77,7 +95,7 @@ class WorkOrderFields
             ->maxFiles(UpdateAttachments::MAX_FILES)
             ->maxSize(UpdateAttachments::MAX_FILE_KB)
             ->acceptedFileTypes(UpdateAttachments::mimeTypes())
-            ->rule(static fn (): Closure => static function (string $attribute, mixed $value, Closure $fail): void {
+            ->rule(static fn (): Closure => static function (string $attribute, mixed $value, Closure $fail) use ($onlyPhotosMessage): void {
                 if (! $value instanceof TemporaryUploadedFile) {
                     return;
                 }
@@ -89,11 +107,65 @@ class WorkOrderFields
                     : (string) $value->getMimeType();
 
                 if (! UpdateAttachments::isAccepted($value->getClientOriginalName(), $mimeType)) {
-                    $fail('Only photos are accepted (JPG, PNG, WebP or GIF).');
+                    $fail($onlyPhotosMessage);
                 }
             })
             ->preventFilePathTampering()
             ->imageEditor();
+    }
+
+    /** What an empty required field says on the technicians' Tagalog forms. */
+    public const TAGALOG_REQUIRED = ['required' => 'Kailangan itong sagutan.'];
+
+    /** A form window in Tagalog, for the technicians: its title and its two buttons. */
+    public static function tagalogModal(Action $action, string $heading, string $submitLabel = 'Ipadala'): Action
+    {
+        return $action
+            ->modalHeading($heading)
+            ->modalSubmitActionLabel($submitLabel)
+            ->modalCancelActionLabel('Kanselahin');
+    }
+
+    /** The work order update note as the technicians see it, in Tagalog. */
+    public static function tagalogUpdateNote(): Textarea
+    {
+        return static::updateNote()
+            ->label('Ano na ang nagawa?')
+            ->validationMessages([
+                ...self::TAGALOG_REQUIRED,
+                'max' => 'Masyadong mahaba. Hanggang '.WorkOrderLogUpdate::MAX_NOTE_LENGTH.' letra lang.',
+            ]);
+    }
+
+    /** The photo field of the technicians' Tagalog forms; the same limits as updateAttachments(). */
+    public static function tagalogAttachments(string $name = 'wolu_attachments'): FileUpload
+    {
+        $maxPhotoMegabytes = UpdateAttachments::MAX_FILE_KB / 1024;
+        $photoLimit = UpdateAttachments::MAX_FILES." photo, {$maxPhotoMegabytes} MB bawat isa";
+        $onlyPhotos = 'Photo lang ang puwede (JPG, PNG, WebP o GIF).';
+
+        return static::updateAttachments($name, $onlyPhotos)
+            ->label('Mga Photo')
+            ->helperText("Hanggang {$photoLimit} (JPG, PNG, WebP o GIF). Kusang pinaliliit ang malalaking photo.")
+            ->placeholder('Pindutin para pumili ng photo')
+            ->validationMessages([
+                // The same rule name covers too many photos and a photo that is too big.
+                'max' => "Hanggang {$photoLimit} lang.",
+                'image' => $onlyPhotos,
+                'mimetypes' => $onlyPhotos,
+            ]);
+    }
+
+    /** The texts inside a searchable dropdown, in Tagalog. */
+    public static function tagalogSelect(Select $select): Select
+    {
+        return $select
+            ->placeholder('Pumili')
+            ->searchPrompt('Mag-type para maghanap')
+            ->searchingMessage('Naghahanap...')
+            ->loadingMessage('Naglo-load...')
+            ->noSearchResultsMessage('Walang nahanap.')
+            ->noOptionsMessage('Walang mapagpipilian.');
     }
 
     /** The requested date in a list; a work order entered late also says when it was entered. */
@@ -101,7 +173,7 @@ class WorkOrderFields
     {
         return TextColumn::make('wo_requested_dt')
             ->label($label)
-            ->dateTime('M d, Y h:i A')
+            ->date('M d, Y')
             ->sortable()
             ->description(fn (WorkOrder $record): ?string => $record->wasEnteredLate()
                 ? 'Entered '.$record->wo_created_dt->format('M d, Y h:i A')
@@ -113,7 +185,7 @@ class WorkOrderFields
     {
         return TextEntry::make('wo_requested_dt')
             ->label('Date Requested')
-            ->dateTime('M d, Y | h:i A')
+            ->date('M d, Y')
             ->helperText(fn (WorkOrder $record): ?string => $record->wasEnteredLate()
                 ? 'Entered late, on '.$record->wo_created_dt->format('M d, Y | h:i A')
                 : null);
@@ -217,87 +289,142 @@ class WorkOrderFields
 
     /**
      * What the assigned technician fills in when sending the finished work in for the manager's approval: the rest of
-     * the paper form. The failure codes are limited to the work order's department.
+     * the paper form. In plain Tagalog, for the technicians. The manager gets the same fields in English, without the
+     * photos, to correct the answers while approving. The failure codes are limited to the work order's department.
      *
      * @param  list<string>  $alreadyChosenFailureCodes
      * @return list<Component>
      */
-    public static function completionFields(?int $departmentId = null, array $alreadyChosenFailureCodes = []): array
+    public static function completionFields(?int $departmentId = null, array $alreadyChosenFailureCodes = [], bool $inEnglish = false): array
     {
+        $say = static fn (string $tagalog, string $english): string => $inEnglish ? $english : $tagalog;
         $now = static fn (): string => now()->endOfMinute()->format('Y-m-d H:i:s');
+        // In English, Laravel's own messages are used.
+        $required = $inEnglish ? [] : self::TAGALOG_REQUIRED;
+        $notFuture = $say('Hindi puwedeng lampas sa oras ngayon.', 'It cannot be later than now.');
+        $maxFailureCodes = (int) config('work_orders.max_failure_codes');
+        $tooManyFailureCodes = $say("Hanggang {$maxFailureCodes} lang ang puwedeng piliin.", "You can choose up to {$maxFailureCodes}.");
+
+        $failureCodes = Select::make('wo_failure_codes')
+            ->label($say('Failure Codes (uri ng sira)', 'Failure Codes'))
+            ->helperText($say("Pumili ng hanggang {$maxFailureCodes}.", "Choose up to {$maxFailureCodes}."))
+            ->options(static::failureCodeOptions($departmentId, $alreadyChosenFailureCodes))
+            ->multiple()
+            ->maxItems($maxFailureCodes)
+            ->searchable()
+            ->native(false)
+            ->required()
+            ->maxItemsMessage($tooManyFailureCodes)
+            ->validationMessages([...$required, 'max' => $tooManyFailureCodes]);
 
         return [
             Textarea::make('wo_problem_found')
-                ->label('What Did You Find Wrong?')
-                ->helperText('Which part of the equipment? Please give details.')
+                ->label($say('Ano ang nakita mong sira?', 'What Was Found Wrong'))
+                ->helperText($inEnglish ? null : 'Aling parte ng equipment? Isulat ang detalye.')
                 ->required()
+                ->validationMessages($required)
                 ->rows(3)
                 ->autosize(),
             Textarea::make('wo_root_cause')
-                ->label('What Caused the Damage?')
+                ->label($say('Ano ang dahilan ng pagkasira?', 'Cause of the Damage'))
                 ->required()
+                ->validationMessages($required)
                 ->rows(3)
                 ->autosize(),
             Textarea::make('wo_corrective_action')
-                ->label('What Did You Do to Fix It?')
+                ->label($say('Ano ang ginawa mo para maayos ito?', 'Work Done to Fix It'))
                 ->required()
+                ->validationMessages($required)
                 ->rows(4)
                 ->autosize(),
             ToggleButtons::make('wo_parts_replaced')
-                ->label('Were Any Parts Replaced?')
-                ->boolean(trueLabel: 'Yes', falseLabel: 'No parts replaced')
+                ->label($say('May pinalitan bang parts?', 'Were Any Parts Replaced?'))
+                ->boolean(trueLabel: $say('Oo', 'Yes'), falseLabel: $say('Walang pinalitan', 'No parts replaced'))
                 ->inline()
                 ->required()
+                ->validationMessages($required)
                 ->live(),
             Textarea::make('wo_parts_details')
-                ->label('Part Numbers / Parts Replaced')
-                ->helperText('Write the part number or the details of each part.')
+                ->label($say('Mga pinalitang parts', 'Which Parts Were Replaced'))
+                ->helperText($say('Isulat ang part number o detalye ng bawat pinalitan.', 'Part number or details of each part.'))
                 ->required(fn (Get $get): bool => $get('wo_parts_replaced') === true || $get('wo_parts_replaced') === '1' || $get('wo_parts_replaced') === 1)
+                ->validationMessages($required)
                 ->visible(fn (Get $get): bool => in_array($get('wo_parts_replaced'), [true, 1, '1'], true))
                 ->rows(2)
                 ->autosize(),
             ToggleButtons::make('wo_defective_parts')
-                ->label('Are There Defective Parts?')
-                ->boolean(trueLabel: 'Yes', falseLabel: 'None')
+                ->label($say('May sirang parts ba?', 'Are There Defective Parts?'))
+                ->boolean(trueLabel: $say('Oo', 'Yes'), falseLabel: $say('Wala', 'None'))
                 ->inline()
                 ->required()
+                ->validationMessages($required)
                 ->live(),
             TextInput::make('wo_defective_returned_to')
-                ->label('Defective Parts Returned To')
+                ->label($say('Saan isinauli ang sirang parts?', 'Defective Parts Returned To'))
                 ->required(fn (Get $get): bool => in_array($get('wo_defective_parts'), [true, 1, '1'], true))
                 ->visible(fn (Get $get): bool => in_array($get('wo_defective_parts'), [true, 1, '1'], true))
-                ->maxLength(255),
-            Select::make('wo_failure_codes')
-                ->label('Failure Codes')
-                ->helperText('Choose up to '.config('work_orders.max_failure_codes').'.')
-                ->options(static::failureCodeOptions($departmentId, $alreadyChosenFailureCodes))
-                ->multiple()
-                ->maxItems((int) config('work_orders.max_failure_codes'))
-                ->searchable()
-                ->native(false)
-                ->required(),
+                ->maxLength(255)
+                ->validationMessages($inEnglish ? [] : [...$required, 'max' => 'Masyadong mahaba. Hanggang 255 letra lang.']),
+            $inEnglish ? $failureCodes : static::tagalogSelect($failureCodes),
             DateTimePicker::make('wo_work_started_at')
-                ->label('Work Started')
+                ->label($say('Kailan nagsimula ang trabaho?', 'Work Started'))
                 ->required()
                 ->seconds(false)
                 ->native()
                 ->maxDate($now)
+                ->validationMessages([...$required, 'before_or_equal' => $notFuture])
                 ->live(onBlur: true),
             DateTimePicker::make('wo_work_ended_at')
-                ->label('Work Finished')
+                ->label($say('Kailan natapos ang trabaho?', 'Work Finished'))
                 ->required()
                 ->seconds(false)
                 ->native()
                 ->maxDate($now)
-                ->afterOrEqual('wo_work_started_at'),
+                ->afterOrEqual('wo_work_started_at')
+                ->validationMessages([
+                    ...$required,
+                    'before_or_equal' => $notFuture,
+                    'after_or_equal' => $say('Dapat pagkatapos ito ng oras ng pagsimula.', 'It must be after the start time.'),
+                ]),
             Textarea::make('wo_completion_remarks')
-                ->label('Remarks / Testing')
-                ->helperText('How did you test it after the repair? Anything the manager should know?')
+                ->label($say('Paano mo sinubukan?', 'Remarks / Testing'))
+                ->helperText($inEnglish ? null : 'Paano mo tinesting pagkatapos ayusin? May dapat bang malaman ang manager?')
                 ->rows(3)
                 ->autosize(),
-            static::updateAttachments('wo_completion_attachments')
-                ->label('Photos of the Finished Work'),
+            // The photos are the technician's proof of the work, so only they add or remove them.
+            ...($inEnglish ? [] : [static::tagalogAttachments('wo_completion_attachments')->label('Mga Photo ng Natapos na Trabaho')]),
         ];
+    }
+
+    /**
+     * What a manager's corrected answers would change, worded as on the screens. Times count to the minute, the order
+     * of the failure codes does not count, and an empty answer is the same as none.
+     *
+     * @param  array<string, mixed>  $corrected  The correction fields.
+     * @return list<array{field: string, from: ?string, to: ?string}>
+     */
+    public static function completionChanges(WorkOrder $workOrder, array $corrected): array
+    {
+        $before = clone $workOrder;
+        $after = (clone $workOrder)->forceFill(Arr::except(
+            static::completionAttributes([...static::completionValues($workOrder), ...$corrected]),
+            'wo_completion_attachments',
+        ));
+
+        foreach ([$before, $after] as $copy) {
+            $copy->wo_failure_codes = array_values(Arr::sort($copy->wo_failure_codes ?? []));
+        }
+
+        $old = $before->completionSummary();
+        $changes = [];
+
+        foreach ($after->completionSummary() as $field => $to) {
+            if (trim((string) $old[$field]) !== trim((string) $to)) {
+                $changes[] = ['field' => $field, 'from' => $old[$field], 'to' => $to];
+            }
+        }
+
+        return $changes;
     }
 
     /**
@@ -405,7 +532,57 @@ class WorkOrderFields
                         : $record->wo_work_started_at->format('M d, Y h:i A').' to '.$record->wo_work_ended_at->format('M d, Y h:i A').' ('.$record->workDurationLabel().')')
                     ->placeholder('-'),
                 TextEntry::make('wo_completion_remarks')->label('Remarks / Testing')->placeholder('-'),
+                static::correctionsSection(),
                 ...static::photoEntries('wo_completion_attachments', 'Photos'),
+            ]);
+    }
+
+    /**
+     * What the manager changed when approving: one row per answer, the technician's words beside the corrected ones.
+     * On a narrow screen each row stacks, with a label on every value.
+     */
+    private static function correctionsSection(): Section
+    {
+        // A long answer keeps its own lines, and each failure code gets one.
+        $lines = fn (?string $value): array => array_values(array_filter(explode("\n", (string) $value), filled(...)));
+
+        return Section::make('Corrected by Manager')
+            ->icon('heroicon-o-pencil-square')
+            ->description(fn (WorkOrder $record): ?string => filled($record->wo_completion_corrections)
+                ? "{$record->wo_completion_corrections['by_name']}. Reason: {$record->wo_completion_corrections['reason']}"
+                : null)
+            ->compact()
+            ->inlineLabel(false)
+            ->columnSpanFull()
+            ->visible(fn (WorkOrder $record): bool => filled($record->wo_completion_corrections))
+            ->schema([
+                RepeatableEntry::make('correction_rows')
+                    ->hiddenLabel()
+                    ->state(fn (WorkOrder $record): array => array_map(fn (array $change): array => [
+                        'field' => $change['field'],
+                        'from' => $lines($change['from']),
+                        'to' => $lines($change['to']),
+                    ], $record->wo_completion_corrections['changes'] ?? []))
+                    ->table([
+                        TableColumn::make('Field')->width('26%'),
+                        TableColumn::make("Technician's Answer"),
+                        TableColumn::make("Manager's Correction"),
+                    ])
+                    ->schema([
+                        TextEntry::make('field')
+                            ->hiddenLabel()
+                            ->weight(FontWeight::Medium),
+                        TextEntry::make('from')
+                            ->label("Technician's Answer")
+                            ->color('danger')
+                            ->listWithLineBreaks()
+                            ->placeholder('-'),
+                        TextEntry::make('to')
+                            ->label("Manager's Correction")
+                            ->color('success')
+                            ->listWithLineBreaks()
+                            ->placeholder('-'),
+                    ]),
             ]);
     }
 

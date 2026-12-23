@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Services\ArrivalReports\ArrivalReportService;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
@@ -67,9 +68,9 @@ class WorkOrder extends Model
     }
 
     /**
-     * When the work was requested: the chosen date and time (any time in the past, for work orders entered late),
-     * otherwise the moment it is entered. A time in the future is refused. Inspections use it too, naming their own
-     * field for the message.
+     * When the work was requested: the chosen one (any time in the past, for work orders entered late), otherwise the
+     * moment it is entered. The future is refused. A work order keeps only the date of it; inspections use this too,
+     * naming their own field, and keep the time.
      *
      * @throws ValidationException
      */
@@ -82,18 +83,28 @@ class WorkOrder extends Model
         $requestedAt = Carbon::parse($value);
 
         if ($requestedAt->greaterThan($enteredAt)) {
-            throw ValidationException::withMessages([$field => 'The requested date and time cannot be in the future.']);
+            $what = $field === 'wo_requested_dt' ? 'date' : 'date and time';
+
+            throw ValidationException::withMessages([$field => "The requested {$what} cannot be in the future."]);
         }
 
         return $requestedAt;
     }
 
-    /** Entered in EMS more than a minute after it was requested, e.g. the next morning. */
+    /** The date requested is stored without a time, whatever is assigned to it. */
+    protected function woRequestedDt(): Attribute
+    {
+        return Attribute::make(
+            set: fn (mixed $value): ?string => blank($value) ? null : Carbon::parse($value)->toDateString(),
+        );
+    }
+
+    /** Entered in EMS on a later day than it was requested, e.g. the next morning. */
     public function wasEnteredLate(): bool
     {
         return $this->wo_requested_dt !== null
             && $this->wo_created_dt !== null
-            && $this->wo_requested_dt->lt($this->wo_created_dt->copy()->subMinute());
+            && $this->wo_requested_dt->lt($this->wo_created_dt->copy()->startOfDay());
     }
 
     public function activityLabel(): string
@@ -135,12 +146,13 @@ class WorkOrder extends Model
         'wo_completion_attachments',
         'wo_completion_requested_by',
         'wo_completion_requested_dt',
+        'wo_completion_corrections',
     ];
 
     protected $casts = [
         'wo_attachments' => 'array',
         'wo_created_dt' => 'datetime',
-        'wo_requested_dt' => 'datetime',
+        'wo_requested_dt' => 'date',
         'wo_parts_replaced' => 'boolean',
         'wo_defective_parts' => 'boolean',
         'wo_failure_codes' => 'array',
@@ -148,6 +160,7 @@ class WorkOrder extends Model
         'wo_work_ended_at' => 'datetime',
         'wo_completion_attachments' => 'array',
         'wo_completion_requested_dt' => 'datetime',
+        'wo_completion_corrections' => 'array',
     ];
 
     protected static function booted(): void
@@ -286,6 +299,27 @@ class WorkOrder extends Model
                 ? $this->wo_work_started_at->format('M d, Y h:i A').' to '.$this->wo_work_ended_at->format('M d, Y h:i A').' ('.$this->workDurationLabel().')'
                 : null,
             'Remarks / Testing' => $this->wo_completion_remarks,
+        ];
+    }
+
+    /**
+     * The manager's corrections to the technician's answers, one line each, for screens and emails.
+     *
+     * @return list<string>
+     */
+    public function correctionLines(): array
+    {
+        $corrections = $this->wo_completion_corrections;
+
+        if (blank($corrections)) {
+            return [];
+        }
+
+        $oneLine = fn (?string $value): string => filled($value) ? str_replace("\n", ', ', $value) : '-';
+
+        return [
+            ...array_map(fn (array $change): string => "{$change['field']}: {$oneLine($change['from'])} → {$oneLine($change['to'])}", $corrections['changes']),
+            "Reason: {$corrections['reason']} ({$corrections['by_name']})",
         ];
     }
 

@@ -145,8 +145,8 @@ class RequestorWorkOrdersTable
                     ])
                     ->query(function (Builder $query, array $data): Builder {
                         return $query
-                            ->when($data['from'] ?? null, fn ($q, $date): Builder => $q->where('wo_requested_dt', '>=', Carbon::parse($date)->startOfDay()))
-                            ->when($data['until'] ?? null, fn ($q, $date): Builder => $q->where('wo_requested_dt', '<=', Carbon::parse($date)->endOfDay()));
+                            ->when($data['from'] ?? null, fn ($q, $date): Builder => $q->whereDate('wo_requested_dt', '>=', $date))
+                            ->when($data['until'] ?? null, fn ($q, $date): Builder => $q->whereDate('wo_requested_dt', '<=', $date));
                     })
                     ->indicateUsing(function (array $data): array {
                         $indicators = [];

@@ -9,8 +9,8 @@ use App\Models\WorkOrder;
 use Illuminate\Support\Facades\Auth;
 
 /**
- * How one department's answer reads in the report list and on the report: "Pending", "Not needed", or its work
- * order numbers (a link for the people who may open the work order).
+ * How one department's answer reads in the report list and on the report: "Pending", "Not needed", "For
+ * information", or its work order numbers (a link for the people who may open the work order).
  */
 class DepartmentAnswer
 {
@@ -28,6 +28,7 @@ class DepartmentAnswer
         return match ($response->status) {
             ArrivalReportResponse::WORK_ORDER => self::workOrderLinks($report, $response),
             ArrivalReportResponse::NOT_NEEDED => '<span style="color:#6b7280">Not needed</span>',
+            ArrivalReportResponse::FOR_INFO => '<span style="color:#6b7280">For information</span>',
             default => '<strong style="color:#d97706">Pending</strong>',
         };
     }

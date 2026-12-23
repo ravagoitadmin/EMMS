@@ -7,9 +7,9 @@ use App\Filament\Concerns\HasRecordNavigation;
 use App\Filament\Concerns\RefreshesWorkOrderPage;
 use App\Filament\Concerns\ShowsStatusUnderHeading;
 use App\Filament\Resources\Equipment\Resources\WorkOrders\WorkOrderResource;
+use App\Filament\Resources\WorkOrders\Actions\ApproveCompletionAction;
 use App\Filament\Resources\WorkOrders\Actions\PreviewWorkOrderAction;
 use App\Filament\Support\WorkOrderFields;
-use App\Mail\WorkOrderApprovalMail;
 use App\Mail\WorkOrderApprovedMail;
 use App\Mail\WorkOrderAssignedMail;
 use App\Mail\WorkOrderCancellationMail;
@@ -221,127 +221,7 @@ class ViewWorkOrder extends ViewRecord
                                 ->send();
                         }
                     }),
-                Action::make('approve')
-                    ->label('Approve & Complete')
-                    ->visible(fn () => Auth::user()->can('approveCompletion', $this->record))
-                    ->icon('heroicon-o-check-badge')
-                    ->color('success')
-                    ->modalHeading('Approve & Complete Work Order')
-                    ->modalWidth(Width::Large)
-                    ->closeModalByClickingAway(false)
-                    ->modalCloseButton(false)
-                    ->schema([
-                        Textarea::make('wol_note')
-                            ->label('Note')
-                            ->rows(4),
-                    ])
-                    ->action(function (array $data, WorkOrder $record) {
-                        try {
-                            DB::transaction(function () use ($data, $record) {
-                                $now = now();
-
-                                $workOrder = WorkOrder::where('wo_id', $record->wo_id)
-                                    ->lockForUpdate()
-                                    ->first();
-
-                                if ($workOrder->wo_status_id !== 'pca') {
-                                    throw new \Exception('This work order is not waiting for the manager\'s approval.');
-                                }
-
-                                $action = ModelsAction::find('approve');
-                                $status = Status::find('cmp');
-
-                                WorkOrderLog::create([
-                                    'wol_wo_id' => $workOrder->wo_id,
-                                    'wol_a_id' => $action->a_id,
-                                    'wol_status_id' => $status->status_id,
-                                    'wol_a_log' => $action->a_past_tense,
-                                    'wol_status_log' => $status->status_title,
-                                    'wol_note' => $data['wol_note'] ?? null,
-                                    'wol_by' => auth()->id(),
-                                    'wol_dt' => $now,
-                                ]);
-
-                                if ($workOrder->wo_mt_id) {
-                                    $maintenanceTask = MaintenanceTask::where('mt_id', $workOrder->wo_mt_id)
-                                        ->lockForUpdate()
-                                        ->first();
-
-                                    if ($maintenanceTask) {
-                                        $maintenanceTask->update([
-                                            'mt_status_id' => $status->status_id,
-                                        ]);
-
-                                        MaintenanceTaskLog::create([
-                                            'mtl_mt_id' => $maintenanceTask->mt_id,
-                                            'mtl_status_id' => $status->status_id,
-                                            'mtl_due_dt' => $maintenanceTask->mt_due_dt,
-                                            'mtl_last_act_made' => $action->a_id,
-                                            'mtl_wo_id' => $workOrder->wo_id,
-                                            'mtl_remarks' => 'Completion approved by manager.',
-                                            'mtl_by' => auth()->id(),
-                                            'mtl_dt' => $now,
-                                        ]);
-                                    }
-                                }
-
-                                $workOrder->update([
-                                    'wo_status_id' => $status->status_id,
-                                    'wo_closed_dt' => $now,
-                                ]);
-
-                                activity()
-                                    ->performedOn($workOrder)
-                                    ->useLog('WorkOrder')
-                                    ->event($action->a_id)
-                                    ->withProperties([
-                                        'action_id' => $action->a_id,
-                                        'status_id' => $status->status_id,
-                                        'note' => $data['wol_note'] ?? ($data['wo_desc'] ?? null),
-                                    ])
-                                    ->log($action->a_past_tense);
-                            });
-
-                            $record->load(['workers', 'createdBy', 'priority']);
-                            $approver = auth()->user();
-                            $note = $data['wol_note'] ?? null;
-
-                            // 1. Notify manager (approver) — Confirmation
-                            Mail::to($approver->user_email)
-                                ->queue(new WorkOrderApprovalMail(
-                                    workOrder: $record,
-                                    approver: $approver,
-                                    note: $note,
-                                    recipientType: 'manager',
-                                ));
-
-                            // 2. Notify all assigned technicians (requestor + groupmates) — Update
-                            foreach ($record->workers as $technician) {
-                                if ($technician->is_active && $technician->user_email) {
-                                    Mail::to($technician->user_email)
-                                        ->queue(new WorkOrderApprovalMail(
-                                            workOrder: $record,
-                                            approver: $approver,
-                                            note: $note,
-                                            recipientType: 'technician',
-                                        ));
-                                }
-                            }
-
-                            Notification::make()
-                                ->title('Approved. The work order is completed.')
-                                ->success()
-                                ->send();
-
-                            $this->redirect(WorkOrderResource::getUrl('view', ['record' => $record->wo_id]), navigate: true);
-                        } catch (\Throwable $e) {
-                            Notification::make()
-                                ->title('Could not approve the completion.')
-                                ->body(UserFacingError::from($e))
-                                ->danger()
-                                ->send();
-                        }
-                    }),
+                ApproveCompletionAction::make(WorkOrderResource::class),
                 Action::make('cancel')
                     ->label('Cancel Work Order')
                     ->visible(fn () => Auth::user()->can('cancelWorkOrder', $this->record))

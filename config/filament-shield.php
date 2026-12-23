@@ -278,6 +278,7 @@ return [
                 'addUpdate',
                 'addReport',
                 'requestCompletion',
+                'previewReport',
             ],
             RequestorWorkOrderResource::class => [
                 'cancelWorkOrder',

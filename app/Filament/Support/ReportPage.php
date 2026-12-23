@@ -133,8 +133,8 @@ abstract class ReportPage extends Page implements HasTable
                 DatePicker::make('until')->label($label.' until')->native(false),
             ])
             ->query(fn (Builder $query, array $data): Builder => $query
-                ->when($data['from'] ?? null, fn (Builder $query, string $date): Builder => $query->where($column, '>=', Carbon::parse($date)->startOfDay()))
-                ->when($data['until'] ?? null, fn (Builder $query, string $date): Builder => $query->where($column, '<=', Carbon::parse($date)->endOfDay())))
+                ->when($data['from'] ?? null, fn (Builder $query, string $date): Builder => $query->whereDate($column, '>=', $date))
+                ->when($data['until'] ?? null, fn (Builder $query, string $date): Builder => $query->whereDate($column, '<=', $date)))
             ->indicateUsing(function (array $data) use ($label): array {
                 $indicators = [];
 

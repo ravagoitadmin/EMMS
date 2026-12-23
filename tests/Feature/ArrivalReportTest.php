@@ -8,6 +8,7 @@ use App\Filament\Resources\ArrivalReports\Pages\ViewArrivalReport;
 use App\Filament\Resources\ArrivalReports\RelationManagers\LogsRelationManager;
 use App\Filament\Resources\ArrivalReports\Schemas\ArrivalReportInfolist;
 use App\Filament\Resources\AssetMovements\Pages\ListAssetMovements;
+use App\Filament\Resources\Equipment\EquipmentResource;
 use App\Filament\Resources\Equipment\Pages\ViewEquipment;
 use App\Filament\Resources\Equipment\RelationManagers\ArrivalReportsRelationManager as UnitArrivalReportsRelationManager;
 use App\Filament\Resources\Equipment\Resources\WorkOrders\WorkOrderResource as UnitWorkOrderResource;
@@ -191,6 +192,7 @@ class ArrivalReportTest extends AssetMovementTestCase
     {
         return $this->service->create($overrides + [
             'asset_id' => $unit->eqm_id,
+            'department_ids' => [$this->mechanical, $this->electrical, $this->preventive],
             'report_date' => now()->toDateString(),
             'operator_name' => 'Juan Dela Cruz',
             'arrived_at' => now()->toDateString(),
@@ -535,19 +537,12 @@ class ArrivalReportTest extends AssetMovementTestCase
         $this->assertTrue($report->logs()->where('event', 'work_order_created')->exists());
     }
 
-    public function test_not_needed_needs_a_reason_and_unlinks_work_orders_without_cancelling_them(): void
+    public function test_not_needed_unlinks_work_orders_without_cancelling_them(): void
     {
         $unit = $this->unit();
         $report = $this->report($unit);
         $workOrder = $this->workOrder($unit, $this->mechanical, number: 'WOM001');
         $this->service->linkWorkOrders($report, $this->mechanical, [$workOrder->wo_id], $this->mechanicalManager);
-
-        try {
-            $this->service->markNotNeeded($report, $this->mechanical, '  ', $this->mechanicalManager);
-            $this->fail('A reason is required.');
-        } catch (DomainException) {
-            $this->assertSame(ArrivalReportResponse::WORK_ORDER, $this->answer($report, $this->mechanical)->status);
-        }
 
         $this->service->markNotNeeded($report, $this->mechanical, 'Only a loose cap', $this->mechanicalManager);
 
@@ -557,6 +552,246 @@ class ArrivalReportTest extends AssetMovementTestCase
         $this->assertNull($workOrder->fresh()->wo_arrival_report_id);
         $this->assertSame('inprog', $workOrder->fresh()->wo_status_id);
         $this->assertStringContainsString('WOM001', $report->logs()->where('event', 'not_needed')->sole()->message);
+    }
+
+    public function test_the_reason_for_no_work_order_is_optional(): void
+    {
+        $report = $this->report($this->unit());
+
+        $this->service->markNotNeeded($report, $this->mechanical, '  ', $this->mechanicalManager);
+        $this->service->markNotNeeded($report, $this->electrical, null, $this->electricalManager);
+
+        foreach ([$this->mechanical, $this->electrical] as $department) {
+            $this->assertSame(ArrivalReportResponse::NOT_NEEDED, $this->answer($report, $department)->status);
+            $this->assertNull($this->answer($report, $department)->reason);
+        }
+
+        $this->assertSame('No work order needed.', $report->logs()->where('event', 'not_needed')->where('department_id', $this->mechanical)->sole()->message);
+
+        Filament::setCurrentPanel('admin');
+        $other = $this->report($this->unit());
+        $this->actingAs($this->mechanicalManager);
+
+        Livewire::test(ViewArrivalReport::class, ['record' => $other->getKey()])
+            ->callAction('noWorkOrderNeeded')
+            ->assertHasNoActionErrors();
+
+        $this->assertSame(ArrivalReportResponse::NOT_NEEDED, $this->answer($other, $this->mechanical)->status);
+    }
+
+    public function test_a_manager_can_say_no_work_order_is_needed_for_several_reports_at_once(): void
+    {
+        Filament::setCurrentPanel('admin');
+        $first = $this->report($this->unit());
+        $second = $this->report($this->unit());
+        $answered = $this->report($unit = $this->unit());
+        $workOrder = $this->workOrder($unit, $this->mechanical);
+        $this->service->linkWorkOrders($answered, $this->mechanical, [$workOrder->wo_id], $this->mechanicalManager);
+        $this->actingAs($this->mechanicalManager);
+
+        Livewire::test(ListArrivalReports::class)
+            ->set('activeTab', 'all')
+            ->callTableBulkAction('noWorkOrderNeededBulk', [$first, $second, $answered])
+            ->assertHasNoTableBulkActionErrors();
+
+        foreach ([$first, $second] as $report) {
+            $this->assertSame(ArrivalReportResponse::NOT_NEEDED, $this->answer($report, $this->mechanical)->status);
+            $this->assertNull($this->answer($report, $this->mechanical)->reason);
+            $this->assertSame(ArrivalReportResponse::PENDING, $this->answer($report, $this->electrical)->status);
+        }
+
+        // A report the department already answered keeps its answer and its work order.
+        $this->assertSame(ArrivalReportResponse::WORK_ORDER, $this->answer($answered, $this->mechanical)->status);
+        $this->assertSame($answered->id, $workOrder->fresh()->wo_arrival_report_id);
+
+        $third = $this->report($this->unit());
+        Livewire::test(ListArrivalReports::class)
+            ->callTableBulkAction('noWorkOrderNeededBulk', [$third], ['reason' => 'Washed only']);
+        $this->assertSame('Washed only', $this->answer($third, $this->mechanical)->reason);
+
+        $this->actingAs($this->assetAdmin);
+        Livewire::test(ListArrivalReports::class)->assertTableBulkActionHidden('noWorkOrderNeededBulk');
+    }
+
+    public function test_only_the_chosen_departments_receive_the_report(): void
+    {
+        Mail::fake();
+        Filament::setCurrentPanel('admin');
+
+        $report = $this->report($unit = $this->unit(), ['department_ids' => [$this->mechanical]]);
+
+        $this->assertSame([$this->mechanical], $report->responses->pluck('department_id')->all());
+        Mail::assertQueued(ArrivalReportMail::class, fn (ArrivalReportMail $mail): bool => $mail->hasTo('mia.mech@example.test') && ! $mail->hasTo('eli.elec@example.test'));
+        $this->assertSame([$this->mechanicalManager->getKey()], DB::table('notifications')->pluck('notifiable_id')->map(fn ($id): int => (int) $id)->all());
+
+        $this->assertTrue($this->mechanicalManager->can('view', $report));
+        $this->assertTrue($this->mechanicalManager->can('respond', $report));
+        $this->assertTrue($this->assetAdmin->can('view', $report));
+        $this->assertFalse($this->electricalManager->can('view', $report));
+        $this->assertFalse($this->electricalManager->can('respond', $report));
+
+        $this->actingAs($this->electricalManager);
+        Livewire::test(ListArrivalReports::class)->set('activeTab', 'all')->assertCanNotSeeTableRecords([$report]);
+        $this->assertSame('0', UnitArrivalReportsRelationManager::getBadge($unit, ViewEquipment::class));
+        $this->assertNull(ArrivalReportResource::getEloquentQuery()->find($report->getKey()));
+
+        $this->expectException(DomainException::class);
+        $this->service->markNotNeeded($report, $this->electrical, null, $this->electricalManager);
+    }
+
+    public function test_an_information_only_report_reaches_the_departments_but_asks_nothing_of_them(): void
+    {
+        Mail::fake();
+        Filament::setCurrentPanel('admin');
+
+        $report = $this->report($unit = $this->unit(), ['department_ids' => [$this->mechanical, $this->electrical], 'needs_work_order' => false]);
+
+        $this->assertFalse($report->needs_work_order);
+        $this->assertSame([ArrivalReportResponse::FOR_INFO], $report->responses->pluck('status')->unique()->values()->all());
+        $this->assertSame('Report created, for information only.', $report->logs()->sole()->message);
+        $this->assertSame(0, ArrivalReport::query()->awaitingDepartment()->count());
+
+        Mail::assertQueued(ArrivalReportMail::class, function (ArrivalReportMail $mail): bool {
+            $mail->assertSeeInHtml('For your information only. No work order is needed.')->assertDontSeeInHtml('Please make a work order');
+
+            return $mail->hasTo('mia.mech@example.test') && $mail->hasTo('eli.elec@example.test');
+        });
+        $this->assertStringContainsString('For your information only', DB::table('notifications')->value('data'));
+
+        $this->assertTrue($this->mechanicalManager->can('view', $report));
+        $this->assertFalse($this->mechanicalManager->can('respond', $report));
+
+        $workOrder = $this->workOrder($unit, $this->mechanical);
+        foreach ([
+            fn () => $this->service->markNotNeeded($report, $this->mechanical, null, $this->mechanicalManager),
+            fn () => $this->service->linkWorkOrders($report, $this->mechanical, [$workOrder->wo_id], $this->mechanicalManager),
+        ] as $answer) {
+            try {
+                $answer();
+                $this->fail('An information only report cannot be answered.');
+            } catch (DomainException) {
+                $this->assertSame(ArrivalReportResponse::FOR_INFO, $this->answer($report, $this->mechanical)->status);
+            }
+        }
+
+        // Not even by a super admin, who holds every permission.
+        Role::findOrCreate('super_admin', 'web')->givePermissionTo(['ViewAny:ArrivalReportResource', 'View:ArrivalReportResource', 'Respond:ArrivalReportResource']);
+        $superAdmin = $this->person('Sam', 'Super', $this->mechanical, 'super_admin');
+
+        foreach ([$this->mechanicalManager, $superAdmin] as $person) {
+            $this->actingAs($person);
+
+            Livewire::test(ViewArrivalReport::class, ['record' => $report->getKey()])
+                ->assertSee('For information')
+                ->assertSee('No need to create work order (info only)')
+                ->assertActionHidden('createWorkOrderForReport')
+                ->assertActionHidden('workOrderMade')
+                ->assertActionHidden('noWorkOrderNeeded');
+
+            $page = new CreateWorkOrder;
+            $page->arrivalReportId = $report->getKey();
+            $this->assertNull($page->arrivalReport());
+        }
+
+        $this->actingAs($this->mechanicalManager);
+        Livewire::test(ListArrivalReports::class)
+            ->assertCanNotSeeTableRecords([$report])
+            ->set('activeTab', 'all')
+            ->assertCanSeeTableRecords([$report])
+            ->callTableBulkAction('noWorkOrderNeededBulk', [$report]);
+
+        $this->assertSame(ArrivalReportResponse::FOR_INFO, $this->answer($report, $this->mechanical)->status);
+    }
+
+    public function test_a_report_can_be_switched_between_information_only_and_needing_a_work_order(): void
+    {
+        Mail::fake();
+        Filament::setCurrentPanel('admin');
+        $report = $this->report($this->unit(), ['department_ids' => [$this->mechanical], 'needs_work_order' => false]);
+        DB::table('notifications')->delete();
+        $this->actingAs($this->assetAdmin);
+
+        // Nobody answers an information only report, so it stays editable.
+        $this->assertTrue($report->canBeEdited());
+
+        // Saving the form without touching the choice keeps it.
+        Livewire::test(ViewArrivalReport::class, ['record' => $report->getKey()])
+            ->callAction('editArrivalReport')
+            ->assertHasNoActionErrors();
+        $this->assertFalse($report->fresh()->needs_work_order);
+
+        Livewire::test(ViewArrivalReport::class, ['record' => $report->getKey()])
+            ->callAction('editArrivalReport', ['needs_work_order' => 1])
+            ->assertHasNoActionErrors();
+
+        $this->assertTrue($report->fresh()->needs_work_order);
+        $this->assertSame(ArrivalReportResponse::PENDING, $this->answer($report, $this->mechanical)->status);
+        $this->assertTrue($this->mechanicalManager->can('respond', $report->fresh()));
+        // Now it asks something of them, so they are told again.
+        $this->assertSame([$this->mechanicalManager->getKey()], DB::table('notifications')->pluck('notifiable_id')->map(fn ($id): int => (int) $id)->all());
+
+        DB::table('notifications')->delete();
+
+        Livewire::test(ViewArrivalReport::class, ['record' => $report->getKey()])
+            ->callAction('editArrivalReport', ['needs_work_order' => 0])
+            ->assertHasNoActionErrors();
+
+        $this->assertSame(ArrivalReportResponse::FOR_INFO, $this->answer($report, $this->mechanical)->status);
+        $this->assertSame(0, DB::table('notifications')->count());
+    }
+
+    public function test_a_report_must_be_sent_to_a_maintenance_department(): void
+    {
+        $operations = (int) Department::query()->where('dep_code', 'OPS')->value('dep_id');
+
+        foreach ([[], [$operations]] as $departmentIds) {
+            try {
+                $this->report($this->unit(), ['department_ids' => $departmentIds]);
+                $this->fail('The report needs a maintenance department to receive it.');
+            } catch (DomainException) {
+                $this->assertSame(0, ArrivalReport::query()->count());
+            }
+        }
+    }
+
+    public function test_editing_can_change_who_receives_the_report_and_tells_only_the_new_ones(): void
+    {
+        Mail::fake();
+        Filament::setCurrentPanel('admin');
+        $report = $this->report($this->unit(), ['department_ids' => [$this->mechanical]]);
+        DB::table('notifications')->delete();
+        $this->actingAs($this->assetAdmin);
+
+        Livewire::test(ViewArrivalReport::class, ['record' => $report->getKey()])
+            ->mountAction('editArrivalReport')
+            ->assertActionDataSet(['department_ids' => [$this->mechanical]])
+            ->setActionData(['department_ids' => [$this->electrical]])
+            ->callMountedAction()
+            ->assertHasNoActionErrors();
+
+        $this->assertSame([$this->electrical], $report->responses()->pluck('department_id')->all());
+        $this->assertSame([$this->electricalManager->getKey()], DB::table('notifications')->pluck('notifiable_id')->map(fn ($id): int => (int) $id)->all());
+    }
+
+    public function test_the_unit_on_the_report_page_opens_the_unit_for_whoever_may_see_it(): void
+    {
+        Filament::setCurrentPanel('admin');
+        $unit = $this->unit();
+        $report = $this->report($unit);
+        $url = EquipmentResource::getUrl('view', ['record' => $unit->eqm_id]);
+
+        foreach (['View:EquipmentResource', 'ViewEquipmentList:EquipmentResource'] as $permission) {
+            Role::findByName('asset_admin')->givePermissionTo(Permission::findOrCreate($permission, 'web'));
+        }
+        app(PermissionRegistrar::class)->forgetCachedPermissions();
+
+        $this->actingAs($this->assetAdmin);
+        Livewire::test(ViewArrivalReport::class, ['record' => $report->getKey()])->assertSeeHtml('href="'.$url.'"');
+
+        $this->actingAs($this->mechanicalManager);
+        Livewire::test(ViewArrivalReport::class, ['record' => $report->getKey()])
+            ->assertSee($unit->eqm_name)
+            ->assertDontSeeHtml('href="'.$url.'"');
     }
 
     public function test_an_answer_can_be_changed_later(): void
@@ -740,8 +975,14 @@ class ArrivalReportTest extends AssetMovementTestCase
         $unit = $this->unit();
 
         Livewire::test(ListArrivalReports::class)
+            ->callAction('newArrivalReport', ['asset_id' => $unit->eqm_id])
+            ->assertHasActionErrors(['department_ids' => 'required', 'needs_work_order' => 'required']);
+
+        Livewire::test(ListArrivalReports::class)
             ->callAction('newArrivalReport', [
                 'asset_id' => $unit->eqm_id,
+                'department_ids' => [$this->mechanical],
+                'needs_work_order' => true,
                 'report_date' => now()->toDateString(),
                 'operator_name' => 'Juan',
                 'pulled_out_at' => now()->subDays(2)->toDateString(),
@@ -759,6 +1000,7 @@ class ArrivalReportTest extends AssetMovementTestCase
         $this->assertSame('date', Schema::getColumnType('arrival_reports', 'pulled_out_at'));
         $this->assertSame('date', Schema::getColumnType('arrival_reports', 'arrived_at'));
         $this->assertSame($this->assetAdmin->getKey(), $report->created_by);
+        $this->assertSame([$this->mechanical], $report->responses->pluck('department_id')->all());
     }
 
     public function test_the_trip_button_makes_a_report_for_that_trip(): void
@@ -772,7 +1014,7 @@ class ArrivalReportTest extends AssetMovementTestCase
         Livewire::test(ListAssetMovements::class)
             ->mountTableAction('createArrivalReport', $trip)
             ->assertTableActionDataSet(['asset_id' => $unit->eqm_id, 'asset_movement_id' => $trip->id])
-            ->setTableActionData(['operator_name' => 'Juan', 'reported_by_name' => 'Juan', 'yard_id' => $this->yard->id])
+            ->setTableActionData(['operator_name' => 'Juan', 'reported_by_name' => 'Juan', 'yard_id' => $this->yard->id, 'department_ids' => [$this->mechanical], 'needs_work_order' => true])
             ->callMountedTableAction()
             ->assertHasNoTableActionErrors();
 

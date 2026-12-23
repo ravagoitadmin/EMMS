@@ -42,7 +42,7 @@ class WorkOrderExporter extends Exporter
                     ->implode('; ')),
             ExportColumn::make('wo_requested_dt')
                 ->label('Date Requested')
-                ->formatStateUsing(fn (mixed $state): ?string => $state ? Carbon::parse($state)->format('Y-m-d H:i') : null),
+                ->formatStateUsing(fn (mixed $state): ?string => $state ? Carbon::parse($state)->format('Y-m-d') : null),
             ExportColumn::make('wo_created_dt')
                 ->label('Date Submitted')
                 ->formatStateUsing(fn (mixed $state): ?string => $state ? Carbon::parse($state)->format('Y-m-d H:i') : null),

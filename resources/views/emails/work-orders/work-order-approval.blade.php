@@ -90,7 +90,7 @@
                                 @endif
                             </p>
 
-                            <x-work-order-email.card :work-order="$workOrder" :rows="['Approved By' => trim(($approver->user_fname ?? '') . ' ' . ($approver->user_lname ?? '')), ...$workOrder->completionSummary()]" :callout="['label' => 'Manager\'s Note', 'text' => $note, 'tone' => 'info']" />
+                            <x-work-order-email.card :work-order="$workOrder" :rows="['Approved By' => trim(($approver->user_fname ?? '') . ' ' . ($approver->user_lname ?? '')), ...$workOrder->completionSummary(), ...($workOrder->wo_completion_corrections ? ['Corrected by Manager' => implode(PHP_EOL, $workOrder->correctionLines())] : [])]" :callout="['label' => 'Manager\'s Note', 'text' => $note, 'tone' => 'info']" />
 
                             <x-work-order-email.button :color="'#16a34a'" :url="(config('app.url') . ($recipientType === 'manager' ? '/work-orders/' : '/technician-work-orders/') . $workOrder->wo_id)">View Work Order →</x-work-order-email.button>
                         </td>

@@ -54,10 +54,7 @@ class WorkOrderPrintForm
 
         $pdf = Pdf::setOption(['isRemoteEnabled' => false, 'defaultFont' => 'Helvetica'])->setPaper('letter', 'portrait');
 
-        $fontMetrics = $pdf->getDomPDF()->getFontMetrics();
-        $font = $fontMetrics->getFont('Helvetica');
-
-        $measure = fn (string $text): float => $fontMetrics->getTextWidth($text, $font, self::FONT_SIZE);
+        $measure = $this->measure($pdf);
 
         $this->timings = ['setup' => microtime(true) - $startedAt];
 
@@ -67,16 +64,52 @@ class WorkOrderPrintForm
 
         $viewStartedAt = microtime(true);
 
-        $pdf->loadView('reports.work-order-report', [
-            'workOrder' => $workOrder,
-            'form' => $form,
-            'wrap' => fn (string|array|null $text, float $width): array => $this->wrapLines($text, $width, $measure),
-            'logo' => 'data:image/png;base64,'.base64_encode((string) file_get_contents(resource_path('images/work-order-logo.png'))),
-        ]);
+        $pdf->loadView('reports.work-order-report', $this->viewData($workOrder, $form, $measure));
 
         $this->timings['view'] = microtime(true) - $viewStartedAt;
 
         return $pdf;
+    }
+
+    /**
+     * The same form as a web page, to be read on screen only: there is no file to download, and it does not print.
+     */
+    public function previewHtml(WorkOrder $workOrder): string
+    {
+        $measure = $this->measure(Pdf::setOption(['defaultFont' => 'Helvetica']));
+
+        return view('reports.work-order-report', [
+            ...$this->viewData($workOrder, $this->fields($workOrder), $measure),
+            'isPreview' => true,
+        ])->render();
+    }
+
+    /**
+     * The width of a text in points, in the form's own font, so both the PDF and the preview wrap it the same way.
+     *
+     * @return callable(string): float
+     */
+    private function measure(DomPdfDocument $pdf): callable
+    {
+        $fontMetrics = $pdf->getDomPDF()->getFontMetrics();
+        $font = $fontMetrics->getFont('Helvetica');
+
+        return fn (string $text): float => $fontMetrics->getTextWidth($text, $font, self::FONT_SIZE);
+    }
+
+    /**
+     * @param  array<string, mixed>  $form
+     * @param  callable(string): float  $measure
+     * @return array<string, mixed>
+     */
+    private function viewData(WorkOrder $workOrder, array $form, callable $measure): array
+    {
+        return [
+            'workOrder' => $workOrder,
+            'form' => $form,
+            'wrap' => fn (string|array|null $text, float $width): array => $this->wrapLines($text, $width, $measure),
+            'logo' => 'data:image/png;base64,'.base64_encode((string) file_get_contents(resource_path('images/work-order-logo.png'))),
+        ];
     }
 
     /**
@@ -140,7 +173,7 @@ class WorkOrderPrintForm
             'remarks' => $this->remarks($workOrder, $logs, $completion),
             // By its asset code; equipment that has none is still named.
             'machine' => $equipment?->eqm_prc_code ?: $equipment?->eqm_name,
-            'date_requested' => ($workOrder->wo_requested_dt ?? $workOrder->wo_created_dt)?->format('M d, Y h:i A'),
+            'date_requested' => ($workOrder->wo_requested_dt ?? $workOrder->wo_created_dt)?->format('M d, Y'),
             'requested_by' => filled($reviewer) && $reviewer !== $requester
                 ? ["Requested: {$requester}", "Reviewed: {$reviewer}"]
                 : array_values(array_filter([$requester])),

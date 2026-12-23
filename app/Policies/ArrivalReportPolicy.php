@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Policies;
 
+use App\Models\AppUser;
 use App\Models\ArrivalReport;
 use App\Services\ArrivalReports\ArrivalReportService;
 use Illuminate\Auth\Access\HandlesAuthorization;
@@ -18,9 +19,18 @@ class ArrivalReportPolicy
         return $authUser->can('ViewAny:ArrivalReportResource');
     }
 
+    /**
+     * A maintenance department's people see only the reports sent to their department.
+     */
     public function view(AuthUser $authUser, ArrivalReport $arrivalReport): bool
     {
-        return $authUser->can('View:ArrivalReportResource');
+        if (! $authUser->can('View:ArrivalReportResource')) {
+            return false;
+        }
+
+        $departmentId = app(ArrivalReportService::class)->visibleDepartmentId($authUser instanceof AppUser ? $authUser : null);
+
+        return $departmentId === null || $arrivalReport->responses->contains('department_id', $departmentId);
     }
 
     /**
@@ -41,13 +51,16 @@ class ArrivalReportPolicy
     }
 
     /**
-     * A manager of a maintenance department answers for their own department only.
+     * A manager of a maintenance department answers for their own department only, and only a report sent to it that asks for
+     * an answer.
      */
     public function respond(AuthUser $authUser, ArrivalReport $arrivalReport): bool
     {
-        return $authUser->can('Respond:ArrivalReportResource')
+        return $arrivalReport->needs_work_order
+            && $authUser->can('Respond:ArrivalReportResource')
             && (bool) ($authUser->is_active ?? true)
-            && app(ArrivalReportService::class)->isMaintenanceDepartment($authUser->user_dep_id !== null ? (int) $authUser->user_dep_id : null);
+            && app(ArrivalReportService::class)->isMaintenanceDepartment($authUser->user_dep_id !== null ? (int) $authUser->user_dep_id : null)
+            && $arrivalReport->responses->contains('department_id', (int) $authUser->user_dep_id);
     }
 
     public function delete(AuthUser $authUser, ArrivalReport $arrivalReport): bool

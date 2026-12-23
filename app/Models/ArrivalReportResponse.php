@@ -7,7 +7,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
- * One maintenance department's answer to an arrival report: still pending, a work order (or more), or not needed.
+ * One maintenance department's answer to an arrival report: still pending, a work order (or more), or not needed. A
+ * report sent for information only asks for no answer.
  */
 class ArrivalReportResponse extends Model
 {
@@ -16,6 +17,8 @@ class ArrivalReportResponse extends Model
     public const WORK_ORDER = 'work_order';
 
     public const NOT_NEEDED = 'not_needed';
+
+    public const FOR_INFO = 'for_info';
 
     protected $fillable = [
         'arrival_report_id',
@@ -41,6 +44,7 @@ class ArrivalReportResponse extends Model
             self::PENDING => 'Pending',
             self::WORK_ORDER => 'Work order',
             self::NOT_NEEDED => 'Not needed',
+            self::FOR_INFO => 'For information',
         ];
     }
 

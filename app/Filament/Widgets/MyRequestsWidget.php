@@ -50,8 +50,7 @@ class MyRequestsWidget extends BaseWidget
                     ->color(fn (WorkOrder $record): string => $record->status?->status_color ?? 'gray'),
                 TextColumn::make('wo_requested_dt')
                     ->label('Date Requested')
-                    ->since()
-                    ->description(fn (WorkOrder $record): ?string => $record->wo_requested_dt?->format('M d, Y h:i A')),
+                    ->date('M d, Y'),
             ])
             ->emptyStateHeading('No requests yet')
             ->emptyStateDescription('Work orders you create will appear here.')

@@ -12,7 +12,6 @@ use App\Models\Priority;
 use App\Models\RequestorWorkOrder;
 use App\Models\WorkOrder;
 use App\Models\WorkOrderLog;
-use Carbon\Carbon;
 use Filament\Actions\CreateAction;
 use Filament\Actions\EditAction;
 use Filament\Actions\ViewAction;
@@ -103,7 +102,7 @@ class RequestorWorkOrdersRelationManager extends RelationManager
                                     ->searchable()
                                     ->required()
                                     ->native(false),
-                                WorkOrderFields::requestedAt(),
+                                WorkOrderFields::requestedDate(),
                                 FileUpload::make('wo_attachments')
                                     ->preventFilePathTampering()
                                     ->label('Photos or Files')
@@ -200,8 +199,8 @@ class RequestorWorkOrdersRelationManager extends RelationManager
                     ])
                     ->query(function (Builder $query, array $data) {
                         return $query
-                            ->when($data['from'], fn ($q) => $q->where('wo_requested_dt', '>=', Carbon::parse($data['from'])->startOfDay()))
-                            ->when($data['until'], fn ($q) => $q->where('wo_requested_dt', '<=', Carbon::parse($data['until'])->endOfDay()));
+                            ->when($data['from'], fn ($q) => $q->whereDate('wo_requested_dt', '>=', $data['from']))
+                            ->when($data['until'], fn ($q) => $q->whereDate('wo_requested_dt', '<=', $data['until']));
                     }),
             ])
             ->recordActions([

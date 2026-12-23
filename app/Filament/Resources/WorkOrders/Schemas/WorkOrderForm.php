@@ -101,7 +101,7 @@ class WorkOrderForm
                             ->required()
                             ->native(false),
                         ...WorkOrderFields::typeFields(fn (Get $get): ?int => static::resolveDepartmentId($get)),
-                        WorkOrderFields::requestedAt(),
+                        WorkOrderFields::requestedDate(),
                         // TextInput::make('wo_title')
                         //     ->label('Subject')
                         //     ->required(),

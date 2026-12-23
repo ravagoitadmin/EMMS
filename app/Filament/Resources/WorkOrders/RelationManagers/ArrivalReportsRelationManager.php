@@ -6,6 +6,7 @@ use App\Filament\Resources\ArrivalReports\Tables\ArrivalReportsTable;
 use App\Filament\Support\WorkOrderFields;
 use App\Models\ArrivalReport;
 use App\Models\WorkOrder;
+use App\Services\ArrivalReports\ArrivalReportService;
 use Filament\Resources\RelationManagers\RelationManager;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Model;
@@ -23,7 +24,7 @@ class ArrivalReportsRelationManager extends RelationManager
 
     public static function getBadge(Model $ownerRecord, string $pageClass): ?string
     {
-        return (string) $ownerRecord->unitArrivalReports()->count();
+        return (string) $ownerRecord->unitArrivalReports()->sentTo(app(ArrivalReportService::class)->visibleDepartmentId(Auth::user()))->count();
     }
 
     public static function canViewForRecord(Model $ownerRecord, string $pageClass): bool

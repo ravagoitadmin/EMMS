@@ -30,6 +30,7 @@ use App\Models\MaintenanceTask;
 use App\Models\WorkOrder;
 use Filament\Actions\Exports\Models\Export;
 use Filament\Facades\Filament;
+use Filament\Tables\Columns\TextColumn;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Bus;
@@ -304,6 +305,35 @@ class ExportAndReportsTest extends TestCase
                 ->assertTableColumnHidden('lifecycleStatus.status_title')
                 ->set('activeTab', 'all')
                 ->assertTableColumnVisible('lifecycleStatus.status_title');
+        }
+    }
+
+    public function test_asset_lists_show_the_model_and_keep_other_details_as_hidden_columns(): void
+    {
+        $this->actingAs($this->makeUser('manager', [
+            'ViewAny:EquipmentResource',
+            'ViewEquipmentList:EquipmentResource',
+            'ViewAccessoryList:EquipmentResource',
+            'ViewServiceVehicleList:EquipmentResource',
+        ]));
+
+        $hiddenByDefault = fn (TextColumn $column): bool => $column->isToggleable() && $column->isToggledHiddenByDefault();
+
+        foreach (['equipment', 'accessories', 'service-vehicles'] as $page) {
+            Filament::setCurrentResourceConfigurationKey($page);
+            $list = Livewire::test(ListEquipment::class)
+                ->assertTableColumnVisible('equipmentModel.eqmm_name')
+                ->assertTableColumnExists('equipmentModel.eqmm_name', fn (TextColumn $column): bool => $column->isToggleable() && ! $column->isToggledHiddenByDefault());
+
+            foreach (['brand.eqmb_name', 'type.eqmt_name', 'eqm_plate_num', 'eqm_chassis_no', 'year_model', 'eqm_date_purchased', 'categories.eqmc_name'] as $column) {
+                $list->assertTableColumnExists($column, $hiddenByDefault);
+            }
+
+            if ($page === 'equipment') {
+                $list->assertTableColumnExists('eqm_next_pm_due_at', $hiddenByDefault);
+            } else {
+                $list->assertTableColumnHidden('eqm_next_pm_due_at');
+            }
         }
     }
 

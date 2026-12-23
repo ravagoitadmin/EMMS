@@ -8,12 +8,14 @@ use App\Filament\Resources\ArrivalReports\RelationManagers\LogsRelationManager;
 use App\Filament\Resources\ArrivalReports\Schemas\ArrivalReportInfolist;
 use App\Filament\Resources\ArrivalReports\Tables\ArrivalReportsTable;
 use App\Models\ArrivalReport;
+use App\Services\ArrivalReports\ArrivalReportService;
 use BackedEnum;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\Auth;
 
 /**
  * The Equipment Arrival Report. Reports are made, and changed before any department answers, from modal forms; each
@@ -35,7 +37,9 @@ class ArrivalReportResource extends Resource
 
     public static function getEloquentQuery(): Builder
     {
-        return parent::getEloquentQuery()->with(['asset', 'responses.department', 'workOrders']);
+        return parent::getEloquentQuery()
+            ->sentTo(app(ArrivalReportService::class)->visibleDepartmentId(Auth::user()))
+            ->with(['asset', 'responses.department', 'workOrders']);
     }
 
     public static function canCreate(): bool

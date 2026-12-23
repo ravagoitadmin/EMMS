@@ -4,7 +4,6 @@ namespace App\Filament\Resources\TechnicianWorkOrders\Tables;
 
 use App\Filament\Support\WorkOrderFields;
 use App\Models\WorkOrder;
-use Carbon\Carbon;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\EditAction;
@@ -87,8 +86,8 @@ class TechnicianWorkOrdersTable
                     ])
                     ->query(function (Builder $query, array $data) {
                         return $query
-                            ->when($data['from'], fn ($q) => $q->where('wo_requested_dt', '>=', Carbon::parse($data['from'])->startOfDay()))
-                            ->when($data['until'], fn ($q) => $q->where('wo_requested_dt', '<=', Carbon::parse($data['until'])->endOfDay()));
+                            ->when($data['from'], fn ($q) => $q->whereDate('wo_requested_dt', '>=', $data['from']))
+                            ->when($data['until'], fn ($q) => $q->whereDate('wo_requested_dt', '<=', $data['until']));
                     }),
             ])
             ->recordActions([

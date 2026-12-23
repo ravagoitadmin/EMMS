@@ -10,8 +10,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
- * What the operator reported when a unit came back to the yard. Each maintenance department answers it separately
- * (see ArrivalReportResponse). Created by the asset team; changed only until the first department answers.
+ * What the operator reported when a unit came back to the yard. Each maintenance department it was sent to answers
+ * it separately (see ArrivalReportResponse). Created by the asset team; changed only until the first department answers.
  */
 class ArrivalReport extends Model
 {
@@ -33,9 +33,15 @@ class ArrivalReport extends Model
         'problem_during_travel',
         'damages',
         'reported_by_name',
+        'needs_work_order',
         'created_by',
         'created_by_name',
     ];
+
+    /**
+     * @var array<string, mixed>
+     */
+    protected $attributes = ['needs_work_order' => true];
 
     protected function casts(): array
     {
@@ -43,6 +49,7 @@ class ArrivalReport extends Model
             'report_date' => 'date',
             'pulled_out_at' => 'date',
             'arrived_at' => 'date',
+            'needs_work_order' => 'boolean',
         ];
     }
 
@@ -86,7 +93,19 @@ class ArrivalReport extends Model
      */
     public function canBeEdited(): bool
     {
-        return ! $this->responses()->where('status', '!=', ArrivalReportResponse::PENDING)->exists();
+        return ! $this->responses()->whereIn('status', [ArrivalReportResponse::WORK_ORDER, ArrivalReportResponse::NOT_NEEDED])->exists();
+    }
+
+    /**
+     * The reports sent to a department; every report when none is given.
+     *
+     * @param  Builder<ArrivalReport>  $query
+     * @return Builder<ArrivalReport>
+     */
+    public function scopeSentTo(Builder $query, ?int $departmentId): Builder
+    {
+        return $query->when($departmentId, fn (Builder $reports) => $reports
+            ->whereHas('responses', fn (Builder $responses) => $responses->where('department_id', $departmentId)));
     }
 
     /**

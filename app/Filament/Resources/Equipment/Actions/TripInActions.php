@@ -71,7 +71,7 @@ class TripInActions
                     ->columnSpanFull(),
                 Toggle::make('with_arrival_report')
                     ->label('Add the operator\'s arrival report')
-                    ->helperText('The managers of the maintenance departments are told when it is saved. You can also add it later from Arrival Reports.')
+                    ->helperText('The managers of the departments you send it to are told when it is saved. You can also add it later from Arrival Reports.')
                     ->live()
                     ->visible(self::canAddReport($record)),
                 Section::make('Equipment arrival report')

@@ -19,6 +19,7 @@ use App\Models\Status;
 use App\Models\WorkOrder;
 use App\Models\WorkOrderLog;
 use App\Models\WorkOrderLogUpdate;
+use App\Services\WorkOrders\WorkOrderPrintForm;
 use App\Services\WorkOrders\WorkOrderThread;
 use App\Support\UserFacingError;
 use Filament\Actions\Action;
@@ -60,18 +61,29 @@ class ViewTechnicianWorkOrder extends ViewRecord
     {
         return [
             EditAction::make(),
-            Action::make('addUpdate')
+            Action::make('previewReport')
+                ->label('Preview Report')
+                ->visible(fn () => Auth::user()->can('previewReport', $this->record))
+                ->icon('heroicon-o-eye')
+                ->color('gray')
+                ->modalHeading('Report ng Work Order')
+                ->modalWidth(Width::FourExtraLarge)
+                ->modalContent(fn (WorkOrder $record) => view('filament.work-orders.report-preview', [
+                    'html' => app(WorkOrderPrintForm::class)->previewHtml($record),
+                ]))
+                ->modalSubmitAction(false)
+                ->modalCancelActionLabel('Isara'),
+            WorkOrderFields::tagalogModal(Action::make('addUpdate'), 'Magdagdag ng Update sa Trabaho')
                 ->label('Add Progress Update')
                 ->visible(fn () => Auth::user()->can('addUpdate', $this->record))
                 ->icon('heroicon-o-chat-bubble-left-ellipsis')
                 ->color('info')
-                ->modalHeading('Add Progress Update')
                 ->modalWidth(Width::TwoExtraLarge)
                 ->closeModalByClickingAway(false)
                 ->modalCloseButton(false)
                 ->schema([
-                    WorkOrderFields::updateNote(),
-                    WorkOrderFields::updateAttachments(),
+                    WorkOrderFields::tagalogUpdateNote(),
+                    WorkOrderFields::tagalogAttachments(),
                 ])
                 ->action(function (array $data, WorkOrder $record) {
                     try {
@@ -110,19 +122,23 @@ class ViewTechnicianWorkOrder extends ViewRecord
                             ->send();
                     }
                 }),
-            Action::make('addReport')
+            WorkOrderFields::tagalogModal(Action::make('addReport'), 'Magdagdag ng Daily Work Report')
                 ->label('Add Daily Work Report')
                 ->visible(fn () => Auth::user()->can('addReport', $this->record))
                 ->icon('heroicon-o-document-text')
                 ->color('success')
-                ->modalHeading('Add Daily Work Report')
                 ->modalWidth(Width::Large)
                 ->closeModalByClickingAway(false)
                 ->modalCloseButton(false)
                 ->schema([
                     DatePicker::make('rs_work_date')
-                        ->label('Work Date')
+                        ->label('Petsa ng Trabaho')
                         ->required()
+                        ->validationMessages([
+                            ...WorkOrderFields::TAGALOG_REQUIRED,
+                            'after_or_equal' => 'Hindi puwedeng bago ang petsa ng request.',
+                            'before_or_equal' => 'Hindi puwedeng lampas sa araw na ito.',
+                        ])
                         ->live(onBlur: false)
                         ->default(today())
                         // Work may start from when it was requested, which can be before it was entered.
@@ -137,11 +153,11 @@ class ViewTechnicianWorkOrder extends ViewRecord
                                 ->whereDate('rs_work_date', $get('rs_work_date'))
                                 ->exists();
 
-                            return $exists ? 'A report already exists for this date.' : null;
+                            return $exists ? 'May report na sa petsang ito.' : null;
                         })
                         ->hintColor('warning'),
-                    Select::make('rs_worker_ids')
-                        ->label('Assigned Technicians')
+                    WorkOrderFields::tagalogSelect(Select::make('rs_worker_ids'))
+                        ->label('Mga naka-assign na technician')
                         ->options(function (Get $get) {
                             return AppUser::whereHas('roles', fn ($q) => $q->where('name', 'technician'))
                                 ->where('user_dep_id', auth()->user()->user_dep_id)
@@ -153,6 +169,7 @@ class ViewTechnicianWorkOrder extends ViewRecord
                         })
                         ->multiple()
                         ->required()
+                        ->validationMessages(WorkOrderFields::TAGALOG_REQUIRED)
                         ->searchable()
                         ->preload()
                         ->native(false),
@@ -194,15 +211,13 @@ class ViewTechnicianWorkOrder extends ViewRecord
                             ->send();
                     }
                 }),
-            Action::make('requestCompletion')
+            WorkOrderFields::tagalogModal(Action::make('requestCompletion'), 'I-submit ang Natapos na Trabaho', 'Ipadala para Aprubahan')
                 ->label('Submit Completed Work')
                 ->visible(fn () => Auth::user()->can('requestCompletion', $this->record))
                 ->icon('heroicon-o-check-circle')
                 ->color('warning')
-                ->modalHeading('Submit Completed Work')
                 ->modalWidth(Width::Large)
-                ->modalDescription('Fill in what is left of the work order form. Only one of the assigned technicians needs to submit it; the manager will approve it or send it back.')
-                ->modalSubmitActionLabel('Submit for Approval')
+                ->modalDescription('Sagutan ang natitirang bahagi ng work order. Isang technician lang ang kailangang mag-submit. Aaprubahan ito ng manager o ibabalik sa inyo.')
                 ->closeModalByClickingAway(false)
                 ->modalCloseButton(false)
                 ->fillForm(fn (WorkOrder $record): array => WorkOrderFields::completionValues($record))
