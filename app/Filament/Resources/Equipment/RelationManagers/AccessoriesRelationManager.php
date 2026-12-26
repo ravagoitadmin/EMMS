@@ -76,7 +76,8 @@ class AccessoriesRelationManager extends RelationManager
                     ->multiple()
                     ->preloadRecordSelect()
                     ->recordSelectSearchColumns(['eqm_name', 'eqm_prc_code'])
-                    ->recordSelectOptionsQuery(fn (Builder $query): Builder => $query->accessories()->inService())
+                    ->recordTitle(fn (Equipment $record): string => $record->assetCodeAndName())
+                    ->recordSelectOptionsQuery(fn (Builder $query): Builder => $query->accessories()->inService()->orderBy('eqm_prc_code'))
                     ->before(function (AssociateAction $action, array $data) {
                         $selectedIds = array_map('strval', (array) ($data['recordId'] ?? []));
                         $ownerRecord = $this->getOwnerRecord();

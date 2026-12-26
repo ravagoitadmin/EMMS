@@ -202,6 +202,33 @@ class AccessoryAllocationActivityLogTest extends TestCase
         $this->assertCount(1, $logs->pluck('batch_uuid')->unique(), 'all three share one batch');
     }
 
+    public function test_more_accessories_than_the_list_preloads_can_be_allocated_at_once(): void
+    {
+        $accessories = $this->accessories(60, allocated: false);
+
+        $this->relationManager()
+            ->callAction(TestAction::make(AssociateAction::class)->table(), ['recordId' => $accessories->pluck('eqm_id')->all()])
+            ->assertHasNoErrors();
+
+        $this->assertSame(60, Equipment::query()->where('parent_id', $this->crane->eqm_id)->count());
+    }
+
+    public function test_the_allocate_accessory_list_shows_the_asset_code_and_finds_by_code_or_name(): void
+    {
+        config(['activitylog.enabled' => false]);
+        $bucket = Equipment::factory()->accessory()->create(['eqm_name' => 'Rock Bucket', 'eqm_prc_code' => 'BKT#2']);
+
+        $select = $this->relationManager()
+            ->mountAction(TestAction::make(AssociateAction::class)->table())
+            ->instance()
+            ->getSchema('mountedActionSchema0')
+            ->getFlatFields()['recordId'];
+
+        $this->assertSame('BKT#2 - Rock Bucket', $select->getOptions()[$bucket->eqm_id]);
+        $this->assertSame([$bucket->eqm_id => 'BKT#2 - Rock Bucket'], $select->getSearchResults('BKT#2'));
+        $this->assertSame([$bucket->eqm_id => 'BKT#2 - Rock Bucket'], $select->getSearchResults('Rock'));
+    }
+
     public function test_unallocating_one_accessory_is_recorded_in_the_activity_log(): void
     {
         $accessory = $this->accessories(1, allocated: true)->first();

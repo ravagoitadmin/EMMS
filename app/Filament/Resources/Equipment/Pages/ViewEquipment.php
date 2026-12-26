@@ -60,6 +60,23 @@ class ViewEquipment extends ViewRecord
         return "Location: {$location} | {$lifecycleStatus}";
     }
 
+    /**
+     * The equipment an accessory can be allocated to, listed by asset code so it can be found by code or name.
+     *
+     * @return array<int, string>
+     */
+    public static function allocationTargetOptions(): array
+    {
+        return Equipment::query()
+            ->where('asset_type_id', AssetType::equipmentId())
+            ->inService()
+            ->orderBy('eqm_prc_code')
+            ->orderBy('eqm_name')
+            ->get(['eqm_id', 'eqm_name', 'eqm_prc_code'])
+            ->mapWithKeys(fn (Equipment $equipment): array => [$equipment->eqm_id => $equipment->assetCodeAndName()])
+            ->all();
+    }
+
     protected function getHeaderActions(): array
     {
         $record = $this->getRecord();
@@ -94,7 +111,7 @@ class ViewEquipment extends ViewRecord
                     ->schema([
                         Select::make('allocate_to_equipment_id')
                             ->label('Allocate To Equipment')
-                            ->options(fn () => Equipment::where('asset_type_id', AssetType::equipmentId())->inService()->pluck('eqm_name', 'eqm_id'))
+                            ->options(fn (): array => static::allocationTargetOptions())
                             ->searchable()
                             ->preload()
                             ->required(),

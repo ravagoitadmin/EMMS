@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Filament\Resources\Equipment\Pages\ViewEquipment;
 use App\Filament\Resources\Equipment\RelationManagers\AccessoriesRelationManager;
 use App\Models\AssetType;
 use App\Models\Equipment;
@@ -32,6 +33,7 @@ class EquipmentAccessoryAllocationTest extends TestCase
             $table->unsignedBigInteger('parent_id')->nullable();
             $table->unsignedBigInteger('location_id')->nullable();
             $table->unsignedBigInteger('eqm_eqmm_id')->nullable();
+            $table->string('lifecycle_status_id')->nullable();
             $table->string('eqm_name');
             $table->string('eqm_prc_code')->nullable()->unique();
         });
@@ -157,6 +159,21 @@ class EquipmentAccessoryAllocationTest extends TestCase
         (new EquipmentObserver)->saving($accessory);
 
         $this->assertNull($accessory->parent_id);
+    }
+
+    public function test_mark_as_allocate_lists_the_equipment_in_service_by_asset_code_and_name(): void
+    {
+        $crane = Equipment::factory()->equipment()->create(['eqm_name' => 'Crawler Crane', 'eqm_prc_code' => 'CC#2']);
+        $unnumbered = Equipment::factory()->equipment()->create(['eqm_name' => 'Spare Loader', 'eqm_prc_code' => null]);
+        $loader = Equipment::factory()->equipment()->create(['eqm_name' => 'Wheel Loader', 'eqm_prc_code' => 'AA#1']);
+        Equipment::factory()->equipment()->create(['lifecycle_status_id' => 'ret']);
+        Equipment::factory()->accessory()->create();
+
+        $this->assertSame([
+            $unnumbered->eqm_id => 'Spare Loader',
+            $loader->eqm_id => 'AA#1 - Wheel Loader',
+            $crane->eqm_id => 'CC#2 - Crawler Crane',
+        ], ViewEquipment::allocationTargetOptions());
     }
 
     private function invokeLifecycleLogMethod(string $method, mixed ...$arguments): void

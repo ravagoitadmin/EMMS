@@ -228,6 +228,16 @@ class Equipment extends Model
     }
 
     /**
+     * How the asset is listed in pickers: "CODE - Name", or the name alone when it has no asset code.
+     */
+    public function assetCodeAndName(): string
+    {
+        return filled($this->eqm_prc_code)
+            ? "{$this->eqm_prc_code} - {$this->eqm_name}"
+            : (string) $this->eqm_name;
+    }
+
+    /**
      * An accessory allocated to an equipment has no location of its own;
      * it sits wherever its parent equipment is.
      */
