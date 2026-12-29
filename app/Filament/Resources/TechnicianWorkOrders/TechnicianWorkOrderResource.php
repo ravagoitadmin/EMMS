@@ -29,6 +29,12 @@ class TechnicianWorkOrderResource extends Resource
         getGloballySearchableAttributes as workOrderSearchAttributes;
     }
 
+    /**
+     * Requests still waiting for the manager, or turned down by them. No technician works on these, so they are for
+     * the requester, the manager and the super admin only.
+     */
+    public const STATUSES_HIDDEN_FROM_TECHNICIANS = ['pnd', 'pndwor', 'rej'];
+
     protected static ?string $model = TechnicianWorkOrder::class;
 
     protected static ?string $slug = 'technician-work-orders';
@@ -84,6 +90,10 @@ class TechnicianWorkOrderResource extends Resource
 
         // Moved from TechnicianWorkOrder::booted()
         $query->whereHas('workers', fn ($q) => $q->where('user_id', Auth::id()));
+
+        if (Auth::user()?->hasRole('technician')) {
+            $query->whereNotIn('wo_status_id', static::STATUSES_HIDDEN_FROM_TECHNICIANS);
+        }
 
         return $query;
     }

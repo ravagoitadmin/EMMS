@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\TechnicianWorkOrders\Tables;
 
+use App\Filament\Resources\TechnicianWorkOrders\TechnicianWorkOrderResource;
 use App\Filament\Support\WorkOrderFields;
 use App\Models\WorkOrder;
 use Filament\Actions\BulkActionGroup;
@@ -75,7 +76,10 @@ class TechnicianWorkOrdersTable
                     ->preload(),
                 SelectFilter::make('wo_status_id')
                     ->label('Status')
-                    ->relationship('status', 'status_title')
+                    ->relationship('status', 'status_title', fn (Builder $query) => $query->when(
+                        auth()->user()->hasRole('technician'),
+                        fn (Builder $query) => $query->whereNotIn('status_id', TechnicianWorkOrderResource::STATUSES_HIDDEN_FROM_TECHNICIANS)
+                    ))
                     ->searchable()
                     ->preload(),
                 Filter::make('wo_requested_dt')

@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\WorkOrderUpdates;
 
+use App\Filament\Resources\TechnicianWorkOrders\TechnicianWorkOrderResource;
 use App\Filament\Resources\WorkOrderUpdates\Pages\ListWorkOrderUpdates;
 use App\Filament\Resources\WorkOrderUpdates\Schemas\WorkOrderUpdateInfolist;
 use App\Filament\Resources\WorkOrderUpdates\Tables\WorkOrderUpdatesTable;
@@ -83,10 +84,9 @@ class WorkOrderUpdateResource extends Resource
 
         return $workOrders
             ->where('wo_dep_id', $user?->user_dep_id)
-            ->when($user?->hasRole('technician'), fn (Builder $query) => $query->whereHas(
-                'workers',
-                fn (Builder $workers) => $workers->where('user_id', $user->user_id)
-            ));
+            ->when($user?->hasRole('technician'), fn (Builder $query) => $query
+                ->whereNotIn('wo_status_id', TechnicianWorkOrderResource::STATUSES_HIDDEN_FROM_TECHNICIANS)
+                ->whereHas('workers', fn (Builder $workers) => $workers->where('user_id', $user->user_id)));
     }
 
     public static function table(Table $table): Table

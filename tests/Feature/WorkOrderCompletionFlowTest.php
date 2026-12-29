@@ -611,24 +611,33 @@ class WorkOrderCompletionFlowTest extends TestCase
     {
         // The status filter sorts its choices with MySQL's FIELD(), which SQLite does not have.
         DB::connection()->getPdo()->sqliteCreateFunction('FIELD', fn ($value, ...$list): int => (int) array_search($value, $list, false) + 1);
+        $this->allowWorkOrderUpdates();
         $inProgress = TechnicianWorkOrder::query()->findOrFail($this->workOrder->wo_id);
         $done = TechnicianWorkOrder::query()->findOrFail($this->otherWorkOrder('cmp', $this->firstTechnician)->wo_id);
         $sentBack = TechnicianWorkOrder::query()->findOrFail($this->otherWorkOrder('rca', $this->firstTechnician)->wo_id);
         $this->otherWorkOrder('cmp', $this->outsideTechnician);
+        $waiting = TechnicianWorkOrder::query()->findOrFail($this->otherWorkOrder('pndwor', $this->firstTechnician)->wo_id);
+        $rejected = TechnicianWorkOrder::query()->findOrFail($this->otherWorkOrder('rej', $this->firstTechnician)->wo_id);
         $this->actingAs($this->firstTechnician);
 
         $page = Livewire::test(ListTechnicianWorkOrders::class);
         $tabs = $page->instance()->getTabs();
 
-        $this->assertSame(['all', 'pending', 'inprog', 'rca', 'pca', 'cmp', 'rej', 'cnc'], array_keys($tabs));
+        $this->assertSame(['all', 'inprog', 'rca', 'pca', 'cmp', 'cnc'], array_keys($tabs));
         $this->assertSame(
-            ['Lahat', 'Naghihintay', 'Ginagawa Pa', 'Ibinalik para Ayusin', 'Naghihintay ng Approval', 'Tapos Na', 'Tinanggihan', 'Kinansela'],
+            ['Lahat', 'Ginagawa Pa', 'Ibinalik para Ayusin', 'Naghihintay ng Approval', 'Tapos Na', 'Kinansela'],
             array_values(array_map(fn (Tab $tab): string => $tab->getLabel(), $tabs))
         );
         $this->assertSame(3, (int) $tabs['all']->getBadge());
         $this->assertSame(1, (int) $tabs['cmp']->getBadge());
 
-        $page->assertCanSeeTableRecords([$inProgress, $done, $sentBack])
+        $this->assertSame(
+            ['in_progress', 'sent_back', 'for_approval', 'completed', 'cancelled'],
+            array_slice(array_keys(Livewire::test(ListWorkOrderUpdates::class)->instance()->getTabs()), 1)
+        );
+
+        $page->assertCanNotSeeTableRecords([$waiting, $rejected])
+            ->assertCanSeeTableRecords([$inProgress, $done, $sentBack])
             ->set('activeTab', 'cmp')
             ->assertCanSeeTableRecords([$done])
             ->assertCanNotSeeTableRecords([$inProgress, $sentBack])
