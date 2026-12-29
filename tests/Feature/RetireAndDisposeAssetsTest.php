@@ -152,6 +152,25 @@ class RetireAndDisposeAssetsTest extends TestCase
         $this->assertTrue($this->user->can('Dispose:EquipmentResource'));
     }
 
+    public function test_a_disposed_asset_cannot_be_edited_by_anyone(): void
+    {
+        foreach (['Update:EquipmentResource', 'ViewAssetList:EquipmentResource'] as $permission) {
+            $this->user->givePermissionTo(Permission::findOrCreate($permission, 'web'));
+        }
+        $retired = Equipment::factory()->equipment()->create(['lifecycle_status_id' => 'ret']);
+        $disposed = Equipment::factory()->equipment()->create(['lifecycle_status_id' => 'dsp']);
+
+        $this->assertTrue(EquipmentResource::canEdit($retired));
+        $this->assertFalse(EquipmentResource::canEdit($disposed));
+
+        $this->user->assignRole('super_admin');
+        app(PermissionRegistrar::class)->forgetCachedPermissions();
+        $this->actingAs($this->user->fresh());
+
+        $this->assertTrue(EquipmentResource::canEdit($retired));
+        $this->assertFalse(EquipmentResource::canEdit($disposed));
+    }
+
     public function test_by_default_only_asset_admin_and_asset_manager_can_retire_and_dispose(): void
     {
         $holders = fn (string $permission): array => DB::table('role_has_permissions')

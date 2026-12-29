@@ -94,8 +94,13 @@ class EquipmentPolicy
         return $authUser->can('Create:EquipmentResource');
     }
 
+    /** A Disposed asset is final: its record stays as it was, for everyone. */
     public function update(AuthUser $authUser, Equipment $equipment): bool
     {
+        if ($equipment->isDisposed()) {
+            return false;
+        }
+
         if ($authUser->hasRole('super_admin')) {
             return true;
         }
