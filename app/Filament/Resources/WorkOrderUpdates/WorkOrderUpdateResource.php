@@ -3,14 +3,18 @@
 namespace App\Filament\Resources\WorkOrderUpdates;
 
 use App\Filament\Resources\WorkOrderUpdates\Pages\ListWorkOrderUpdates;
+use App\Filament\Resources\WorkOrderUpdates\Schemas\WorkOrderUpdateInfolist;
 use App\Filament\Resources\WorkOrderUpdates\Tables\WorkOrderUpdatesTable;
 use App\Models\WorkOrder;
 use App\Models\WorkOrderLogUpdate;
 use BackedEnum;
 use Filament\Resources\Resource;
+use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Table;
+use Illuminate\Auth\Access\Response;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Auth;
 
 /**
@@ -40,6 +44,11 @@ class WorkOrderUpdateResource extends Resource
         return Auth::user()?->can('ViewAny:WorkOrderUpdateResource') ?? false;
     }
 
+    public static function getViewAuthorizationResponse(Model $record): Response
+    {
+        return Auth::user()?->can('View:WorkOrderUpdateResource') ? Response::allow() : Response::deny();
+    }
+
     public static function canCreate(): bool
     {
         return false;
@@ -66,6 +75,11 @@ class WorkOrderUpdateResource extends Resource
     public static function table(Table $table): Table
     {
         return WorkOrderUpdatesTable::configure($table);
+    }
+
+    public static function infolist(Schema $schema): Schema
+    {
+        return WorkOrderUpdateInfolist::configure($schema);
     }
 
     public static function getPages(): array

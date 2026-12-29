@@ -526,6 +526,43 @@ class WorkOrderCompletionFlowTest extends TestCase
         $this->assertFalse(WorkOrderUpdateResource::canViewAny());
     }
 
+    public function test_opening_a_row_shows_the_update_itself_not_the_work_order(): void
+    {
+        $this->allowWorkOrderUpdates();
+        $comment = 'Ordered a new hose from the supplier and it should arrive by the end of this week';
+        $update = $this->progressUpdate($this->workOrder, $comment);
+        $this->actingAs($this->manager);
+
+        $page = Livewire::test(ListWorkOrderUpdates::class);
+
+        $this->assertNull($page->instance()->getTable()->getRecordUrl($update));
+        $this->assertSame('view', $page->instance()->getTable()->getRecordAction($update));
+
+        $page->mountAction(TestAction::make('view')->table($update))
+            ->assertMountedActionModalSee([
+                $comment,
+                'WOM261204001',
+                $this->equipment->assetCodeAndName(),
+                'Tomas Cruz',
+                'Tina Cruz',
+                'Main Yard',
+                'Added by',
+            ]);
+    }
+
+    public function test_an_update_is_opened_only_with_the_view_permission(): void
+    {
+        $this->allowWorkOrderUpdates();
+        $update = $this->progressUpdate($this->workOrder, 'Still working');
+        Role::findByName('manager')->revokePermissionTo('View:WorkOrderUpdateResource');
+        app(PermissionRegistrar::class)->forgetCachedPermissions();
+        $this->actingAs($this->manager->fresh());
+
+        Livewire::test(ListWorkOrderUpdates::class)
+            ->assertCanSeeTableRecords([$update])
+            ->assertActionHidden(TestAction::make('view')->table($update));
+    }
+
     /** The permissions as the migration hands them out, and the table an equipment's location is read from. */
     private function allowWorkOrderUpdates(): void
     {

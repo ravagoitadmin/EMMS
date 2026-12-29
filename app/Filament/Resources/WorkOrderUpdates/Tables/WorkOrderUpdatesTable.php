@@ -3,12 +3,13 @@
 namespace App\Filament\Resources\WorkOrderUpdates\Tables;
 
 use App\Filament\Resources\Equipment\EquipmentResource;
-use App\Filament\Resources\WorkOrders\WorkOrderResource;
 use App\Filament\Resources\WorkOrderUpdates\WorkOrderUpdateResource;
 use App\Filament\Support\WorkOrderFields;
 use App\Models\AppUser;
 use App\Models\Equipment;
 use App\Models\WorkOrderLogUpdate;
+use Filament\Actions\ViewAction;
+use Filament\Support\Enums\Width;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
@@ -16,7 +17,7 @@ use Illuminate\Database\Eloquent\Builder;
 
 class WorkOrderUpdatesTable
 {
-    /** Characters of a comment shown in the list; the rest is on the work order. */
+    /** Characters of a comment shown in the list; the rest is shown when the row is opened. */
     private const COMMENT_LENGTH = 60;
 
     public static function configure(Table $table): Table
@@ -25,6 +26,7 @@ class WorkOrderUpdatesTable
             ->poll(WorkOrderFields::REFRESH_EVERY)
             ->defaultSort('wolu_dt', 'desc')
             ->modifyQueryUsing(fn (Builder $query) => $query->with([
+                'by',
                 'workOrder.workers',
                 'workOrder.equipment.assetType',
                 'workOrder.equipment.location',
@@ -78,9 +80,11 @@ class WorkOrderUpdatesTable
                         fn (Builder $query, $equipmentId) => $query->whereHas('workOrder', fn (Builder $workOrder) => $workOrder->where('wo_eqm_id', $equipmentId))
                     )),
             ])
-            ->recordUrl(fn (WorkOrderLogUpdate $record): ?string => WorkOrderResource::canView($record->workOrder)
-                ? WorkOrderResource::getUrl('view', ['record' => $record->wolu_wo_id])
-                : null);
+            ->recordActions([
+                ViewAction::make()
+                    ->modalWidth(Width::TwoExtraLarge)
+                    ->modalHeading('Work Order Update'),
+            ]);
     }
 
     /**
