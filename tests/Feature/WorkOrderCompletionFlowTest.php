@@ -591,6 +591,41 @@ class WorkOrderCompletionFlowTest extends TestCase
         $this->assertCount(0, TechnicianWorkOrderResource::getGlobalSearchResults('FL#3'));
     }
 
+    public function test_the_technician_reads_the_work_order_in_tagalog(): void
+    {
+        $this->technicianPage($this->firstTechnician)
+            ->assertSee(['Mga Gagawin', 'I-submit ang Natapos na Trabaho', 'Magdagdag ng Update', 'Magdagdag ng Daily Report', 'Ginagawa Pa'])
+            ->assertDontSee(['Submit Completed Work', 'Add Progress Update', 'Add Daily Work Report']);
+
+        $this->submitAsFirstTechnician();
+
+        $this->technicianPage($this->firstTechnician)
+            ->assertSee([
+                'Detalye ng Work Order',
+                'Mga Naka-assign na Technician',
+                'Naghihintay ng Approval',
+                'Detalye ng Natapos na Trabaho',
+                'Ano ang nakitang sira',
+                'Dahilan ng pagkasira',
+                'Oras ng Trabaho',
+                'Komento',
+                'Mga Update',
+                'Kasaysayan',
+            ])
+            ->assertDontSee(['Work Order Details', 'Completion Details', 'Assigned Technicians', 'History Log', 'Waiting for Manager Approval']);
+
+        // The history badges draw each status's icon.
+        DB::table('statuses')->update(['status_icon' => 'heroicon-o-clock']);
+
+        Livewire::test(TechnicianLogsRelationManager::class, ['ownerRecord' => TechnicianWorkOrder::query()->findOrFail($this->workOrder->wo_id), 'pageClass' => ViewTechnicianWorkOrder::class])
+            ->assertSee(['Huling Ginawa', 'Ipinasa ang natapos na trabaho', 'Petsa at Oras'])
+            ->assertDontSee('Submitted Completed Work');
+
+        $this->managerPage()
+            ->assertSee(['Work Order Details', 'Completion Details', 'History Log'])
+            ->assertDontSee('Detalye ng Work Order');
+    }
+
     public function test_details_that_do_not_apply_are_cleared(): void
     {
         $this->technicianPage($this->firstTechnician)
@@ -1032,12 +1067,16 @@ class WorkOrderCompletionFlowTest extends TestCase
 
         Mail::assertQueued(WorkOrderApprovalMail::class, fn (WorkOrderApprovalMail $mail): bool => str_contains($mail->render(), 'Cause of the Damage: Worn hose → Loose clamp'));
 
-        foreach ([$this->managerPage(), $this->technicianPage($this->firstTechnician)] as $page) {
-            // One row per corrected answer, so the two versions sit side by side.
-            $page->assertSee(['Corrected by Manager', 'The clamp was the problem', "Technician's Answer", "Manager's Correction"])
-                ->assertSeeInOrder(["Technician's Answer", "Manager's Correction", 'Cause of the Damage', 'Worn hose', 'Loose clamp'])
-                ->assertDontSee('Worn hose → Loose clamp');
-        }
+        // One row per corrected answer, so the two versions sit side by side.
+        $this->managerPage()
+            ->assertSee(['Corrected by Manager', 'The clamp was the problem', "Technician's Answer", "Manager's Correction"])
+            ->assertSeeInOrder(["Technician's Answer", "Manager's Correction", 'Cause of the Damage', 'Worn hose', 'Loose clamp'])
+            ->assertDontSee('Worn hose → Loose clamp');
+
+        $this->technicianPage($this->firstTechnician)
+            ->assertSee(['Itinama ng Manager', 'The clamp was the problem', 'Sagot ng Technician', 'Pagtama ng Manager'])
+            ->assertSeeInOrder(['Sagot ng Technician', 'Pagtama ng Manager', 'Dahilan ng pagkasira', 'Worn hose', 'Loose clamp'])
+            ->assertDontSee('Worn hose → Loose clamp');
     }
 
     public function test_correcting_parts_replaced_to_none_clears_the_details_and_records_it(): void
@@ -1099,7 +1138,7 @@ class WorkOrderCompletionFlowTest extends TestCase
         $this->assertNull($workOrder->wo_closed_dt);
         $this->assertSame('Photo of the new hose is missing', $workOrder->sendBackNote());
         $this->technicianPage($this->firstTechnician)
-            ->assertSee('Sent back by the manager')
+            ->assertSee('Ibinalik ng manager')
             ->assertSee('Photo of the new hose is missing');
         $this->assertStringContainsString('Completion rejected by', json_encode(app(WorkOrderPrintForm::class)->fields($workOrder)));
 
@@ -1228,7 +1267,7 @@ class WorkOrderCompletionFlowTest extends TestCase
             ->assertDontSee('Waiting for Manager Approval');
 
         $this->technicianPage($this->firstTechnician)
-            ->assertSee('Waiting for Manager Approval')
+            ->assertSee('Naghihintay ng Approval')
             ->assertDontSee('Pending Completion Approval');
     }
 
@@ -1312,8 +1351,13 @@ class WorkOrderCompletionFlowTest extends TestCase
     {
         $this->submitAsFirstTechnician();
 
-        foreach ([$this->managerPage(), $this->technicianPage($this->firstTechnician)] as $page) {
-            $page->assertSee('Defective Parts Returned To')
+        $pages = [
+            'Defective Parts Returned To' => $this->managerPage(),
+            'Saan isinauli ang sirang parts' => $this->technicianPage($this->firstTechnician),
+        ];
+
+        foreach ($pages as $label => $page) {
+            $page->assertSee($label)
                 ->assertSee('Warehouse')
                 ->assertDontSee('Returned to Warehouse');
         }
@@ -1441,11 +1485,11 @@ class WorkOrderCompletionFlowTest extends TestCase
         }
 
         $technician = $this->technicianPage($this->firstTechnician)->assertSeeHtml('fi-header-subheading');
-        $this->assertSame('Status: In Progress', $this->underTitle($technician));
+        $this->assertSame('Status: Ginagawa Pa', $this->underTitle($technician));
 
         // The page shows the new status right after the button that changed it.
         $technician->callAction('requestCompletion', $this->completionAnswers())->assertHasNoFormErrors();
-        $this->assertSame('Status: Waiting for Manager Approval', $this->underTitle($technician));
+        $this->assertSame('Status: Naghihintay ng Approval', $this->underTitle($technician));
 
         $this->actingAs($this->manager);
         $onAsset = ['record' => $this->workOrder->wo_id, 'parentRecord' => $this->equipment];

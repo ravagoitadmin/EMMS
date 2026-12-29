@@ -125,6 +125,11 @@ trait HasRecordNavigation
         return static::getResource()::getUrl('view', ['record' => $key], shouldGuessMissingParameters: true);
     }
 
+    protected function getActionsMenuLabel(): string
+    {
+        return 'Actions';
+    }
+
     /**
      * Puts the page's own header actions into one "Actions" menu. A page with a single action keeps it as a plain
      * button, and groups a page already has are kept inside the menu as sections.
@@ -143,7 +148,7 @@ trait HasRecordNavigation
 
             $actions = [
                 ActionGroup::make($actions)
-                    ->label('Actions')
+                    ->label($this->getActionsMenuLabel())
                     ->icon(Heroicon::OutlinedEllipsisVertical)
                     ->button()
                     ->color('gray')

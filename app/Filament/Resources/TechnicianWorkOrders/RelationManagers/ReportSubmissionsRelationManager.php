@@ -17,12 +17,16 @@ use Filament\Schemas\Schema;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Grouping\Group;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Model;
 
 class ReportSubmissionsRelationManager extends RelationManager
 {
     protected static string $relationship = 'reportSubmissions';
 
-    protected static ?string $title = 'Report Submission';
+    public static function getTitle(Model $ownerRecord, string $pageClass): string
+    {
+        return WorkOrderFields::forReader('Report Submission', 'Mga Daily Report');
+    }
 
     protected function getListeners(): array
     {
@@ -47,13 +51,14 @@ class ReportSubmissionsRelationManager extends RelationManager
         return $table
             ->poll(WorkOrderFields::REFRESH_EVERY)
             ->recordTitleAttribute('rs_id')
+            ->emptyStateHeading(WorkOrderFields::forReader('No report submissions yet', 'Wala pang daily report'))
             ->columns([
                 TextColumn::make('rs_work_date')
-                    ->label('Work Date')
+                    ->label(WorkOrderFields::forReader('Work Date', 'Petsa ng Trabaho'))
                     ->date()
                     ->sortable(),
                 TextColumn::make('submittedBy.user_fname')
-                    ->label('Submitted by')
+                    ->label(WorkOrderFields::forReader('Submitted by', 'Nag-submit'))
                     ->formatStateUsing(fn ($record) => "{$record->submittedBy->user_fname} {$record->submittedBy->user_lname}")
                     ->searchable(query: fn ($query, $search) => $query->whereHas(
                         'submittedBy',
@@ -62,13 +67,13 @@ class ReportSubmissionsRelationManager extends RelationManager
                             ->orWhere('user_lname', 'like', "%{$search}%")
                     )),
                 TextColumn::make('workers')
-                    ->label('Assigned Technicians')
+                    ->label(WorkOrderFields::forReader('Assigned Technicians', 'Mga Technician'))
                     ->badge()
                     ->listWithLineBreaks()
                     ->icon('heroicon-o-user-circle')
                     ->state(fn ($record) => $record->workers->map(fn ($w) => "{$w->user_fname} {$w->user_lname}")->toArray()),
                 TextColumn::make('rs_submitted_dt')
-                    ->label('Date & Time')
+                    ->label(WorkOrderFields::forReader('Date & Time', 'Petsa at Oras'))
                     ->dateTime('M d, Y | h:i A')
                     ->sortable(),
             ])

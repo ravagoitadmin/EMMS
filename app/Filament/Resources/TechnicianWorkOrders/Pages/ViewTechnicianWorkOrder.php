@@ -30,6 +30,7 @@ use Filament\Notifications\Notification;
 use Filament\Resources\Pages\ViewRecord;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Support\Enums\Width;
+use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
@@ -40,6 +41,26 @@ class ViewTechnicianWorkOrder extends ViewRecord
     use HasRecordNavigation;
     use RefreshesWorkOrderPage;
     use ShowsStatusUnderHeading;
+
+    public function getTitle(): string|Htmlable
+    {
+        return WorkOrderFields::forReader((string) parent::getTitle(), "Work Order {$this->getRecord()->wo_no}");
+    }
+
+    public function getBreadcrumb(): string
+    {
+        return WorkOrderFields::forReader(parent::getBreadcrumb(), 'Detalye');
+    }
+
+    public function getContentTabLabel(): ?string
+    {
+        return WorkOrderFields::forReader('Details', 'Detalye');
+    }
+
+    protected function getActionsMenuLabel(): string
+    {
+        return WorkOrderFields::forReader('Actions', 'Mga Gagawin');
+    }
 
     protected function getRecordNavigationOrder(): array
     {
@@ -93,9 +114,10 @@ class ViewTechnicianWorkOrder extends ViewRecord
     protected function getHeaderActions(): array
     {
         return [
-            EditAction::make(),
+            EditAction::make()
+                ->label(WorkOrderFields::forReader('Edit', 'I-edit')),
             Action::make('previewReport')
-                ->label('Preview Report')
+                ->label(WorkOrderFields::forReader('Preview Report', 'Tingnan ang Report'))
                 ->visible(fn () => Auth::user()->can('previewReport', $this->record))
                 ->icon('heroicon-o-eye')
                 ->color('gray')
@@ -107,7 +129,7 @@ class ViewTechnicianWorkOrder extends ViewRecord
                 ->modalSubmitAction(false)
                 ->modalCancelActionLabel('Isara'),
             WorkOrderFields::tagalogModal(Action::make('addUpdate'), 'Magdagdag ng Update sa Trabaho')
-                ->label('Add Progress Update')
+                ->label(WorkOrderFields::forReader('Add Progress Update', 'Magdagdag ng Update'))
                 ->visible(fn () => Auth::user()->can('addUpdate', $this->record))
                 ->icon('heroicon-o-chat-bubble-left-ellipsis')
                 ->color('info')
@@ -156,7 +178,7 @@ class ViewTechnicianWorkOrder extends ViewRecord
                     }
                 }),
             WorkOrderFields::tagalogModal(Action::make('addReport'), 'Magdagdag ng Daily Work Report')
-                ->label('Add Daily Work Report')
+                ->label(WorkOrderFields::forReader('Add Daily Work Report', 'Magdagdag ng Daily Report'))
                 ->visible(fn () => Auth::user()->can('addReport', $this->record))
                 ->icon('heroicon-o-document-text')
                 ->color('success')
@@ -245,7 +267,7 @@ class ViewTechnicianWorkOrder extends ViewRecord
                     }
                 }),
             WorkOrderFields::tagalogModal(Action::make('requestCompletion'), 'I-submit ang Natapos na Trabaho', 'Ipadala para Aprubahan')
-                ->label('Submit Completed Work')
+                ->label(WorkOrderFields::forReader('Submit Completed Work', 'I-submit ang Natapos na Trabaho'))
                 ->visible(fn () => Auth::user()->can('requestCompletion', $this->record))
                 ->icon('heroicon-o-check-circle')
                 ->color('warning')

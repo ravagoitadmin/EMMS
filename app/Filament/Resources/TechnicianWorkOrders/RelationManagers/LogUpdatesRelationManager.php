@@ -12,13 +12,17 @@ use Filament\Support\Enums\Width;
 use Filament\Tables\Columns\ImageColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Storage;
 
 class LogUpdatesRelationManager extends RelationManager
 {
     protected static string $relationship = 'logUpdates';
 
-    protected static ?string $title = 'Update';
+    public static function getTitle(Model $ownerRecord, string $pageClass): string
+    {
+        return WorkOrderFields::forReader('Update', 'Mga Update');
+    }
 
     protected function getListeners(): array
     {
@@ -80,14 +84,15 @@ class LogUpdatesRelationManager extends RelationManager
         return $table
             ->poll(WorkOrderFields::REFRESH_EVERY)
             ->recordTitleAttribute('wolu_id')
+            ->emptyStateHeading(WorkOrderFields::forReader('No updates yet', 'Wala pang update'))
             ->defaultSort('wolu_dt', 'desc')
             ->columns([
                 TextColumn::make('wolu_update_note')
-                    ->label('Progress Update')
+                    ->label(WorkOrderFields::forReader('Progress Update', 'Ano ang nagawa'))
                     ->wrap()
                     ->searchable(),
                 ImageColumn::make('wolu_attachments')
-                    ->label('Attachments')
+                    ->label(WorkOrderFields::forReader('Attachments', 'Mga Photo'))
                     ->circular()
                     ->stacked()
                     ->limit(3)
@@ -95,11 +100,11 @@ class LogUpdatesRelationManager extends RelationManager
                     ->remainingTextBadge(true)
                     ->imageGallery(), // Enables the gallery viewer,
                 TextColumn::make('by.user_fname')
-                    ->label('By')
+                    ->label(WorkOrderFields::forReader('By', 'Sino'))
                     ->formatStateUsing(fn ($record) => "{$record->by->user_fname} {$record->by->user_lname}")
                     ->placeholder('—'),
                 TextColumn::make('wolu_dt')
-                    ->label('Date & Time')
+                    ->label(WorkOrderFields::forReader('Date & Time', 'Petsa at Oras'))
                     ->dateTime('M d, Y | h:i A')
                     ->sortable(),
             ])
@@ -108,7 +113,9 @@ class LogUpdatesRelationManager extends RelationManager
             ->recordActions([
                 ViewAction::make()
                     ->modalWidth(Width::TwoExtraLarge)
-                    ->modalHeading('View Update Note'),
+                    ->label(WorkOrderFields::forReader('View', 'Tingnan'))
+                    ->modalHeading(WorkOrderFields::forReader('View Update Note', 'Update sa Trabaho'))
+                    ->modalCancelActionLabel(WorkOrderFields::forReader('Close', 'Isara')),
             ])
             ->toolbarActions([]);
     }
@@ -118,14 +125,14 @@ class LogUpdatesRelationManager extends RelationManager
         return $schema
             ->components([
                 TextEntry::make('wolu_update_note')
-                    ->label('Progress Update')
+                    ->label(WorkOrderFields::forReader('Progress Update', 'Ano ang nagawa'))
                     ->columnSpanFull(),
-                ...WorkOrderFields::photoEntries('wolu_attachments', 'Attachments'),
+                ...WorkOrderFields::photoEntries('wolu_attachments', WorkOrderFields::forReader('Attachments', 'Mga Photo')),
                 TextEntry::make('wolu_by')
-                    ->label('Added by')
+                    ->label(WorkOrderFields::forReader('Added by', 'Sino ang nagdagdag'))
                     ->formatStateUsing(fn ($record) => "{$record->by->user_fname} {$record->by->user_lname}"),
                 TextEntry::make('wolu_dt')
-                    ->label('Date & Time')
+                    ->label(WorkOrderFields::forReader('Date & Time', 'Petsa at Oras'))
                     ->dateTime('M d, Y | h:i A'),
             ]);
     }

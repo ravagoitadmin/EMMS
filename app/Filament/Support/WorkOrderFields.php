@@ -117,6 +117,45 @@ class WorkOrderFields
     /** What an empty required field says on the technicians' Tagalog forms. */
     public const TAGALOG_REQUIRED = ['required' => 'Kailangan itong sagutan.'];
 
+    /** The work order statuses as the technicians read them. */
+    private const TAGALOG_STATUSES = [
+        'pnd' => 'Naghihintay',
+        'pndwor' => 'Naghihintay sa Manager',
+        'inprog' => 'Ginagawa Pa',
+        'pca' => 'Naghihintay ng Approval',
+        'rca' => 'Ibinalik para Ayusin',
+        'cmp' => 'Tapos Na',
+        'cnc' => 'Kinansela',
+        'rej' => 'Tinanggihan',
+    ];
+
+    /** The answers' names and fixed answers, as stored with a manager's corrections, in the technicians' words. */
+    private const TAGALOG_ANSWERS = [
+        'What Was Found Wrong' => 'Nakitang sira',
+        'Cause of the Damage' => 'Dahilan ng pagkasira',
+        'Work Done to Fix It' => 'Ginawa para maayos',
+        'Parts Replaced' => 'Pinalitang parts',
+        'Defective Parts' => 'Sirang parts',
+        'Failure Codes' => 'Uri ng sira',
+        'Work Time' => 'Oras ng trabaho',
+        'Remarks / Testing' => 'Komento',
+        'Yes' => 'Oo',
+        'None' => 'Wala',
+        'No parts replaced' => 'Walang pinalitan',
+    ];
+
+    /** The technicians read their work orders in plain Tagalog; everyone else reads them in English. */
+    public static function forReader(string $english, string $tagalog): string
+    {
+        return auth()->user()?->hasRole('technician') ? $tagalog : $english;
+    }
+
+    /** A stored answer (or its name) for whoever is reading; what people typed themselves stays as it is. */
+    private static function answerForReader(string $text): string
+    {
+        return static::forReader($text, self::TAGALOG_ANSWERS[$text] ?? $text);
+    }
+
     /** A form window in Tagalog, for the technicians: its title and its two buttons. */
     public static function tagalogModal(Action $action, string $heading, string $submitLabel = 'Ipadala'): Action
     {
@@ -184,10 +223,10 @@ class WorkOrderFields
     public static function requestedAtEntry(): TextEntry
     {
         return TextEntry::make('wo_requested_dt')
-            ->label('Date Requested')
+            ->label(static::forReader('Date Requested', 'Petsa ng Request'))
             ->date('M d, Y')
             ->helperText(fn (WorkOrder $record): ?string => $record->wasEnteredLate()
-                ? 'Entered late, on '.$record->wo_created_dt->format('M d, Y | h:i A')
+                ? static::forReader('Entered late, on ', 'Naipasok nang huli, noong ').$record->wo_created_dt->format('M d, Y | h:i A')
                 : null);
     }
 
@@ -276,11 +315,11 @@ class WorkOrderFields
     {
         return [
             TextEntry::make('wo_work_type')
-                ->label('Type of Work')
+                ->label(static::forReader('Type of Work', 'Uri ng Trabaho'))
                 ->formatStateUsing(fn (?string $state): ?string => $state === null ? null : ($state.' - '.(config("work_orders.work_types.{$state}") ?? '')))
                 ->placeholder('-'),
             TextEntry::make('wo_critical_type')
-                ->label('Critical Type')
+                ->label(static::forReader('Critical Type', 'Gaano Ka-kritikal'))
                 ->badge()
                 ->color('danger')
                 ->placeholder('-'),
@@ -486,6 +525,10 @@ class WorkOrderFields
     /** A manager reads work waiting for approval as their own pending task. */
     public static function statusLabel(WorkOrder $record, string $title): string
     {
+        if (auth()->user()?->hasRole('technician')) {
+            return self::TAGALOG_STATUSES[$record->wo_status_id] ?? $title;
+        }
+
         return $record->wo_status_id === 'pca' && auth()->user()?->hasRole('manager')
             ? 'Pending Completion Approval'
             : $title;
@@ -494,7 +537,7 @@ class WorkOrderFields
     /** The "sent back" notice for the technicians, with what the manager asked them to fix. */
     public static function sentBackCallout(): Callout
     {
-        return Callout::make('Sent back by the manager')
+        return Callout::make(static::forReader('Sent back by the manager', 'Ibinalik ng manager'))
             ->description(fn (WorkOrder $record): ?string => $record->sendBackNote())
             ->danger()
             ->visible(fn (WorkOrder $record): bool => $record->wasSentBack());
@@ -503,42 +546,42 @@ class WorkOrderFields
     /** What the technician reported when sending the work in; shown on every work order page. */
     public static function completionSection(): Section
     {
-        return Section::make('Completion Details')
+        return Section::make(static::forReader('Completion Details', 'Detalye ng Natapos na Trabaho'))
             ->columnSpan(3)
             ->inlineLabel()
             ->visible(fn (WorkOrder $record): bool => filled($record->wo_root_cause) || filled($record->wo_problem_found))
             ->schema([
                 TextEntry::make('wo_completion_requested_by')
-                    ->label('Completed Work Submitted By')
+                    ->label(static::forReader('Completed Work Submitted By', 'Sino ang nag-submit'))
                     ->state(fn (WorkOrder $record): ?string => $record->completionRequestedBy?->full_name)
                     ->placeholder('-'),
-                TextEntry::make('wo_problem_found')->label('What Was Found Wrong')->placeholder('-'),
-                TextEntry::make('wo_root_cause')->label('Cause of the Damage')->placeholder('-'),
-                TextEntry::make('wo_corrective_action')->label('Work Done to Fix It')->placeholder('-'),
+                TextEntry::make('wo_problem_found')->label(static::forReader('What Was Found Wrong', 'Ano ang nakitang sira'))->placeholder('-'),
+                TextEntry::make('wo_root_cause')->label(static::forReader('Cause of the Damage', 'Dahilan ng pagkasira'))->placeholder('-'),
+                TextEntry::make('wo_corrective_action')->label(static::forReader('Work Done to Fix It', 'Ginawa para maayos'))->placeholder('-'),
                 TextEntry::make('wo_parts_replaced')
-                    ->label('Parts Replaced')
-                    ->state(fn (WorkOrder $record): ?string => $record->wo_parts_replaced === null ? null : ($record->wo_parts_replaced ? ($record->wo_parts_details ?: 'Yes') : 'None'))
+                    ->label(static::forReader('Parts Replaced', 'Pinalitang parts'))
+                    ->state(fn (WorkOrder $record): ?string => $record->wo_parts_replaced === null ? null : ($record->wo_parts_replaced ? ($record->wo_parts_details ?: static::forReader('Yes', 'Oo')) : static::forReader('None', 'Walang pinalitan')))
                     ->placeholder('-'),
                 TextEntry::make('wo_defective_parts')
-                    ->label('Defective Parts Returned To')
-                    ->state(fn (WorkOrder $record): ?string => $record->wo_defective_parts === null ? null : ($record->wo_defective_parts ? ($record->wo_defective_returned_to ?: '-') : 'None'))
+                    ->label(static::forReader('Defective Parts Returned To', 'Saan isinauli ang sirang parts'))
+                    ->state(fn (WorkOrder $record): ?string => $record->wo_defective_parts === null ? null : ($record->wo_defective_parts ? ($record->wo_defective_returned_to ?: '-') : static::forReader('None', 'Wala')))
                     ->placeholder('-'),
                 TextEntry::make('wo_failure_codes')
-                    ->label('Failure Codes')
+                    ->label(static::forReader('Failure Codes', 'Uri ng sira'))
                     ->state(fn (WorkOrder $record): array => collect($record->wo_failure_codes ?? [])
                         ->map(fn (string $code): string => $code.' - '.(config("work_orders.failure_codes.{$code}") ?? ''))
                         ->all())
                     ->listWithLineBreaks()
                     ->placeholder('-'),
                 TextEntry::make('wo_work_started_at')
-                    ->label('Work Time')
+                    ->label(static::forReader('Work Time', 'Oras ng Trabaho'))
                     ->state(fn (WorkOrder $record): ?string => $record->wo_work_started_at === null || $record->wo_work_ended_at === null
                         ? null
-                        : $record->wo_work_started_at->format('M d, Y h:i A').' to '.$record->wo_work_ended_at->format('M d, Y h:i A').' ('.$record->workDurationLabel().')')
+                        : $record->wo_work_started_at->format('M d, Y h:i A').static::forReader(' to ', ' hanggang ').$record->wo_work_ended_at->format('M d, Y h:i A').' ('.$record->workDurationLabel().')')
                     ->placeholder('-'),
-                TextEntry::make('wo_completion_remarks')->label('Remarks / Testing')->placeholder('-'),
+                TextEntry::make('wo_completion_remarks')->label(static::forReader('Remarks / Testing', 'Komento'))->placeholder('-'),
                 static::correctionsSection(),
-                ...static::photoEntries('wo_completion_attachments', 'Photos'),
+                ...static::photoEntries('wo_completion_attachments', static::forReader('Photos', 'Mga Photo')),
             ]);
     }
 
@@ -551,10 +594,10 @@ class WorkOrderFields
         // A long answer keeps its own lines, and each failure code gets one.
         $lines = fn (?string $value): array => array_values(array_filter(explode("\n", (string) $value), filled(...)));
 
-        return Section::make('Corrected by Manager')
+        return Section::make(static::forReader('Corrected by Manager', 'Itinama ng Manager'))
             ->icon('heroicon-o-pencil-square')
             ->description(fn (WorkOrder $record): ?string => filled($record->wo_completion_corrections)
-                ? "{$record->wo_completion_corrections['by_name']}. Reason: {$record->wo_completion_corrections['reason']}"
+                ? "{$record->wo_completion_corrections['by_name']}. ".static::forReader('Reason', 'Dahilan').": {$record->wo_completion_corrections['reason']}"
                 : null)
             ->compact()
             ->inlineLabel(false)
@@ -564,26 +607,26 @@ class WorkOrderFields
                 RepeatableEntry::make('correction_rows')
                     ->hiddenLabel()
                     ->state(fn (WorkOrder $record): array => array_map(fn (array $change): array => [
-                        'field' => $change['field'],
-                        'from' => $lines($change['from']),
-                        'to' => $lines($change['to']),
+                        'field' => static::answerForReader($change['field']),
+                        'from' => array_map(static::answerForReader(...), $lines($change['from'])),
+                        'to' => array_map(static::answerForReader(...), $lines($change['to'])),
                     ], $record->wo_completion_corrections['changes'] ?? []))
                     ->table([
-                        TableColumn::make('Field')->width('26%'),
-                        TableColumn::make("Technician's Answer"),
-                        TableColumn::make("Manager's Correction"),
+                        TableColumn::make(static::forReader('Field', 'Tanong'))->width('26%'),
+                        TableColumn::make(static::forReader("Technician's Answer", 'Sagot ng Technician')),
+                        TableColumn::make(static::forReader("Manager's Correction", 'Pagtama ng Manager')),
                     ])
                     ->schema([
                         TextEntry::make('field')
                             ->hiddenLabel()
                             ->weight(FontWeight::Medium),
                         TextEntry::make('from')
-                            ->label("Technician's Answer")
+                            ->label(static::forReader("Technician's Answer", 'Sagot ng Technician'))
                             ->color('danger')
                             ->listWithLineBreaks()
                             ->placeholder('-'),
                         TextEntry::make('to')
-                            ->label("Manager's Correction")
+                            ->label(static::forReader("Manager's Correction", 'Pagtama ng Manager'))
                             ->color('success')
                             ->listWithLineBreaks()
                             ->placeholder('-'),
@@ -610,7 +653,7 @@ class WorkOrderFields
                 ->imageGallery()
                 ->visible(fn (Model $record): bool => filled($record->{$name})),
             TextEntry::make("{$name}_downloads")
-                ->label('Download')
+                ->label(static::forReader('Download', 'I-download'))
                 ->html()
                 ->visible(fn (Model $record): bool => filled($record->{$name}))
                 ->state(fn (Model $record): string => collect($record->{$name})
@@ -620,7 +663,7 @@ class WorkOrderFields
                         $url = e(Storage::disk($disk)->temporaryUrl($file, now()->addMinutes(30)->endOfHour()));
                         $fileName = e(preg_replace('/^[0-9a-f]{12}-/', '', basename($file)));
 
-                        return "<a href='{$url}' download='{$fileName}' style='text-decoration: underline'>Download photo ".($index + 1).'</a>';
+                        return "<a href='{$url}' download='{$fileName}' style='text-decoration: underline'>".static::forReader('Download photo', 'I-download ang photo').' '.($index + 1).'</a>';
                     })
                     ->implode('<br>')),
         ];

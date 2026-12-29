@@ -2,6 +2,7 @@
 
 namespace Tests\Unit;
 
+use App\Filament\Resources\AimsInspections\Pages\ViewAimsInspection;
 use App\Filament\Resources\Brands\Pages\ViewBrand;
 use App\Filament\Resources\Categories\Pages\ViewCategory;
 use App\Filament\Resources\Departments\Pages\ViewDepartment;
@@ -9,7 +10,6 @@ use App\Filament\Resources\Equipment\Pages\ViewEquipment;
 use App\Filament\Resources\Equipment\Resources\AssetTags\Pages\ViewAssetTag;
 use App\Filament\Resources\Equipment\Resources\WorkOrders\Pages\ViewWorkOrder as ViewEquipmentWorkOrder;
 use App\Filament\Resources\EquipmentTypes\Pages\ViewEquipmentType;
-use App\Filament\Resources\AimsInspections\Pages\ViewAimsInspection;
 use App\Filament\Resources\Locations\Pages\ViewLocation;
 use App\Filament\Resources\MaintenanceInspections\Pages\ViewMaintenanceInspection;
 use App\Filament\Resources\MaintenanceTasks\Pages\ViewMaintenanceTask;
@@ -19,7 +19,7 @@ use App\Filament\Resources\TechnicianWorkOrders\Pages\ViewTechnicianWorkOrder;
 use App\Filament\Resources\WorkOrders\Pages\ViewWorkOrder;
 use Filament\Resources\Pages\Enums\ContentTabPosition;
 use PHPUnit\Framework\Attributes\DataProvider;
-use PHPUnit\Framework\TestCase;
+use Tests\TestCase;
 
 class ViewEquipmentDetailsTabTest extends TestCase
 {
