@@ -5,6 +5,7 @@ namespace App\Filament\Resources\WorkOrderUpdates;
 use App\Filament\Resources\WorkOrderUpdates\Pages\ListWorkOrderUpdates;
 use App\Filament\Resources\WorkOrderUpdates\Schemas\WorkOrderUpdateInfolist;
 use App\Filament\Resources\WorkOrderUpdates\Tables\WorkOrderUpdatesTable;
+use App\Filament\Support\WorkOrderFields;
 use App\Models\WorkOrder;
 use App\Models\WorkOrderLogUpdate;
 use BackedEnum;
@@ -18,7 +19,8 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Auth;
 
 /**
- * Every progress update of the department's work orders in one list, to read only.
+ * Every progress update in one list, to read only: the department's work orders, and for a technician only the work
+ * orders they are assigned to.
  *
  * Access is checked here rather than in a policy: a policy on the update model would also apply to the Update tabs of
  * the work order pages, which technicians read without this permission.
@@ -39,6 +41,11 @@ class WorkOrderUpdateResource extends Resource
 
     protected static ?int $navigationSort = 4;
 
+    public static function getBreadcrumb(): string
+    {
+        return WorkOrderFields::forReader('Work Order Updates', 'Mga Update sa Trabaho');
+    }
+
     public static function canViewAny(): bool
     {
         return Auth::user()?->can('ViewAny:WorkOrderUpdateResource') ?? false;
@@ -56,20 +63,30 @@ class WorkOrderUpdateResource extends Resource
 
     public static function getEloquentQuery(): Builder
     {
-        return parent::getEloquentQuery()->whereHas('workOrder', fn (Builder $workOrder) => static::scopeToDepartment($workOrder));
+        return parent::getEloquentQuery()->whereHas('workOrder', fn (Builder $workOrder) => static::scopeToReader($workOrder));
     }
 
     /**
-     * Only the user's own department, except for the super admin.
+     * The work orders whose updates the user may read: their department's, narrowed to their own for a technician.
+     * The super admin reads them all.
      *
      * @param  Builder<WorkOrder>  $workOrders
      * @return Builder<WorkOrder>
      */
-    public static function scopeToDepartment(Builder $workOrders): Builder
+    public static function scopeToReader(Builder $workOrders): Builder
     {
-        return Auth::user()?->hasRole('super_admin')
-            ? $workOrders
-            : $workOrders->where('wo_dep_id', Auth::user()?->user_dep_id);
+        $user = Auth::user();
+
+        if ($user?->hasRole('super_admin')) {
+            return $workOrders;
+        }
+
+        return $workOrders
+            ->where('wo_dep_id', $user?->user_dep_id)
+            ->when($user?->hasRole('technician'), fn (Builder $query) => $query->whereHas(
+                'workers',
+                fn (Builder $workers) => $workers->where('user_id', $user->user_id)
+            ));
     }
 
     public static function table(Table $table): Table

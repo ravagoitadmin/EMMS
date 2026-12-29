@@ -8,6 +8,7 @@ use App\Filament\Support\WorkOrderFields;
 use App\Models\AppUser;
 use App\Models\Equipment;
 use App\Models\WorkOrderLogUpdate;
+use Filament\Actions\Action;
 use Filament\Actions\ViewAction;
 use Filament\Support\Enums\Width;
 use Filament\Tables\Columns\TextColumn;
@@ -32,6 +33,7 @@ class WorkOrderUpdatesTable
                 'workOrder.equipment.location',
                 'workOrder.equipment.parent.location',
             ]))
+            ->emptyStateHeading(WorkOrderFields::forReader('No work order updates', 'Wala pang update'))
             ->columns([
                 TextColumn::make('workOrder.wo_no')
                     ->label('WO #')
@@ -47,7 +49,7 @@ class WorkOrderUpdatesTable
                     ->wrap()
                     ->placeholder('—'),
                 TextColumn::make('technicians')
-                    ->label('Technicians')
+                    ->label(WorkOrderFields::forReader('Technicians', 'Mga Technician'))
                     ->state(fn (WorkOrderLogUpdate $record): array => $record->workOrder->workers
                         ->map(fn (AppUser $worker): string => "{$worker->user_fname} {$worker->user_lname}")
                         ->all())
@@ -55,18 +57,18 @@ class WorkOrderUpdatesTable
                     ->listWithLineBreaks()
                     ->placeholder('—'),
                 TextColumn::make('wolu_update_note')
-                    ->label('Update Comment')
+                    ->label(WorkOrderFields::forReader('Update Comment', 'Ano ang nagawa'))
                     ->limit(self::COMMENT_LENGTH)
                     ->searchable()
                     ->wrap(),
                 TextColumn::make('location')
-                    ->label('Yard / Location')
+                    ->label(WorkOrderFields::forReader('Yard / Location', 'Yard / Lugar'))
                     ->state(fn (WorkOrderLogUpdate $record): ?string => $record->workOrder->equipment?->effectiveLocation()?->full_path)
                     ->visible(fn (): bool => EquipmentResource::canViewLocation())
                     ->wrap()
                     ->placeholder('—'),
                 TextColumn::make('wolu_dt')
-                    ->label('Date & Time')
+                    ->label(WorkOrderFields::forReader('Date & Time', 'Petsa at Oras'))
                     ->dateTime('M d, Y h:i A')
                     ->sortable(),
             ])
@@ -82,8 +84,10 @@ class WorkOrderUpdatesTable
             ])
             ->recordActions([
                 ViewAction::make()
+                    ->label(WorkOrderFields::forReader('View', 'Tingnan'))
                     ->modalWidth(Width::TwoExtraLarge)
-                    ->modalHeading('Work Order Update'),
+                    ->modalHeading(WorkOrderFields::forReader('Work Order Update', 'Update sa Trabaho'))
+                    ->modalCancelAction(fn (Action $action) => $action->label(WorkOrderFields::forReader('Close', 'Isara'))),
             ]);
     }
 
@@ -95,7 +99,7 @@ class WorkOrderUpdatesTable
     public static function equipmentOptions(): array
     {
         return Equipment::query()
-            ->whereHas('workOrders', fn (Builder $workOrder) => WorkOrderUpdateResource::scopeToDepartment($workOrder)->whereHas('logUpdates'))
+            ->whereHas('workOrders', fn (Builder $workOrder) => WorkOrderUpdateResource::scopeToReader($workOrder)->whereHas('logUpdates'))
             ->orderBy('eqm_prc_code')
             ->orderBy('eqm_name')
             ->get(['eqm_id', 'eqm_name', 'eqm_prc_code'])

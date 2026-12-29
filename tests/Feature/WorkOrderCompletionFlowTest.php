@@ -45,6 +45,7 @@ use App\Models\Equipment;
 use App\Models\ReportSubmission;
 use App\Models\TechnicianWorkOrder;
 use App\Models\WorkOrder;
+use App\Models\WorkOrderLog;
 use App\Models\WorkOrderLogUpdate;
 use App\Services\WorkOrders\WorkOrderPrintForm;
 use Carbon\CarbonInterface;
@@ -52,6 +53,7 @@ use Filament\Actions\ActionGroup;
 use Filament\Actions\Testing\TestAction;
 use Filament\Facades\Filament;
 use Filament\Schemas\Components\Section;
+use Filament\Schemas\Components\Tabs\Tab;
 use Filament\Schemas\Components\Wizard;
 use Filament\Tables\Columns\Column;
 use Filament\Tables\Table;
@@ -516,7 +518,9 @@ class WorkOrderCompletionFlowTest extends TestCase
     {
         $this->allowWorkOrderUpdates();
 
-        $this->actingAs($this->firstTechnician);
+        Role::findByName('technician')->revokePermissionTo('ViewAny:WorkOrderUpdateResource');
+        app(PermissionRegistrar::class)->forgetCachedPermissions();
+        $this->actingAs($this->firstTechnician->fresh());
         $this->assertFalse(WorkOrderUpdateResource::canViewAny());
         Livewire::test(ListWorkOrderUpdates::class)->assertForbidden();
 
@@ -563,6 +567,76 @@ class WorkOrderCompletionFlowTest extends TestCase
             ->assertActionHidden(TestAction::make('view')->table($update));
     }
 
+    public function test_a_technician_reads_the_updates_of_their_own_work_orders_in_tagalog(): void
+    {
+        $this->allowWorkOrderUpdates();
+        $comment = 'Ordered a new hose from the supplier';
+        $mine = $this->progressUpdate($this->workOrder, $comment);
+        $elsewhere = $this->otherWorkOrder('cmp', $this->outsideTechnician);
+        $loader = Equipment::factory()->equipment()->create(['eqm_name' => 'Wheel Loader', 'eqm_prc_code' => 'WL#1']);
+        $elsewhere->forceFill(['wo_eqm_id' => $loader->eqm_id])->save();
+        $notMine = $this->progressUpdate($elsewhere, 'Work of someone else');
+        $this->actingAs($this->firstTechnician);
+
+        $this->assertTrue(WorkOrderUpdateResource::canViewAny());
+        $this->assertArrayNotHasKey($loader->eqm_id, WorkOrderUpdatesTable::equipmentOptions());
+
+        Livewire::test(ListWorkOrderUpdates::class)
+            ->assertCanSeeTableRecords([$mine])
+            ->assertCanNotSeeTableRecords([$notMine])
+            ->assertSee(['Mga Update sa Trabaho', 'Ano ang nagawa', 'Petsa at Oras', 'Ginagawa Pa'])
+            ->assertDontSee(['Update Comment', 'Pending Completion Approval'])
+            ->mountAction(TestAction::make('view')->table($mine))
+            ->assertMountedActionModalSee([$comment, 'Update sa Trabaho', 'Sino ang nagdagdag', 'Isara'])
+            ->assertMountedActionModalSeeHtml(TechnicianWorkOrderResource::getUrl('view', ['record' => $this->workOrder->wo_id]));
+    }
+
+    public function test_the_technicians_update_and_history_pop_ups_close_in_tagalog(): void
+    {
+        DB::table('statuses')->update(['status_icon' => 'heroicon-o-clock']);
+        $update = $this->progressUpdate($this->workOrder, 'Still working');
+        $this->submitAsFirstTechnician();
+        $log = WorkOrderLog::query()->where('wol_wo_id', $this->workOrder->wo_id)->firstOrFail();
+        $this->actingAs($this->firstTechnician);
+        $onPage = ['ownerRecord' => TechnicianWorkOrder::query()->findOrFail($this->workOrder->wo_id), 'pageClass' => ViewTechnicianWorkOrder::class];
+
+        foreach ([[TechnicianLogUpdatesRelationManager::class, $update], [TechnicianLogsRelationManager::class, $log]] as [$manager, $record]) {
+            Livewire::test($manager, $onPage)
+                ->mountAction(TestAction::make('view')->table($record))
+                ->assertMountedActionModalSee('Isara');
+        }
+    }
+
+    public function test_the_technicians_work_orders_are_grouped_in_tabs_by_status(): void
+    {
+        // The status filter sorts its choices with MySQL's FIELD(), which SQLite does not have.
+        DB::connection()->getPdo()->sqliteCreateFunction('FIELD', fn ($value, ...$list): int => (int) array_search($value, $list, false) + 1);
+        $inProgress = TechnicianWorkOrder::query()->findOrFail($this->workOrder->wo_id);
+        $done = TechnicianWorkOrder::query()->findOrFail($this->otherWorkOrder('cmp', $this->firstTechnician)->wo_id);
+        $sentBack = TechnicianWorkOrder::query()->findOrFail($this->otherWorkOrder('rca', $this->firstTechnician)->wo_id);
+        $this->otherWorkOrder('cmp', $this->outsideTechnician);
+        $this->actingAs($this->firstTechnician);
+
+        $page = Livewire::test(ListTechnicianWorkOrders::class);
+        $tabs = $page->instance()->getTabs();
+
+        $this->assertSame(['all', 'pending', 'inprog', 'rca', 'pca', 'cmp', 'rej', 'cnc'], array_keys($tabs));
+        $this->assertSame(
+            ['Lahat', 'Naghihintay', 'Ginagawa Pa', 'Ibinalik para Ayusin', 'Naghihintay ng Approval', 'Tapos Na', 'Tinanggihan', 'Kinansela'],
+            array_values(array_map(fn (Tab $tab): string => $tab->getLabel(), $tabs))
+        );
+        $this->assertSame(3, (int) $tabs['all']->getBadge());
+        $this->assertSame(1, (int) $tabs['cmp']->getBadge());
+
+        $page->assertCanSeeTableRecords([$inProgress, $done, $sentBack])
+            ->set('activeTab', 'cmp')
+            ->assertCanSeeTableRecords([$done])
+            ->assertCanNotSeeTableRecords([$inProgress, $sentBack])
+            ->set('activeTab', 'rca')
+            ->assertCanSeeTableRecords([$sentBack])
+            ->assertCanNotSeeTableRecords([$inProgress, $done]);
+    }
+
     /** The permissions as the migration hands them out, and the table an equipment's location is read from. */
     private function allowWorkOrderUpdates(): void
     {
@@ -577,6 +651,7 @@ class WorkOrderCompletionFlowTest extends TestCase
         Role::findByName('manager')->givePermissionTo(Permission::findOrCreate('ViewLocation:EquipmentResource', 'web'));
 
         (require base_path('database/migrations/2026_12_29_100000_add_work_order_update_permissions.php'))->up();
+        (require base_path('database/migrations/2026_12_29_110000_give_technicians_work_order_updates.php'))->up();
     }
 
     private function progressUpdate(WorkOrder $workOrder, string $note): WorkOrderLogUpdate

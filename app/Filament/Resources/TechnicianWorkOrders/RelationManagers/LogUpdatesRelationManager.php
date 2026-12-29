@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\TechnicianWorkOrders\RelationManagers;
 
 use App\Filament\Support\WorkOrderFields;
+use Filament\Actions\Action;
 use Filament\Actions\ViewAction;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Resources\RelationManagers\RelationManager;
@@ -115,7 +116,7 @@ class LogUpdatesRelationManager extends RelationManager
                     ->modalWidth(Width::TwoExtraLarge)
                     ->label(WorkOrderFields::forReader('View', 'Tingnan'))
                     ->modalHeading(WorkOrderFields::forReader('View Update Note', 'Update sa Trabaho'))
-                    ->modalCancelActionLabel(WorkOrderFields::forReader('Close', 'Isara')),
+                    ->modalCancelAction(fn (Action $action) => $action->label(WorkOrderFields::forReader('Close', 'Isara'))),
             ])
             ->toolbarActions([]);
     }

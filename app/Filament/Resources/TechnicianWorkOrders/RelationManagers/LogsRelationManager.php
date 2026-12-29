@@ -5,6 +5,7 @@ namespace App\Filament\Resources\TechnicianWorkOrders\RelationManagers;
 use App\Filament\Support\WorkOrderFields;
 use App\Models\WorkOrder;
 use App\Models\WorkOrderLog;
+use Filament\Actions\Action;
 use Filament\Actions\ViewAction;
 use Filament\Forms\Components\TextInput;
 use Filament\Infolists\Components\TextEntry;
@@ -89,7 +90,7 @@ class LogsRelationManager extends RelationManager
                 ViewAction::make()
                     ->label(WorkOrderFields::forReader('View', 'Tingnan'))
                     ->modalHeading(WorkOrderFields::forReader('View History Log', 'Kasaysayan'))
-                    ->modalCancelActionLabel(WorkOrderFields::forReader('Close', 'Isara')),
+                    ->modalCancelAction(fn (Action $action) => $action->label(WorkOrderFields::forReader('Close', 'Isara'))),
             ])
             ->toolbarActions([]);
     }
