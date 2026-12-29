@@ -222,6 +222,70 @@ class EquipmentResource extends Resource
         return EquipmentInfolist::configure($schema);
     }
 
+    /**
+     * The global search finds any asset by what people know it by. It is not tied to the asset page the user is on.
+     */
+    public static function canGloballySearch(): bool
+    {
+        return static::$isGloballySearchable && (Auth::user()?->can('viewAny', Equipment::class) ?? false);
+    }
+
+    public static function getGloballySearchableAttributes(): array
+    {
+        return [
+            'eqm_prc_code',
+            'eqm_name',
+            'eqm_plate_num',
+            'eqm_serial_num',
+            'eqm_chassis_no',
+            'equipmentModel.eqmm_name',
+            'brand.eqmb_name',
+        ];
+    }
+
+    public static function getGlobalSearchEloquentQuery(): Builder
+    {
+        return Equipment::query()->with(['equipmentModel', 'brand', 'assetType', 'parent.location', 'location', 'lifecycleStatus']);
+    }
+
+    /** Asset codes that start with what was typed come first. */
+    public static function modifyGlobalSearchQuery(Builder $query, string $search): void
+    {
+        $query
+            ->orderByRaw('case when lower(eqm_prc_code) like ? then 0 else 1 end', [mb_strtolower(trim($search)).'%'])
+            ->orderBy('eqm_prc_code');
+    }
+
+    public static function getGlobalSearchResultTitle(Model $record): string
+    {
+        /** @var Equipment $record */
+        return $record->assetCodeAndName();
+    }
+
+    public static function getGlobalSearchResultDetails(Model $record): array
+    {
+        /** @var Equipment $record */
+        return array_filter([
+            'Type' => $record->assetType?->name,
+            'Status' => $record->lifecycleStatus?->status_title,
+            'Plate No.' => $record->eqm_plate_num,
+            'Location' => static::canViewLocation() ? $record->effectiveLocation()?->full_path : null,
+        ]);
+    }
+
+    /** Opens the page of the asset's type, or the Assets page for someone who cannot open that one. */
+    public static function getGlobalSearchResultUrl(Model $record): ?string
+    {
+        if (! static::canView($record)) {
+            return null;
+        }
+
+        $page = static::pageKeyForRecord($record);
+        $page = $page !== null && static::canViewPage($page) ? $page : 'assets';
+
+        return static::withConfiguration($page, fn (): string => static::getUrl('view', ['record' => $record]));
+    }
+
     public static function getEloquentQuery(): Builder
     {
         $query = parent::getEloquentQuery()

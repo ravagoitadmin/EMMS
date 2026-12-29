@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\RequestorWorkOrders;
 
+use App\Filament\Concerns\SearchesWorkOrdersGlobally;
 use App\Filament\Resources\RequestorWorkOrders\Pages\CreateRequestorWorkOrder;
 use App\Filament\Resources\RequestorWorkOrders\Pages\EditRequestorWorkOrder;
 use App\Filament\Resources\RequestorWorkOrders\Pages\ListRequestorWorkOrders;
@@ -10,6 +11,7 @@ use App\Filament\Resources\RequestorWorkOrders\RelationManagers\LogsRelationMana
 use App\Filament\Resources\RequestorWorkOrders\Schemas\RequestorWorkOrderForm;
 use App\Filament\Resources\RequestorWorkOrders\Schemas\RequestorWorkOrderInfolist;
 use App\Filament\Resources\RequestorWorkOrders\Tables\RequestorWorkOrdersTable;
+use App\Filament\Resources\WorkOrders\WorkOrderResource;
 use App\Models\RequestorWorkOrder;
 use BackedEnum;
 use Filament\Resources\Resource;
@@ -21,6 +23,8 @@ use Illuminate\Support\Facades\Auth;
 
 class RequestorWorkOrderResource extends Resource
 {
+    use SearchesWorkOrdersGlobally;
+
     protected static ?string $model = RequestorWorkOrder::class;
 
     protected static ?int $navigationSort = 3;
@@ -45,6 +49,12 @@ class RequestorWorkOrderResource extends Resource
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedDocumentArrowUp;
 
     protected static ?string $recordTitleAttribute = 'wo_no';
+
+    /** Whoever can open the Work Orders page already finds them there, so they are not listed twice. */
+    public static function canGloballySearch(): bool
+    {
+        return parent::canGloballySearch() && ! WorkOrderResource::canAccess();
+    }
 
     public static function getEloquentQuery(): Builder
     {

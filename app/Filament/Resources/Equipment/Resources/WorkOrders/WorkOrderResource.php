@@ -37,6 +37,8 @@ class WorkOrderResource extends Resource
 
     protected static ?string $parentResource = EquipmentResource::class;
 
+    protected static bool $isGloballySearchable = false;
+
     protected static ?string $recordTitleAttribute = 'wo_no';
 
     public static function form(Schema $schema): Schema

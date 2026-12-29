@@ -1,0 +1,101 @@
+<?php
+
+namespace App\Filament\Resources\WorkOrderUpdates\Tables;
+
+use App\Filament\Resources\Equipment\EquipmentResource;
+use App\Filament\Resources\WorkOrders\WorkOrderResource;
+use App\Filament\Resources\WorkOrderUpdates\WorkOrderUpdateResource;
+use App\Filament\Support\WorkOrderFields;
+use App\Models\AppUser;
+use App\Models\Equipment;
+use App\Models\WorkOrderLogUpdate;
+use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Filters\SelectFilter;
+use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
+
+class WorkOrderUpdatesTable
+{
+    /** Characters of a comment shown in the list; the rest is on the work order. */
+    private const COMMENT_LENGTH = 60;
+
+    public static function configure(Table $table): Table
+    {
+        return $table
+            ->poll(WorkOrderFields::REFRESH_EVERY)
+            ->defaultSort('wolu_dt', 'desc')
+            ->modifyQueryUsing(fn (Builder $query) => $query->with([
+                'workOrder.workers',
+                'workOrder.equipment.assetType',
+                'workOrder.equipment.location',
+                'workOrder.equipment.parent.location',
+            ]))
+            ->columns([
+                TextColumn::make('workOrder.wo_no')
+                    ->label('WO #')
+                    ->searchable()
+                    ->sortable(),
+                TextColumn::make('equipment')
+                    ->label('Equipment')
+                    ->state(fn (WorkOrderLogUpdate $record): ?string => $record->workOrder->equipment?->assetCodeAndName())
+                    ->searchable(query: fn (Builder $query, string $search): Builder => $query->whereHas(
+                        'workOrder.equipment',
+                        fn (Builder $equipment) => $equipment->where('eqm_name', 'like', "%{$search}%")->orWhere('eqm_prc_code', 'like', "%{$search}%")
+                    ))
+                    ->wrap()
+                    ->placeholder('—'),
+                TextColumn::make('technicians')
+                    ->label('Technicians')
+                    ->state(fn (WorkOrderLogUpdate $record): array => $record->workOrder->workers
+                        ->map(fn (AppUser $worker): string => "{$worker->user_fname} {$worker->user_lname}")
+                        ->all())
+                    ->badge()
+                    ->listWithLineBreaks()
+                    ->placeholder('—'),
+                TextColumn::make('wolu_update_note')
+                    ->label('Update Comment')
+                    ->limit(self::COMMENT_LENGTH)
+                    ->searchable()
+                    ->wrap(),
+                TextColumn::make('location')
+                    ->label('Yard / Location')
+                    ->state(fn (WorkOrderLogUpdate $record): ?string => $record->workOrder->equipment?->effectiveLocation()?->full_path)
+                    ->visible(fn (): bool => EquipmentResource::canViewLocation())
+                    ->wrap()
+                    ->placeholder('—'),
+                TextColumn::make('wolu_dt')
+                    ->label('Date & Time')
+                    ->dateTime('M d, Y h:i A')
+                    ->sortable(),
+            ])
+            ->filters([
+                SelectFilter::make('equipment')
+                    ->label('Equipment')
+                    ->options(fn (): array => static::equipmentOptions())
+                    ->searchable()
+                    ->query(fn (Builder $query, array $data): Builder => $query->when(
+                        $data['value'] ?? null,
+                        fn (Builder $query, $equipmentId) => $query->whereHas('workOrder', fn (Builder $workOrder) => $workOrder->where('wo_eqm_id', $equipmentId))
+                    )),
+            ])
+            ->recordUrl(fn (WorkOrderLogUpdate $record): ?string => WorkOrderResource::canView($record->workOrder)
+                ? WorkOrderResource::getUrl('view', ['record' => $record->wolu_wo_id])
+                : null);
+    }
+
+    /**
+     * The equipment that has at least one update the user can see.
+     *
+     * @return array<int, string>
+     */
+    public static function equipmentOptions(): array
+    {
+        return Equipment::query()
+            ->whereHas('workOrders', fn (Builder $workOrder) => WorkOrderUpdateResource::scopeToDepartment($workOrder)->whereHas('logUpdates'))
+            ->orderBy('eqm_prc_code')
+            ->orderBy('eqm_name')
+            ->get(['eqm_id', 'eqm_name', 'eqm_prc_code'])
+            ->mapWithKeys(fn (Equipment $equipment): array => [$equipment->eqm_id => $equipment->assetCodeAndName()])
+            ->all();
+    }
+}

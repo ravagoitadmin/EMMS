@@ -29,6 +29,9 @@ use App\Filament\Resources\WorkOrders\RelationManagers\LogUpdatesRelationManager
 use App\Filament\Resources\WorkOrders\RelationManagers\NotesRelationManager;
 use App\Filament\Resources\WorkOrders\RelationManagers\ReportSubmissionsRelationManager;
 use App\Filament\Resources\WorkOrders\WorkOrderResource;
+use App\Filament\Resources\WorkOrderUpdates\Pages\ListWorkOrderUpdates;
+use App\Filament\Resources\WorkOrderUpdates\Tables\WorkOrderUpdatesTable;
+use App\Filament\Resources\WorkOrderUpdates\WorkOrderUpdateResource;
 use App\Filament\Support\WorkOrderFields;
 use App\Filament\Widgets\ApprovalsQueueWidget;
 use App\Filament\Widgets\DashboardStatsOverview;
@@ -53,10 +56,12 @@ use Filament\Schemas\Components\Wizard;
 use Filament\Tables\Columns\Column;
 use Filament\Tables\Table;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
 use Spatie\Permission\Models\Permission;
@@ -155,6 +160,8 @@ class WorkOrderCompletionFlowTest extends TestCase
             $table->unsignedBigInteger('wo_prio_id')->nullable();
             $table->unsignedBigInteger('wo_mt_id')->nullable();
             $table->string('wo_status_id')->nullable();
+            $table->string('wo_title')->nullable();
+            $table->text('wo_req_desc')->nullable();
             $table->text('wo_desc')->nullable();
             $table->timestamp('wo_requested_dt')->nullable();
             $table->json('wo_attachments')->nullable();
@@ -173,6 +180,7 @@ class WorkOrderCompletionFlowTest extends TestCase
             $table->text('wo_completion_remarks')->nullable();
             $table->json('wo_completion_attachments')->nullable();
             $table->json('wo_completion_corrections')->nullable();
+            $table->json('wo_completion_draft')->nullable();
             $table->unsignedBigInteger('wo_completion_requested_by')->nullable();
             $table->dateTime('wo_completion_requested_dt')->nullable();
             $table->unsignedBigInteger('wo_created_by')->nullable();
@@ -401,6 +409,188 @@ class WorkOrderCompletionFlowTest extends TestCase
         $this->assertSame('Tested for 10 minutes, no leak', $log->wol_note);
     }
 
+    public function test_a_technician_saves_a_half_filled_form_as_a_draft_and_continues_it_later(): void
+    {
+        Storage::fake('local');
+        $photo = UploadedFile::fake()->image('repaired.jpg');
+
+        $this->technicianPage($this->firstTechnician)
+            ->mountAction('requestCompletion')
+            ->fillForm([
+                'wo_problem_found' => 'Hose cracked near the fitting',
+                'wo_parts_replaced' => 1,
+                'wo_work_started_at' => '2026-12-17 08:00:00',
+                'wo_completion_attachments' => [$photo],
+            ])
+            ->callAction('saveCompletionDraft')
+            ->assertHasNoFormErrors();
+
+        $workOrder = $this->workOrder->fresh();
+        $this->assertSame('inprog', $workOrder->wo_status_id, 'A draft is not sent to the manager.');
+        $this->assertNull($workOrder->wo_problem_found, 'A draft does not show on the work order or its report.');
+        $this->assertSame('Hose cracked near the fitting', $workOrder->wo_completion_draft['wo_problem_found']);
+        $photos = $workOrder->wo_completion_draft['wo_completion_attachments'];
+        $this->assertCount(1, $photos);
+        Storage::disk('local')->assertExists($photos[0]);
+        Mail::assertNothingQueued();
+
+        $this->technicianPage($this->secondTechnician)
+            ->mountAction('requestCompletion')
+            ->assertSchemaStateSet([
+                'wo_problem_found' => 'Hose cracked near the fitting',
+                'wo_parts_replaced' => 1,
+            ])
+            ->fillForm(array_diff_key($this->completionAnswers(), ['wo_problem_found' => true, 'wo_work_started_at' => true]))
+            ->callMountedAction()
+            ->assertHasNoFormErrors();
+
+        $workOrder = $this->workOrder->fresh();
+        $this->assertSame('pca', $workOrder->wo_status_id);
+        $this->assertSame('Hose cracked near the fitting', $workOrder->wo_problem_found);
+        $this->assertSame('2026-12-17 08:00:00', $workOrder->wo_work_started_at->format('Y-m-d H:i:s'));
+        $this->assertSame($photos, $workOrder->wo_completion_attachments, 'The photo saved with the draft is sent in.');
+        $this->assertNull($workOrder->wo_completion_draft);
+    }
+
+    public function test_a_draft_takes_only_photos(): void
+    {
+        Storage::fake('local');
+
+        $this->technicianPage($this->firstTechnician)
+            ->mountAction('requestCompletion')
+            ->fillForm(['wo_completion_attachments' => [UploadedFile::fake()->create('notes.pdf', 10, 'application/pdf')]])
+            ->callAction('saveCompletionDraft');
+
+        $this->assertNull($this->workOrder->fresh()->wo_completion_draft);
+    }
+
+    public function test_the_manager_reads_every_update_of_the_department_on_one_page(): void
+    {
+        $this->allowWorkOrderUpdates();
+        $comment = 'Ordered a new hose from the supplier and it should arrive by the end of this week';
+        $mine = $this->progressUpdate($this->workOrder, $comment);
+        $elsewhere = $this->otherWorkOrder('inprog', $this->firstTechnician);
+        $elsewhere->forceFill(['wo_dep_id' => 2])->save();
+        $other = $this->progressUpdate($elsewhere, 'Another department');
+        $this->actingAs($this->manager);
+
+        $this->assertTrue(WorkOrderUpdateResource::canViewAny());
+
+        Livewire::test(ListWorkOrderUpdates::class)
+            ->assertCanSeeTableRecords([$mine])
+            ->assertCanNotSeeTableRecords([$other])
+            ->assertTableColumnStateSet('workOrder.wo_no', 'WOM261204001', $mine)
+            ->assertTableColumnStateSet('equipment', $this->equipment->assetCodeAndName(), $mine)
+            ->assertTableColumnStateSet('technicians', ['Tomas Cruz', 'Tina Cruz'], $mine)
+            ->assertTableColumnStateSet('location', 'Main Yard', $mine)
+            ->assertTableColumnFormattedStateSet('wolu_update_note', Str::limit($comment, 60), $mine);
+    }
+
+    public function test_the_updates_can_be_filtered_by_equipment_and_grouped_by_work_order_status(): void
+    {
+        $this->allowWorkOrderUpdates();
+        $inProgress = $this->progressUpdate($this->workOrder, 'Still working');
+        $done = $this->otherWorkOrder('cmp', $this->firstTechnician);
+        $loader = Equipment::factory()->equipment()->create(['eqm_name' => 'Wheel Loader', 'eqm_prc_code' => 'WL#1']);
+        $done->forceFill(['wo_eqm_id' => $loader->eqm_id])->save();
+        $finished = $this->progressUpdate($done, 'All done');
+        $this->actingAs($this->manager);
+
+        $this->assertSame('WL#1 - Wheel Loader', WorkOrderUpdatesTable::equipmentOptions()[$loader->eqm_id]);
+
+        Livewire::test(ListWorkOrderUpdates::class)
+            ->filterTable('equipment', $loader->eqm_id)
+            ->assertCanSeeTableRecords([$finished])
+            ->assertCanNotSeeTableRecords([$inProgress]);
+
+        Livewire::test(ListWorkOrderUpdates::class)
+            ->set('activeTab', 'completed')
+            ->assertCanSeeTableRecords([$finished])
+            ->assertCanNotSeeTableRecords([$inProgress])
+            ->set('activeTab', 'in_progress')
+            ->assertCanSeeTableRecords([$inProgress])
+            ->assertCanNotSeeTableRecords([$finished]);
+    }
+
+    public function test_the_updates_page_is_only_for_those_given_the_permission(): void
+    {
+        $this->allowWorkOrderUpdates();
+
+        $this->actingAs($this->firstTechnician);
+        $this->assertFalse(WorkOrderUpdateResource::canViewAny());
+        Livewire::test(ListWorkOrderUpdates::class)->assertForbidden();
+
+        Role::findByName('manager')->revokePermissionTo('ViewAny:WorkOrderUpdateResource');
+        app(PermissionRegistrar::class)->forgetCachedPermissions();
+        $this->actingAs($this->manager->fresh());
+        $this->assertFalse(WorkOrderUpdateResource::canViewAny());
+    }
+
+    /** The permissions as the migration hands them out, and the table an equipment's location is read from. */
+    private function allowWorkOrderUpdates(): void
+    {
+        Schema::create('locations', function (Blueprint $table): void {
+            $table->id();
+            $table->string('name');
+            $table->unsignedBigInteger('parent_id')->nullable();
+        });
+        Schema::table('equipment_units', fn (Blueprint $table) => $table->unsignedBigInteger('location_id')->nullable());
+        DB::table('locations')->insert(['id' => 1, 'name' => 'Main Yard']);
+        DB::table('equipment_units')->where('eqm_id', $this->equipment->eqm_id)->update(['location_id' => 1]);
+        Role::findByName('manager')->givePermissionTo(Permission::findOrCreate('ViewLocation:EquipmentResource', 'web'));
+
+        (require base_path('database/migrations/2026_12_29_100000_add_work_order_update_permissions.php'))->up();
+    }
+
+    private function progressUpdate(WorkOrder $workOrder, string $note): WorkOrderLogUpdate
+    {
+        return WorkOrderLogUpdate::query()->create([
+            'wolu_wo_id' => $workOrder->wo_id,
+            'wolu_update_note' => $note,
+            'wolu_by' => $this->firstTechnician->user_id,
+            'wolu_dt' => now(),
+        ]);
+    }
+
+    public function test_work_orders_are_found_by_number_equipment_technician_or_what_was_written(): void
+    {
+        $this->workOrder->forceFill(['wo_title' => 'Hydraulic leak'])->save();
+        $this->equipment->forceFill(['eqm_prc_code' => 'FL#3'])->saveQuietly();
+        $this->progressUpdate($this->workOrder, 'Ordered a new seal kit');
+        Schema::create('work_order_notes', function (Blueprint $table): void {
+            $table->id('won_id');
+            $table->unsignedBigInteger('won_wo_id');
+            $table->text('won_note');
+        });
+        $this->actingAs($this->manager);
+
+        foreach (['WOM261204001', 'FL#3', 'Forklift 3', 'Hydraulic', 'Tomas', 'seal kit', 'Forklift Tina'] as $term) {
+            $results = WorkOrderResource::getGlobalSearchResults($term);
+
+            $this->assertCount(1, $results, $term);
+            $this->assertSame('WOM261204001 — Hydraulic leak', (string) $results->first()->title);
+        }
+
+        $details = WorkOrderResource::getGlobalSearchResults('FL#3')->first()->details;
+        $this->assertSame('FL#3 - Forklift 3', $details['Equipment']);
+        $this->assertSame('In Progress', $details['Status']);
+        $this->assertSame('Tomas Cruz, Tina Cruz', $details['Technicians']);
+
+        $this->assertFalse(TechnicianWorkOrderResource::canGloballySearch(), 'The same work order is not listed twice.');
+    }
+
+    public function test_a_technician_finds_only_their_own_work_orders_by_equipment(): void
+    {
+        $this->equipment->forceFill(['eqm_prc_code' => 'FL#3'])->saveQuietly();
+
+        $this->actingAs($this->firstTechnician);
+        $this->assertTrue(TechnicianWorkOrderResource::canGloballySearch());
+        $this->assertCount(1, TechnicianWorkOrderResource::getGlobalSearchResults('FL#3'));
+
+        $this->actingAs($this->outsideTechnician);
+        $this->assertCount(0, TechnicianWorkOrderResource::getGlobalSearchResults('FL#3'));
+    }
+
     public function test_details_that_do_not_apply_are_cleared(): void
     {
         $this->technicianPage($this->firstTechnician)
@@ -458,7 +648,8 @@ class WorkOrderCompletionFlowTest extends TestCase
                 'May sirang parts ba?',
                 'Kailan nagsimula ang trabaho?',
                 'Kailan natapos ang trabaho?',
-                'Paano mo sinubukan?',
+                'Komento',
+                'I-save muna (Draft)',
                 'Mga Photo ng Natapos na Trabaho',
             ]);
 

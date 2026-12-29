@@ -18,6 +18,7 @@ use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
 
 /**
  * Maintenance inspections, start to finish in EMS: asset admins ask, managers approve or create and cancel, technicians
@@ -86,6 +87,27 @@ class MaintenanceInspectionResource extends Resource
         $user = auth()->user();
 
         return $user !== null && ($user->can('create', MaintenanceInspection::class) || $user->can('requestInspection', MaintenanceInspection::class));
+    }
+
+    public static function getGloballySearchableAttributes(): array
+    {
+        return ['inspection_no', 'equipment_prc_code', 'equipment_name', 'checklist_name', 'department_name', 'technicians', 'requested_by'];
+    }
+
+    public static function getGlobalSearchEloquentQuery(): Builder
+    {
+        return static::getEloquentQuery()->latest('requested_at');
+    }
+
+    public static function getGlobalSearchResultDetails(Model $record): array
+    {
+        /** @var MaintenanceInspection $record */
+        return array_filter([
+            'Equipment' => implode(' - ', array_filter([$record->equipment_prc_code, $record->equipment_name])),
+            'Checklist' => $record->checklist_name,
+            'Status' => MaintenanceInspection::statusLabel($record->status),
+            'Date Requested' => $record->requested_at?->format('M d, Y'),
+        ]);
     }
 
     public static function form(Schema $schema): Schema

@@ -40,7 +40,7 @@ class WorkOrderPrintFormTest extends TestCase
 
         $this->assertSame(['Hydraulic leak', 'Oil is dripping from the boom'], $form['requested']);
         $this->assertSame('Cracked hose', $form['problem']);
-        $this->assertSame('Replaced the hose', $form['solution']);
+        $this->assertSame(['Replaced the hose'], $form['solution']);
         $this->assertSame('Worn hose', $form['cause']);
         // Each remark says who wrote it.
         $this->assertSame(['Mia Manager; Load tested'], $form['remarks']);
@@ -99,7 +99,7 @@ class WorkOrderPrintFormTest extends TestCase
             'wo_work_ended_at' => '2026-12-07 10:30:00',
         ]));
         $this->assertStringStartsWith('%PDF', $pdf->output());
-        $this->assertSame(1, $pdf->getDomPDF()->getCanvas()->get_page_count());
+        $this->assertSame(2, $pdf->getDomPDF()->getCanvas()->get_page_count(), 'A front and a back.');
     }
 
     public function test_the_time_fields_stay_empty_until_the_technician_gives_them(): void
@@ -127,18 +127,40 @@ class WorkOrderPrintFormTest extends TestCase
         $this->assertSame(['Mia Manager'], $form['requested_by']);
     }
 
-    public function test_updates_are_listed_in_the_remarks_newest_first_after_the_completion_note(): void
+    public function test_updates_continue_the_solution_oldest_first_and_are_not_in_the_remarks(): void
     {
         $workOrder = $this->workOrder()->setRelation('logUpdates', collect([
             $this->update(1, 'Ordered a new hose', '2026-12-07 10:00:00'),
             $this->update(2, 'Hose installed', '2026-12-07 15:30:00'),
         ]));
 
+        $form = app(WorkOrderPrintForm::class)->fields($workOrder);
+
         $this->assertSame([
-            'Mia Manager; Load tested',
-            'Dec 07 03:30 PM Tess Technician; Hose installed',
+            'Replaced the hose',
             'Dec 07 10:00 AM Tess Technician; Ordered a new hose',
-        ], app(WorkOrderPrintForm::class)->fields($workOrder)['remarks']);
+            'Dec 07 03:30 PM Tess Technician; Hose installed',
+        ], $form['solution']);
+        $this->assertSame(['Mia Manager; Load tested'], $form['remarks']);
+    }
+
+    public function test_the_back_of_the_form_carries_on_the_solution_that_does_not_fit_on_the_front(): void
+    {
+        $updates = collect(range(1, 30))->map(fn (int $number): WorkOrderLogUpdate => $this->update($number, "Step {$number} done", '2026-12-07 10:00:00'));
+        $workOrder = $this->workOrder()->setRelation('logUpdates', $updates);
+
+        $html = app(WorkOrderPrintForm::class)->previewHtml($workOrder);
+        [$front, $back] = explode('class="back"', $html);
+
+        $this->assertStringContainsString('Step 1 done', $front);
+        $this->assertStringNotContainsString('Step 30 done', $front);
+        $this->assertStringContainsString('Solusyon (karugtong)', $back);
+        $this->assertStringContainsString('Step 30 done', $back);
+        $this->assertSame(1, substr_count($html, 'Step 17 done'), 'Each line is printed once.');
+
+        $pdf = app(WorkOrderPrintForm::class)->pdf($workOrder);
+        $pdf->output();
+        $this->assertSame(2, $pdf->getDomPDF()->getCanvas()->get_page_count());
     }
 
     public function test_a_remark_whose_writer_is_unknown_is_printed_on_its_own(): void
@@ -202,12 +224,12 @@ class WorkOrderPrintFormTest extends TestCase
         $this->assertStringNotContainsString('…', implode('', $lines));
     }
 
-    public function test_a_normal_work_order_prints_on_one_page_and_a_very_long_one_continues_on_more_pages(): void
+    public function test_a_normal_work_order_prints_front_and_back_and_a_very_long_one_continues_on_more_pages(): void
     {
         $normal = app(WorkOrderPrintForm::class)->pdf($this->workOrder());
         $normal->output();
 
-        $this->assertSame(1, $normal->getDomPDF()->getCanvas()->get_page_count());
+        $this->assertSame(2, $normal->getDomPDF()->getCanvas()->get_page_count());
 
         $long = str_repeat('Replaced the damaged hydraulic hose and checked every fitting. ', 80);
         $pdf = app(WorkOrderPrintForm::class)->pdf($this->workOrder([
@@ -219,7 +241,7 @@ class WorkOrderPrintFormTest extends TestCase
         $output = $pdf->output();
 
         $this->assertStringStartsWith('%PDF', $output);
-        $this->assertGreaterThan(1, $pdf->getDomPDF()->getCanvas()->get_page_count());
+        $this->assertGreaterThan(2, $pdf->getDomPDF()->getCanvas()->get_page_count());
     }
 
     public function test_the_two_columns_of_the_form_do_not_run_into_each_other_and_fill_the_page(): void

@@ -2,7 +2,7 @@
     /*
      * The company's paper work order form (Doc ID MINT-WO-NCrn, rev. 1) on Letter paper, filled in with what EMS knows.
      * Nothing has a fixed height: every written-in value is word-wrapped (see WorkOrderPrintForm::wrapLines) and its box
-     * grows with it, so long text is never cut and the form continues on a second page when it has to.
+     * grows with it, so long text is never cut. The back (page 2) is a full page that carries on the solution.
      * DomPDF has no grid or flex, so the layout is made of tables. Do not give them "table-layout: fixed": DomPDF then
      * ignores the column widths and makes every column equally wide, so the left column runs under the right one.
      */
@@ -11,8 +11,7 @@
     $pad = 6;           // points: left and right padding of a box
 
     // Written-in text on ruled lines: one div per wrapped line, at least $min lines so the form still has room to write by hand.
-    $ruled = function (string|array|null $value, float $width, int $min = 1) use ($wrap, $pad): string {
-        $lines = $wrap($value, $width - 2 * $pad);
+    $ruledLines = function (array $lines, int $min = 1): string {
         $html = '';
 
         for ($i = 0; $i < max($min, count($lines)); $i++) {
@@ -21,6 +20,8 @@
 
         return $html;
     };
+
+    $ruled = fn (string|array|null $value, float $width, int $min = 1): string => $ruledLines($wrap($value, $width - 2 * $pad), $min);
 
     // Written-in text in a plain box (right column): the wrapped lines, or nothing.
     $plain = function (string|array|null $value, float $width) use ($wrap, $pad): string {
@@ -40,6 +41,17 @@
     $requestedRows = max(4, count($requested));
     $workWidth = $mainWidth - 24 - 3 * 26;
     $workers = $form['workers'];
+
+    // The front keeps to one page: the solution gets the lines the other boxes leave, and the rest goes to the back.
+    $extraLines = max(0, count($wrap($form['problem'], $mainWidth - 2 * $pad)) - 2)
+        + max(0, count($wrap($form['cause'], $mainWidth - 2 * $pad)) - 2)
+        + max(0, count($wrap($form['parts_details'], $mainWidth - 2 * $pad)) - 2)
+        + max(0, count($wrap($form['remarks'], $mainWidth - 2 * $pad)) - 4)
+        + collect($requested)->sum(fn (?string $entry): int => max(0, count($wrap($entry, $workWidth - 2 * $pad)) - 2));
+    $solutionLines = max(3, 12 - $extraLines);
+    $backWidth = 562;    // points: the whole page, less its borders
+    $backLines = 47;     // ruled lines that fill the back
+    [$solutionFront, $solutionBack] = $split($form['solution'], $solutionLines, $mainWidth - 2 * $pad, $backWidth - 2 * $pad);
 
     $priorityCodes = [['10-Month (October)', 'Emergency'], ['22- Year (2022)', 'Urgent'], ['0001-Sequence no. (0001-0099)', 'Normal'], ['Sample: <b>1022-0001</b>', 'Programmed']];
     $failureCodes = [
@@ -96,6 +108,9 @@
         .caption { font-size: 7.5pt; padding: 3pt {{ $pad }}pt 1pt; }
         .gap td { border: 0; height: 6pt; }
 
+        .back { page-break-before: always; }
+        .back-box { width: {{ $backWidth }}pt; border: 0.8pt solid #000; padding-bottom: 6pt; }
+
         .ref { width: {{ $sideWidth }}pt; font-size: 5pt; margin-bottom: 4pt; }
         .ref td, .ref th { border: 0.5pt solid #000; padding: 0.4pt 3pt; line-height: 6.4pt; text-align: left; font-weight: normal; }
         .ref th { font-weight: bold; }
@@ -107,6 +122,7 @@
             body { width: 564pt; padding: 8pt; }
             .rule { height: auto; min-height: 14pt; white-space: normal; }
             .plain { white-space: normal; }
+            .back { margin-top: 24pt; border-top: 1pt dashed #888; padding-top: 16pt; }
             @media print { body { display: none; } }
         @endif
     </style>
@@ -147,7 +163,7 @@
                     @endfor
 
                     <tr><td colspan="5"><div class="label">Ano ang nakitang problema:<i>(Saang parte ng equipment? Paki detalye.)</i></div>{!! $ruled($form['problem'], $mainWidth, 2) !!}</td></tr>
-                    <tr><td colspan="5"><div class="label">Solusyon:</div>{!! $ruled($form['solution'], $mainWidth, 8) !!}</td></tr>
+                    <tr><td colspan="5"><div class="label">Solusyon:</div>{!! $ruledLines($solutionFront, $solutionLines) !!}</td></tr>
                     <tr><td colspan="5"><div class="label">Dahilan ng Sira:</div>{!! $ruled($form['cause'], $mainWidth, 2) !!}</td></tr>
                     <tr>
                         <td colspan="5">
@@ -253,6 +269,15 @@
             </td>
         </tr>
     </table>
+
+    {{-- ============ Back of the form: the rest of the solution, and room to write ============ --}}
+    <div class="back">
+        <div style="font-size: 9pt; margin-bottom: 4pt;">Work Order No. {{ $workOrder->wo_no }}</div>
+        <div class="back-box">
+            <div class="label" style="padding-bottom: 2pt;">Solusyon (karugtong):</div>
+            {!! $ruledLines($solutionBack, $backLines) !!}
+        </div>
+    </div>
 </body>
 
 </html>

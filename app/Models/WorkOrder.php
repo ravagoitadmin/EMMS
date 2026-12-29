@@ -147,6 +147,7 @@ class WorkOrder extends Model
         'wo_completion_requested_by',
         'wo_completion_requested_dt',
         'wo_completion_corrections',
+        'wo_completion_draft',
     ];
 
     protected $casts = [
@@ -161,6 +162,7 @@ class WorkOrder extends Model
         'wo_completion_attachments' => 'array',
         'wo_completion_requested_dt' => 'datetime',
         'wo_completion_corrections' => 'array',
+        'wo_completion_draft' => 'array',
     ];
 
     protected static function booted(): void
@@ -391,6 +393,8 @@ class WorkOrder extends Model
     {
         return LogOptions::defaults()
             ->logAll()
+            // Half-written answers: what counts is what gets submitted.
+            ->logExcept(['wo_completion_draft'])
             ->logOnlyDirty()
             ->useLogName('WorkOrder')
             ->setDescriptionForEvent(fn (string $eventName) => "Work Order has been {$eventName}")

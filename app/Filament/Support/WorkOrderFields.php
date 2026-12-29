@@ -387,12 +387,17 @@ class WorkOrderFields
                     'after_or_equal' => $say('Dapat pagkatapos ito ng oras ng pagsimula.', 'It must be after the start time.'),
                 ]),
             Textarea::make('wo_completion_remarks')
-                ->label($say('Paano mo sinubukan?', 'Remarks / Testing'))
+                ->label($say('Komento', 'Remarks / Testing'))
                 ->helperText($inEnglish ? null : 'Paano mo tinesting pagkatapos ayusin? May dapat bang malaman ang manager?')
                 ->rows(3)
                 ->autosize(),
             // The photos are the technician's proof of the work, so only they add or remove them.
-            ...($inEnglish ? [] : [static::tagalogAttachments('wo_completion_attachments')->label('Mga Photo ng Natapos na Trabaho')]),
+            ...($inEnglish ? [] : [
+                static::tagalogAttachments('wo_completion_attachments')
+                    ->label('Mga Photo ng Natapos na Trabaho')
+                    // Photos kept with a draft are not on the work order yet, so they are allowed here by name.
+                    ->preventFilePathTampering(allowFilePathUsing: fn (string $file, ?Model $record): bool => in_array($file, $record?->wo_completion_draft['wo_completion_attachments'] ?? [], true)),
+            ]),
         ];
     }
 

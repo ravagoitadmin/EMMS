@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\WorkOrders;
 
+use App\Filament\Concerns\SearchesWorkOrdersGlobally;
 use App\Filament\Resources\WorkOrders\Pages\CreateWorkOrder;
 use App\Filament\Resources\WorkOrders\Pages\EditWorkOrder;
 use App\Filament\Resources\WorkOrders\Pages\ListWorkOrders;
@@ -26,6 +27,10 @@ use Illuminate\Support\Facades\Auth;
 
 class WorkOrderResource extends Resource
 {
+    use SearchesWorkOrdersGlobally {
+        getGloballySearchableAttributes as workOrderSearchAttributes;
+    }
+
     protected static ?string $model = WorkOrder::class;
 
     protected static ?string $navigationLabel = 'Work Orders';
@@ -52,13 +57,17 @@ class WorkOrderResource extends Resource
 
     public static function getGloballySearchableAttributes(): array
     {
-        return ['wo_no', 'wo_req_desc', 'wo_desc', 'wo_root_cause', 'wo_desc', 'notes.won_note', 'logs.wol_note', 'logUpdates.wolu_update_note']; // Your main WorkOrder attributes
-    }
-
-    public static function getGlobalSearchEloquentQuery(): Builder
-    {
-        return parent::getGlobalSearchEloquentQuery()
-            ->with('notes', 'logs', 'logUpdates');
+        return [
+            ...static::workOrderSearchAttributes(),
+            'workers.user_fname',
+            'workers.user_lname',
+            'wo_problem_found',
+            'wo_root_cause',
+            'wo_corrective_action',
+            'notes.won_note',
+            'logs.wol_note',
+            'logUpdates.wolu_update_note',
+        ];
     }
 
     public static function form(Schema $schema): Schema

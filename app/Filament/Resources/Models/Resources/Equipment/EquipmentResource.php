@@ -25,6 +25,8 @@ class EquipmentResource extends Resource
 
     protected static ?string $parentResource = ModelResource::class;
 
+    protected static bool $isGloballySearchable = false;
+
     protected static ?string $recordTitleAttribute = 'eqm_name';
 
     public static function getEloquentQuery(): Builder

@@ -108,6 +108,12 @@ class WorkOrderPrintForm
             'workOrder' => $workOrder,
             'form' => $form,
             'wrap' => fn (string|array|null $text, float $width): array => $this->wrapLines($text, $width, $measure),
+            // Fills the first lines at one width and the rest at another, for a box that carries on overleaf.
+            'split' => function (array $entries, int $lines, float $width, float $restWidth) use ($measure): array {
+                $wrapped = $this->fitEntries($entries, [...array_fill(0, $lines, $width), ...array_fill(0, self::MAX_LINES, $restWidth)], $measure);
+
+                return [array_slice($wrapped, 0, $lines), array_slice($wrapped, $lines)];
+            },
             'logo' => 'data:image/png;base64,'.base64_encode((string) file_get_contents(resource_path('images/work-order-logo.png'))),
         ];
     }
@@ -142,7 +148,7 @@ class WorkOrderPrintForm
      * description on top of them is the "problem found". Completion details only show once completed (a cancelled
      * or rejected work order is closed too, but not completed).
      *
-     * @return array{requested: list<string>, problem: ?string, solution: ?string, cause: ?string, remarks: list<string>, machine: ?string, date_requested: ?string, requested_by: list<string>, priority: ?string, workers: list<string>, location: ?string, approved_by: ?string, date_completed: ?string, work_type: ?string, critical_type: ?string, parts_replaced: ?bool, parts_details: ?string, defective_parts: ?bool, defective_returned_to: ?string, failure_codes: list<string>, time_begin: ?string, time_end: ?string, time_total: ?string}
+     * @return array{requested: list<string>, problem: ?string, solution: list<string>, cause: ?string, remarks: list<string>, machine: ?string, date_requested: ?string, requested_by: list<string>, priority: ?string, workers: list<string>, location: ?string, approved_by: ?string, date_completed: ?string, work_type: ?string, critical_type: ?string, parts_replaced: ?bool, parts_details: ?string, defective_parts: ?bool, defective_returned_to: ?string, failure_codes: list<string>, time_begin: ?string, time_end: ?string, time_total: ?string}
      */
     public function fields(WorkOrder $workOrder): array
     {
@@ -168,7 +174,7 @@ class WorkOrderPrintForm
             ], filled(...))),
             // What the technician found; older work orders only have the manager's description on top of the request.
             'problem' => filled($workOrder->wo_problem_found) ? $workOrder->wo_problem_found : ($hasRequesterDescription ? $workOrder->wo_desc : null),
-            'solution' => $workOrder->wo_corrective_action,
+            'solution' => $this->solution($workOrder),
             'cause' => $workOrder->wo_root_cause,
             'remarks' => $this->remarks($workOrder, $logs, $completion),
             // By its asset code; equipment that has none is still named.
@@ -201,8 +207,7 @@ class WorkOrderPrintForm
 
     /**
      * "Remarks/Testing": why the work order was cancelled or rejected, the technician's remarks and the manager's note
-     * at completion, then the updates (added in EMS or replied by email), newest first so the latest are never the ones cut off.
-     * Each says who wrote it: "Name; remark".
+     * at completion. Each says who wrote it: "Name; remark".
      *
      * @param  Collection<int, WorkOrderLog>  $logs  Newest first.
      * @return list<string>
@@ -221,16 +226,26 @@ class WorkOrderPrintForm
 
         $signed = fn (?string $writer, ?string $remark): ?string => filled($remark) && filled($writer) ? "{$writer}; {$remark}" : $remark;
 
-        $updates = $workOrder->logUpdates->sortByDesc('wolu_id')->map(fn (WorkOrderLogUpdate $update): string => trim(
-            ($update->wolu_dt ? Carbon::parse($update->wolu_dt)->format('M d h:i A') : '').' '.$update->by?->full_name
-        ).'; '.$update->wolu_update_note);
-
         return array_values(array_filter([
             $refusal ? trim("{$label} by {$refusal->by?->full_name}").(filled($refusal->wol_note) ? "; {$refusal->wol_note}" : '') : null,
             $signed($workOrder->completionRequestedBy?->full_name, $workOrder->wo_completion_remarks),
             $signed($completion?->by?->full_name, $completion?->wol_note),
-            ...$updates->values()->all(),
         ], filled(...)));
+    }
+
+    /**
+     * "Solusyon": what was done to fix it, then the updates along the way (added in EMS or replied by email), oldest
+     * first, each saying when and by whom. What does not fit on the front of the form carries on at the back.
+     *
+     * @return list<string>
+     */
+    private function solution(WorkOrder $workOrder): array
+    {
+        $updates = $workOrder->logUpdates->sortBy('wolu_id')->map(fn (WorkOrderLogUpdate $update): string => trim(
+            ($update->wolu_dt ? Carbon::parse($update->wolu_dt)->format('M d h:i A') : '').' '.$update->by?->full_name
+        ).'; '.$update->wolu_update_note);
+
+        return array_values(array_filter([$workOrder->wo_corrective_action, ...$updates->values()->all()], filled(...)));
     }
 
     /**

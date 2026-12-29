@@ -14,6 +14,7 @@ use App\Filament\Resources\RfidRawLogs\RfidRawLogResource;
 use App\Filament\Resources\RfidScannerStatuses\RfidScannerStatusResource;
 use App\Filament\Resources\TechnicianWorkOrders\TechnicianWorkOrderResource;
 use App\Filament\Resources\WorkOrders\WorkOrderResource;
+use App\Filament\Resources\WorkOrderUpdates\WorkOrderUpdateResource;
 use BezhanSalleh\FilamentShield\Resources\Roles\RoleResource;
 use Filament\Pages\Dashboard;
 use Filament\Widgets\AccountWidget;
@@ -261,6 +262,10 @@ return [
                 'rejectTripIn',
                 'verifyTripOut',
                 'rejectTripOut',
+            ],
+            WorkOrderUpdateResource::class => [
+                'viewAny',
+                'view',
             ],
             WorkOrderResource::class => [
                 'export',

@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\TechnicianWorkOrders;
 
+use App\Filament\Concerns\SearchesWorkOrdersGlobally;
 use App\Filament\Resources\TechnicianWorkOrders\Pages\CreateTechnicianWorkOrder;
 use App\Filament\Resources\TechnicianWorkOrders\Pages\EditTechnicianWorkOrder;
 use App\Filament\Resources\TechnicianWorkOrders\Pages\ListTechnicianWorkOrders;
@@ -12,6 +13,7 @@ use App\Filament\Resources\TechnicianWorkOrders\RelationManagers\ReportSubmissio
 use App\Filament\Resources\TechnicianWorkOrders\Schemas\TechnicianWorkOrderForm;
 use App\Filament\Resources\TechnicianWorkOrders\Schemas\TechnicianWorkOrderInfolist;
 use App\Filament\Resources\TechnicianWorkOrders\Tables\TechnicianWorkOrdersTable;
+use App\Filament\Resources\WorkOrders\WorkOrderResource;
 use App\Models\TechnicianWorkOrder;
 use BackedEnum;
 use Filament\Resources\Resource;
@@ -23,6 +25,10 @@ use Illuminate\Support\Facades\Auth;
 
 class TechnicianWorkOrderResource extends Resource
 {
+    use SearchesWorkOrdersGlobally {
+        getGloballySearchableAttributes as workOrderSearchAttributes;
+    }
+
     protected static ?string $model = TechnicianWorkOrder::class;
 
     protected static ?string $slug = 'technician-work-orders';
@@ -45,6 +51,25 @@ class TechnicianWorkOrderResource extends Resource
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedUserGroup;
 
     protected static ?string $recordTitleAttribute = 'wo_no';
+
+    public static function getGloballySearchableAttributes(): array
+    {
+        return [
+            ...static::workOrderSearchAttributes(),
+            'workers.user_fname',
+            'workers.user_lname',
+            'wo_problem_found',
+            'wo_root_cause',
+            'wo_corrective_action',
+            'logUpdates.wolu_update_note',
+        ];
+    }
+
+    /** Whoever can open the Work Orders page already finds them there, so they are not listed twice. */
+    public static function canGloballySearch(): bool
+    {
+        return parent::canGloballySearch() && ! WorkOrderResource::canAccess();
+    }
 
     public static function getEloquentQuery(): Builder
     {

@@ -15,6 +15,7 @@ use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
 
 /**
  * Closed AIMS inspections copied from AppSheet. Read-only, and only for the AIMS department and super admins.
@@ -48,6 +49,27 @@ class AimsInspectionResource extends Resource
     public static function canCreate(): bool
     {
         return false;
+    }
+
+    public static function getGloballySearchableAttributes(): array
+    {
+        return ['inspection_no', 'equipment_prc_code', 'equipment_name', 'checklist_name', 'lessee', 'jobsite', 'operator', 'inspected_by'];
+    }
+
+    public static function getGlobalSearchEloquentQuery(): Builder
+    {
+        return static::getEloquentQuery()->latest('inspected_at');
+    }
+
+    public static function getGlobalSearchResultDetails(Model $record): array
+    {
+        /** @var AimsInspection $record */
+        return array_filter([
+            'Equipment' => implode(' - ', array_filter([$record->equipment_prc_code, $record->equipment_name])),
+            'Checklist' => $record->checklist_name,
+            'Lessee' => $record->lessee,
+            'Inspected' => $record->inspected_at?->format('M d, Y'),
+        ]);
     }
 
     public static function infolist(Schema $schema): Schema

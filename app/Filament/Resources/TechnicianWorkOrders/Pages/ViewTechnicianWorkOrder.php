@@ -57,6 +57,39 @@ class ViewTechnicianWorkOrder extends ViewRecord
         ];
     }
 
+    /**
+     * Keeps the answers of the open "Submit Completed Work" form, however few, to be finished later. Nothing is
+     * required yet and nothing is sent; only the photos are checked, because they are stored right away.
+     */
+    public function saveCompletionDraft(): void
+    {
+        $form = $this->getSchema('mountedActionSchema0');
+        $photos = $form->getFlatFields()['wo_completion_attachments'];
+        $photosPath = $photos->getStatePath();
+
+        $this->validate(
+            array_filter($form->getValidationRules(), fn (string $path): bool => str_starts_with($path, $photosPath), ARRAY_FILTER_USE_KEY),
+            $form->getValidationMessages(),
+            $form->getValidationAttributes(),
+        );
+
+        if (! $this->record->refresh()->isBeingWorkedOn()) {
+            Notification::make()->title('Hindi na na-save: hindi na bukas ang work order na ito.')->danger()->send();
+
+            return;
+        }
+
+        $photos->saveUploadedFiles();
+
+        $this->record->update(['wo_completion_draft' => $form->getStateSnapshot()]);
+
+        Notification::make()
+            ->title('Na-save ang draft.')
+            ->body('Hindi pa ito naipapadala. Puwede mong ituloy mamaya.')
+            ->success()
+            ->send();
+    }
+
     protected function getHeaderActions(): array
     {
         return [
@@ -220,7 +253,18 @@ class ViewTechnicianWorkOrder extends ViewRecord
                 ->modalDescription('Sagutan ang natitirang bahagi ng work order. Isang technician lang ang kailangang mag-submit. Aaprubahan ito ng manager o ibabalik sa inyo.')
                 ->closeModalByClickingAway(false)
                 ->modalCloseButton(false)
-                ->fillForm(fn (WorkOrder $record): array => WorkOrderFields::completionValues($record))
+                ->badge(fn (): ?string => filled($this->record->wo_completion_draft) ? 'Draft' : null)
+                ->fillForm(fn (WorkOrder $record): array => [
+                    ...WorkOrderFields::completionValues($record),
+                    ...($record->wo_completion_draft ?? []),
+                ])
+                ->extraModalFooterActions([
+                    Action::make('saveCompletionDraft')
+                        ->label('I-save muna (Draft)')
+                        ->icon('heroicon-o-bookmark')
+                        ->color('gray')
+                        ->action(fn () => $this->saveCompletionDraft()),
+                ])
                 ->schema(fn (): array => WorkOrderFields::completionFields($this->record->wo_dep_id, $this->record->wo_failure_codes ?? []))
                 ->action(function (array $data, WorkOrder $record) {
                     try {
@@ -256,6 +300,7 @@ class ViewTechnicianWorkOrder extends ViewRecord
                             $workOrder->update([
                                 ...WorkOrderFields::completionAttributes($data),
                                 'wo_status_id' => $status->status_id,
+                                'wo_completion_draft' => null,
                                 'wo_completion_requested_by' => auth()->id(),
                                 'wo_completion_requested_dt' => now(),
                             ]);
